@@ -140,13 +140,12 @@
             sum(passed[edges[seq_len(cursor[p])]]) < k_snn
         }, logical(1))
         if (!any(need)) break
-        batch_e <- unlist(lapply(which(need), function(p) {
-            edges <- by_u[[p]]
-            hi <- min(length(edges), cursor[p] + step)
-            sub <- edges[(cursor[p] + 1L):hi]
-            cursor[p] <<- hi
+        hi <- pmin(lengths(by_u)[need], cursor[need] + step)
+        batch_e <- unlist(Map(function(edges, lo, h) {
+            sub <- edges[(lo + 1L):h]
             sub[!tested[sub]]
-        }), use.names = FALSE)
+        }, by_u[need], cursor[need], hi), use.names = FALSE)
+        cursor[need] <- hi
         batch_e <- sort(unique(batch_e))
         if (length(batch_e)) {
             tested[batch_e] <- TRUE

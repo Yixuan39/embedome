@@ -256,14 +256,12 @@ ggplot(pcoa_df, aes(PCo1, PCo2, colour = label)) +
 # Differential abundance with `limma-voom`
 
 `bin_glom()` sums raw spectral/PSM counts within each bin while preserving
-sample library sizes. Systematic benchmarking on defined metaproteomes
-recommends `limma::voom()` with `limma::eBayes()` empirical-Bayes moderation
-for spectral-count tables, whereas CLR transformations degraded sensitivity
-(Law et al. 2014; Ritchie et al. 2015; Hinzke et al. 2026). Computing
-`lib.size = rowSums(m)` before prevalence filtering avoids `+1` pseudocount
-distortions across sparse bins (for continuous MS1 intensity/LFQ tables, apply
-standard `limma::lmFit()` + `eBayes()` on log-transformed intensities without
-`voom()`):
+sample library sizes. Using `limma::voom()` precision weights and
+`limma::eBayes()` empirical-Bayes moderation (Law et al. 2014; Ritchie et al.
+2015), with `lib.size = rowSums(m)` computed before prevalence filtering, avoids
+`+1` pseudocount distortions across sparse bins (for continuous intensity/AUC
+tables, apply `limma::lmFit()` and `eBayes(trend = TRUE)` on log-transformed
+bin intensities without `voom()`):
 
 ```{r da}
 bin_counts <- bin_glom(counts, bins)
@@ -341,8 +339,6 @@ c(
   <https://jmlr.org/papers/v13/gretton12a.html>.
 - Hamamsy et al. (2024). Protein remote homology detection and structural
   alignment using deep learning. <https://doi.org/10.1038/s41587-023-01917-2>.
-- Hinzke et al. (2026). Comprehensive evaluation of statistical approaches for
-  differential metaproteomics. <https://doi.org/10.64898/2025.12.10.693402>.
 - Karlin and Altschul (1990). Methods for assessing the statistical
   significance of molecular sequence features by using general scoring schemes.
   <https://doi.org/10.1073/pnas.87.6.2264>.

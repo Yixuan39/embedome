@@ -47,7 +47,7 @@ jobs:
         env:
           EMBEDOME_CHECK_MODEL: tmvec2s
         run: |
-          install.packages(".", repos = NULL, type = "source")
+          install.packages(".", repos = NULL, type = "source", INSTALL_opts = "--install-tests")
           testthat::test_package("embedome", filter = "embed-model", stop_on_failure = TRUE)
         shell: Rscript {0}
 
