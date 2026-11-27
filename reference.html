@@ -411,7 +411,8 @@ computes. Full argument details are in the R help pages
 <tr class="even">
 <td>Sample distance</td>
 <td><code>sample_mmd()</code></td>
-<td><code>counts</code>, <code>proteins</code></td>
+<td><code>counts</code> (or <code>SummarizedExperiment</code>),
+<code>proteins</code></td>
 <td><code>dist</code> or sample-by-sample matrix</td>
 </tr>
 <tr class="odd">
@@ -431,8 +432,10 @@ computes. Full argument details are in the R help pages
 <tr class="odd">
 <td>Aggregation</td>
 <td><code>bin_glom()</code></td>
-<td><code>counts</code>, <code>bins</code></td>
-<td><code>samples × bins</code> counts</td>
+<td><code>counts</code> (or <code>SummarizedExperiment</code>),
+<code>bins</code></td>
+<td><code>samples × bins</code> counts (or
+<code>SummarizedExperiment</code>)</td>
 </tr>
 <tr class="even">
 <td>QC &amp; visualization</td>

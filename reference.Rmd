@@ -17,10 +17,10 @@ details are in the R help pages (`?sample_mmd`, `?protein_similarity`, ...).
 | Step | Function | Input | Output |
 |---|---|---|---|
 | Representations | `embed_proteins()` | sequences / FASTA | `proteins` (`AAStringSet` with `$embedding`) |
-| Sample distance | `sample_mmd()` | `counts`, `proteins` | `dist` or sample-by-sample matrix |
+| Sample distance | `sample_mmd()` | `counts` (or `SummarizedExperiment`), `proteins` | `dist` or sample-by-sample matrix |
 | Similarity graph | `protein_similarity()` | `proteins` | sparse `dsCMatrix` `S` |
 | Protein bins | `bin_proteins()` | `S` | `bins` (`clusters`, `membership`, `representatives`, `resolution`, `graph`) |
-| Aggregation | `bin_glom()` | `counts`, `bins` | `samples × bins` counts |
+| Aggregation | `bin_glom()` | `counts` (or `SummarizedExperiment`), `bins` | `samples × bins` counts (or `SummarizedExperiment`) |
 | QC & visualization | `plot_embedding_qc()`, `plot_tsne()`, `plot_bin_similarity()`, `plot_pcoa()` | `proteins`, `bins`, `S`, `D` | `ggplot` objects |
 
 ```{r libs}

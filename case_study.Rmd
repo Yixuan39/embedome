@@ -15,7 +15,7 @@ knitr::opts_chunk$set(
 This page runs the `embedome` workflow on a published metaproteome: beta
 diversity with `sample_mmd()`, catalog quality control, homology-verified
 protein bins, and bin-level differential abundance with `limma-voom`
-[@law2014voom; @ritchie2015limma].
+[@law2014voom; @ritchie2015limma; @hinzke2026metaproteomics].
 
 ```{r libs}
 library(embedome)
@@ -149,13 +149,16 @@ ko_status <- setNames(ifelse(is.na(ann_yc$ko), "no KO", "KO assigned"),
 plot_embedding_qc(proteins_yc, min_sim = 0.5, group = ko_status)
 ```
 
-`protein_similarity()` builds the sparse homology-verified SNN graph and
-`bin_proteins()` partitions it with Leiden, returning `clusters`, `membership`,
-and medoid `representatives`:
+`protein_similarity()` builds the sparse homology-verified SNN graph (`k_snn =
+20L` caps topological-overlap neighbourhoods at each protein's top-20 verified
+homologs so large superfamilies on this 11,043-protein catalog split into
+orthologous subfamilies rather than multi-KO mega-bins, while progressively
+aligning candidates in descending cosine order) and `bin_proteins()` partitions
+it with Leiden:
 
 ```{r bins}
-S <- protein_similarity(proteins_yc, n_cores = BiocParallel::multicoreWorkers(),
-    progress = FALSE)
+S <- protein_similarity(proteins_yc, k_snn = 20L,
+    n_cores = BiocParallel::multicoreWorkers(), progress = FALSE)
 set.seed(1)
 bins <- bin_proteins(S)
 bins$graph
@@ -166,10 +169,14 @@ table(cut(sizes, c(0, 1, 2, 5, 10, 50, Inf),
 
 # Differential abundance with `limma-voom`
 
-`bin_glom()` sums raw spectral counts within each bin. Using full-table library
-sizes (`rowSums(bin_counts)`), we test bins present in $\ge 10\%$ of samples
-with a paired model (`~ subject + diet`) via `limma::voom()` and
-`limma::eBayes()` [@law2014voom; @ritchie2015limma]:
+`bin_glom()` sums raw spectral counts within each bin. Benchmarking across >110
+statistical pipelines on defined metaproteomes recommends `limma-voom` with
+empirical-Bayes moderation for spectral-count datasets (whereas continuous
+intensity/LFQ datasets should use `limma` without `voom` on log-intensities, and
+CLR transformations reduced sensitivity) [@law2014voom; @ritchie2015limma;
+@hinzke2026metaproteomics]. Using full-table library sizes
+(`rowSums(bin_counts)`), we test bins present in $\ge 10\%$ of samples with a
+paired model (`~ subject + diet`):
 
 ```{r da}
 bin_counts <- bin_glom(counts_yc, bins)
@@ -188,8 +195,9 @@ c(tested = nrow(res),
 ```
 
 ```{r ma-plot, fig.width = 6, fig.height = 3.8, fig.alt = "MA plot of bin-level differential abundance, Yeast vs Casein"}
-ggplot(res, aes(AveExpr, LFC, colour = q < 0.05)) +
+ggplot(res[order(res$q < 0.05), ], aes(AveExpr, LFC, colour = q < 0.05)) +
     geom_point(size = 0.8) +
+    scale_colour_manual(values = c(`FALSE` = "grey75", `TRUE` = "black")) +
     labs(x = "Average log2-CPM", y = "log2 fold change (Yeast vs Casein)",
         colour = "q < 0.05") +
     theme_minimal()

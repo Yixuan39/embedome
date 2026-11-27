@@ -370,10 +370,10 @@ test per protein, treats two different proteins as unrelated even when
 they share fold and function. Proteins of one function in different
 organisms are often too far apart in sequence for sequence clustering to
 join them. <code>embedome</code> compares proteins by their
-representations from TM-Vec: the TM-score measures structural similarity
-between two proteins from 0 to 1 (above ~0.5 they generally share a
-fold), and TM-Vec is trained so that the cosine similarity of two
-embeddings predicts their TM-score directly from sequence.</p>
+representations from TM-Vec 2 / TM-Vec: the TM-score measures structural
+similarity between two proteins from 0 to 1 (above ~0.5 they generally
+share a fold), and TM-Vec is trained so that the cosine similarity of
+two embeddings predicts their TM-score directly from sequence.</p>
 <p>The embeddings serve two tasks that do not depend on each other:</p>
 <ul>
 <li><strong>protein bins</strong>: <code>protein_similarity()</code> and
@@ -385,10 +385,10 @@ a sample-by-sample distance, the maximum mean discrepancy (MMD) between
 power-weighted distributions over the embeddings. This needs no
 alignments and no bins.</li>
 </ul>
-<p><code>bin_glom()</code> then sums a count table within bins so
-count-aware differential abundance models such as
-<code>limma::voom()</code> can test functional bins instead of single
-accessions.</p>
+<p><code>bin_glom()</code> then sums a count table (or
+<code>SummarizedExperiment</code>) within bins so count-aware
+differential abundance models such as <code>limma::voom()</code> can
+test functional bins instead of single accessions.</p>
 <div id="symmetric-simulated-data" class="section level2">
 <h2>Symmetric simulated data</h2>
 <p><code>simulate_cog</code> is a symmetric two-group simulated
@@ -419,6 +419,12 @@ families.</p>
 <col width="50%" />
 <col width="50%" />
 </colgroup>
+<thead>
+<tr class="header">
+<th>Design</th>
+<th>Value</th>
+</tr>
+</thead>
 <tbody>
 <tr class="odd">
 <td>Samples</td>
@@ -426,23 +432,22 @@ families.</p>
 </tr>
 <tr class="even">
 <td>Background</td>
-<td>100 proteins from other COGs, shared by every sample
-(<code>95%</code> abundance)</td>
+<td>100 proteins from other COGs, shared (<code>95%</code>
+abundance)</td>
 </tr>
 <tr class="odd">
 <td>Group A enrichment</td>
-<td>10 GrpE proteins (<code>COG0576</code>), one per group-A sample
-(<code>5%</code> abundance)</td>
+<td>10 GrpE proteins (<code>COG0576</code>), one per sample
+(<code>5%</code>)</td>
 </tr>
 <tr class="even">
 <td>Group B enrichment</td>
-<td>10 TpiA proteins (<code>COG0149</code>), one per group-B sample
-(<code>5%</code> abundance)</td>
+<td>10 TpiA proteins (<code>COG0149</code>), one per sample
+(<code>5%</code>)</td>
 </tr>
 <tr class="odd">
 <td>Remote homology</td>
-<td>all 20 enriched proteins lie in 20 distinct MMseqs2 30%-identity
-clusters</td>
+<td>20 distinct MMseqs2 30%-identity clusters</td>
 </tr>
 <tr class="even">
 <td>Counts</td>
@@ -464,8 +469,9 @@ data(simulate_cog, package = &quot;embedome&quot;)</code></pre>
 <div id="inputs" class="section level1">
 <h1>Inputs</h1>
 <p>A real analysis starts from three files, which
-<code>simulate_cog</code> holds as R objects; each step below gives the
-file-based call commented out above the code that runs here.</p>
+<code>simulate_cog</code> holds as R objects; <code>sample_mmd()</code>
+and <code>bin_glom()</code> also accept a
+<code>SummarizedExperiment</code> directly.</p>
 <div id="proteins-and-their-embeddings" class="section level2">
 <h2>Proteins and their embeddings</h2>
 <p><code>embed_proteins()</code> reads a FASTA file (one record per
@@ -489,7 +495,7 @@ tree).</li>
 </ul>
 <pre class="r"><code># not run: downloads the Python environment and weights (~210 MB) on first use
 # proteins &lt;- embed_proteins(&quot;path/to/proteins.fasta&quot;) # model = &quot;tmvec2&quot;
-proteins &lt;- simulate_cog$proteins # embeddings precomputed
+proteins &lt;- simulate_cog$proteins
 proteins
 #&gt; AAStringSet object of length 120:
 #&gt;       width seq                                             names               
@@ -504,22 +510,24 @@ proteins
 #&gt; [118]   706 MTDTNTAPFDTSALGSTLIDGG...VVMQASPFGLTAPLRAKRTLGG WP_002517889.1
 #&gt; [119]   250 MLKRLIYSLLVLLALMLCTALL...QLLELEDLSTVPPLRNARASGH WP_130593660.1
 #&gt; [120]   251 MIIQNNEELDGLKEIGKICAII...AQIEHTIVVTKEGPLLLTKLED WP_048540673.1
-dim(S4Vectors::mcols(proteins)$embedding) # 120 proteins x 512 dimensions
+dim(S4Vectors::mcols(proteins)$embedding)
 #&gt; [1] 120 512</code></pre>
 <p><code>plot_embedding_qc()</code> inspects each protein’s
 nearest-neighbour cosine similarity in blocks of 2,048 proteins relative
 to the <code>min_sim = 0.5</code> same-fold threshold:</p>
 <pre class="r"><code>annotation &lt;- simulate_cog$annotation
-grp_label &lt;- ifelse(annotation$role == &quot;background&quot;, &quot;background&quot;,
-    annotation$role)
+grp_label &lt;- ifelse(
+    annotation$role == &quot;background&quot;, &quot;background&quot;, annotation$role
+)
 plot_embedding_qc(proteins, min_sim = 0.5, group = grp_label)</code></pre>
-<p><img src="embedome_files/figure-html/qc-embed-1.png" alt="Nearest-neighbour similarity across the 120 simulated proteins" width="576" /></p>
+<p><img src="embedome_files/figure-html/qc-embed-1.png" alt="" width="576" /></p>
 </div>
 <div id="counts-sample-metadata-and-ground-truth-annotation"
 class="section level2">
 <h2>Counts, sample metadata and ground-truth annotation</h2>
-<pre class="r"><code># counts &lt;- as.matrix(read.delim(&quot;path/to/counts.tsv&quot;, row.names = 1,
-#     check.names = FALSE))
+<pre class="r"><code># counts &lt;- as.matrix(read.delim(
+#     &quot;path/to/counts.tsv&quot;, row.names = 1, check.names = FALSE
+# ))
 # samples &lt;- read.delim(&quot;path/to/samples.tsv&quot;)
 counts &lt;- simulate_cog$counts
 samples &lt;- simulate_cog$samples
@@ -600,9 +608,11 @@ from background proteins:</p>
 <pre class="r"><code>score_role &lt;- function(r) {
     ids &lt;- annotation$protein[annotation$role == r]
     b &lt;- names(which.max(table(bins$membership[ids])))
-    c(bin = b,
-      coherence = round(mean(bins$membership[ids] == b), 3),
-      purity = round(mean(bins$clusters[[b]] %in% ids), 3))
+    c(
+        bin = b,
+        coherence = round(mean(bins$membership[ids] == b), 3),
+        purity = round(mean(bins$clusters[[b]] %in% ids), 3)
+    )
 }
 rbind(GrpE = score_role(&quot;GrpE&quot;), TpiA = score_role(&quot;TpiA&quot;))
 #&gt;      bin    coherence purity
@@ -617,7 +627,7 @@ immediately visible:</p>
 <pre class="r"><code>grpe_bin &lt;- score_role(&quot;GrpE&quot;)[[&quot;bin&quot;]]
 tpia_bin &lt;- score_role(&quot;TpiA&quot;)[[&quot;bin&quot;]]
 plot_bin_similarity(bins, grpe_bin, S)</code></pre>
-<p><img src="embedome_files/figure-html/bin-plot-1.png" alt="Pairwise edge similarities and dendrogram inside the GrpE bin" width="633.6" /></p>
+<p><img src="embedome_files/figure-html/bin-plot-1.png" alt="" width="633.6" /></p>
 </div>
 <div id="beta-diversity" class="section level1">
 <h1>Beta diversity</h1>
@@ -690,7 +700,8 @@ reports the percentage of positive eigenvalue variance on each axis, and
 outlines groups by their convex hulls:</p>
 <pre class="r"><code>panels &lt;- lapply(names(D), function(k) {
     p &lt;- plot_pcoa(D[[k]], color = samples$group)
-    transform(p$data, distance = paste0(k, &quot;\n&quot;, p$labels$x, &quot;, &quot;, p$labels$y))
+    lbl &lt;- paste0(k, &quot;\n&quot;, p$labels$x, &quot;, &quot;, p$labels$y)
+    transform(p$data, distance = lbl)
 })
 pcoa_df &lt;- do.call(rbind, panels)
 pcoa_df$distance &lt;- factor(pcoa_df$distance, unique(pcoa_df$distance))
@@ -703,18 +714,23 @@ ggplot(pcoa_df, aes(PCo1, PCo2, colour = label)) +
     facet_wrap(~distance, scales = &quot;free&quot;) +
     labs(x = &quot;PCo1&quot;, y = &quot;PCo2&quot;, colour = &quot;Group&quot;) +
     theme_minimal()</code></pre>
-<p><img src="embedome_files/figure-html/pcoa-1.png" alt="PCoA of the 20 simulated samples under MMD, Bray-Curtis on proteins and Bray-Curtis on bins" width="864" /></p>
+<p><img src="embedome_files/figure-html/pcoa-1.png" alt="" width="864" /></p>
 </div>
 </div>
 <div id="differential-abundance-with-limma-voom" class="section level1">
 <h1>Differential abundance with <code>limma-voom</code></h1>
-<p><code>bin_glom()</code> sums raw counts within each bin while
-preserving total sample library sizes. Using <code>limma::voom()</code>
-precision weights and <code>limma::eBayes()</code> empirical-Bayes
-moderation (computing <code>lib.size = rowSums(m)</code> before
-prevalence filtering) avoids arbitrary <code>+1</code> pseudocount
-distortions across sparse features:</p>
-<pre class="r"><code>bin_counts &lt;- bin_glom(counts, bins) # samples x bins
+<p><code>bin_glom()</code> sums raw spectral/PSM counts within each bin
+while preserving sample library sizes. Systematic benchmarking on
+defined metaproteomes recommends <code>limma::voom()</code> with
+<code>limma::eBayes()</code> empirical-Bayes moderation for
+spectral-count tables, whereas CLR transformations degraded sensitivity
+(Law et al. 2014; Ritchie et al. 2015; Hinzke et al. 2026). Computing
+<code>lib.size = rowSums(m)</code> before prevalence filtering avoids
+<code>+1</code> pseudocount distortions across sparse bins (for
+continuous MS1 intensity/LFQ tables, apply standard
+<code>limma::lmFit()</code> + <code>eBayes()</code> on log-transformed
+intensities without <code>voom()</code>):</p>
+<pre class="r"><code>bin_counts &lt;- bin_glom(counts, bins)
 
 run_voom &lt;- function(m) {
     lib &lt;- rowSums(m)
@@ -722,17 +738,22 @@ run_voom &lt;- function(m) {
     group &lt;- factor(samples$group, c(&quot;B&quot;, &quot;A&quot;))
     design &lt;- model.matrix(~ group)
     v &lt;- voom(t(m[, seen, drop = FALSE]), design, lib.size = lib, plot = FALSE)
-    tt &lt;- topTable(eBayes(lmFit(v, design)), coef = &quot;groupA&quot;,
-        number = Inf, sort.by = &quot;P&quot;)
-    data.frame(feature = rownames(tt), LFC = tt$logFC,
-        p = tt$P.Value, q = tt$adj.P.Val)
+    tt &lt;- topTable(
+        eBayes(lmFit(v, design)), coef = &quot;groupA&quot;, number = Inf, sort.by = &quot;P&quot;
+    )
+    data.frame(
+        feature = rownames(tt), LFC = tt$logFC, p = tt$P.Value, q = tt$adj.P.Val
+    )
 }
 
 res_bins &lt;- run_voom(bin_counts)
-knitr::kable(transform(res_bins[res_bins$q &lt; 0.05, ],
+sig_bins &lt;- transform(
+    res_bins[res_bins$q &lt; 0.05, ],
     LFC = round(LFC, 2),
     p = formatC(p, format = &quot;e&quot;, digits = 2),
-    q = formatC(q, format = &quot;e&quot;, digits = 2)), row.names = FALSE)</code></pre>
+    q = formatC(q, format = &quot;e&quot;, digits = 2)
+)
+knitr::kable(sig_bins, row.names = FALSE)</code></pre>
 <table>
 <thead>
 <tr class="header">
@@ -761,14 +782,15 @@ knitr::kable(transform(res_bins[res_bins$q &lt; 0.05, ],
 group A) and bin2 (<code>TpiA</code>, negative LFC, enriched in group B)
 — are recovered at <code>q &lt; 0.05</code>, with zero false positives
 among the 100 background proteins. At the single-protein level, every
-spiked homolog appears in one sample only (<code>5%</code> prevalence,
-or even without prevalence filtering), so per-protein testing recovers
-nothing:</p>
+spiked homolog appears in one sample only (<code>5%</code> prevalence),
+so per-protein testing recovers nothing:</p>
 <pre class="r"><code>design &lt;- model.matrix(~ factor(samples$group, c(&quot;B&quot;, &quot;A&quot;)))
 v_prot &lt;- voom(t(counts), design, lib.size = rowSums(counts), plot = FALSE)
 tt_prot &lt;- topTable(eBayes(lmFit(v_prot, design)), coef = 2, number = Inf)
-c(proteins_q_below_0.05 = sum(tt_prot$adj.P.Val &lt; 0.05),
-  smallest_q = round(min(tt_prot$adj.P.Val), 3))
+c(
+    proteins_q_below_0.05 = sum(tt_prot$adj.P.Val &lt; 0.05),
+    smallest_q = round(min(tt_prot$adj.P.Val), 3)
+)
 #&gt; proteins_q_below_0.05            smallest_q 
 #&gt;                 0.000                 0.884</code></pre>
 </div>
@@ -781,11 +803,12 @@ c(proteins_q_below_0.05 = sum(tt_prot$adj.P.Val &lt; 0.05),
 <strong><code>k_snn</code></strong> (default <code>Inf</code>) shape the
 graph in <code>protein_similarity()</code>. <code>min_sim = 0.5</code>
 keeps candidate pairs at or above TM-score’s same-fold boundary,
-skipping ~95% of alignments on typical metaproteomes;
-<code>k_snn = Inf</code> weights verified edges by full-graph
-topological overlap; <code>max_evalue = Inf</code> (for example with
-<code>min_sim = 0.65</code> and <code>k_snn = 20L</code>) skips sequence
-alignment altogether for fast fold-level SNN clustering.</li>
+skipping ~95% of alignments on typical metaproteomes; finite
+<code>k_snn</code> (such as <code>20L</code>) caps neighbourhoods on
+large catalogs to prevent superfamily chaining while aligning candidates
+lazily in descending cosine order; <code>max_evalue = Inf</code>
+(e.g. with <code>min_sim = 0.65</code> and <code>k_snn = 20L</code>)
+skips sequence alignment altogether.</li>
 <li><strong><code>resolution</code></strong> (default 0.05) of
 <code>bin_proteins()</code> controls bin granularity under Leiden CPM:
 two groups share a bin only if their mean edge weight, counting
@@ -822,6 +845,10 @@ class="uri">https://jmlr.org/papers/v13/gretton12a.html</a>.</li>
 structural alignment using deep learning. <a
 href="https://doi.org/10.1038/s41587-023-01917-2"
 class="uri">https://doi.org/10.1038/s41587-023-01917-2</a>.</li>
+<li>Hinzke et al. (2026). Comprehensive evaluation of statistical
+approaches for differential metaproteomics. <a
+href="https://doi.org/10.64898/2025.12.10.693402"
+class="uri">https://doi.org/10.64898/2025.12.10.693402</a>.</li>
 <li>Karlin and Altschul (1990). Methods for assessing the statistical
 significance of molecular sequence features by using general scoring
 schemes. <a href="https://doi.org/10.1073/pnas.87.6.2264"
