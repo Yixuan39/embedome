@@ -1,0 +1,349 @@
+---
+title: "Structure-aware beta diversity and protein bins with embedome"
+author: "Yixuan Yang"
+package: embedome
+output:
+  BiocStyle::html_document:
+    toc_float: true
+vignette: >
+  %\VignetteIndexEntry{Structure-aware beta diversity and protein bins}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+    collapse = TRUE, comment = "#>", message = FALSE, warning = FALSE,
+    crop = NULL # BiocStyle's crop hook needs magick; FALSE still fires it
+)
+```
+
+# Introduction
+
+Metaproteomes are usually compared by accession: Bray-Curtis, or a test per
+protein, treats two different proteins as unrelated even when they share fold
+and function. Proteins of one function in different organisms are often too
+far apart in sequence for sequence clustering to join them. `embedome` compares
+proteins by their representations from TM-Vec: the TM-score measures structural
+similarity between two proteins from 0 to 1 (above ~0.5 they generally share a
+fold), and TM-Vec is trained so that the cosine similarity of two embeddings
+predicts their TM-score directly from sequence.
+
+The embeddings serve two tasks that do not depend on each other:
+
+- **protein bins**: `protein_similarity()` and `bin_proteins()` group
+    structurally homologous proteins by Leiden clustering. This needs only the
+    proteins and their embeddings, not a count table or any sample;
+- **beta diversity**: `sample_mmd()` computes a sample-by-sample distance, the
+    maximum mean discrepancy (MMD) between power-weighted distributions over
+    the embeddings. This needs no alignments and no bins.
+
+`bin_glom()` then sums a count table within bins so count-aware differential
+abundance models such as `limma::voom()` can test functional bins instead of
+single accessions.
+
+## Symmetric simulated data
+
+`simulate_cog` is a symmetric two-group simulated metaproteome built from the
+NCBI COG 2024 release (Galperin et al. 2025) so that ground truth is known
+without richness or dispersion confounding. Twenty samples — ten in group A and
+ten in group B — share the same 100 background proteins drawn at random from
+other COGs (`95%` of expected abundance). What differs is which functional
+family makes up the remaining `5%`:
+
+- each **group-A** sample carries its own **GrpE** protein (`COG0576`, HSP-70
+  nucleotide exchange factor), drawn from ten *different* 30%-identity MMseqs2
+  clusters;
+- each **group-B** sample carries its own **TpiA** protein (`COG0149`,
+  triosephosphate isomerase), also drawn from ten *different* 30%-identity
+  MMseqs2 clusters.
+
+Every sample therefore has identical richness (100 shared background proteins
+plus 1 sample-private homolog at 5% abundance), and no protein or 30%-identity
+sequence cluster appears in more than one treatment sample. Accession-level
+methods see 20 unrelated singletons; structure-aware methods recognise two
+distinct 10-member functional families.
+
+| | |
+| --- | --- |
+| Samples | 20: 10 in group A, 10 in group B |
+| Background | 100 proteins from other COGs, shared by every sample (`95%` abundance) |
+| Group A enrichment | 10 GrpE proteins (`COG0576`), one per group-A sample (`5%` abundance) |
+| Group B enrichment | 10 TpiA proteins (`COG0149`), one per group-B sample (`5%` abundance) |
+| Remote homology | all 20 enriched proteins lie in 20 distinct MMseqs2 30%-identity clusters |
+| Counts | negative binomial around depth 20,000 |
+
+```{r install, eval = FALSE}
+if (!requireNamespace("BiocManager", quietly = TRUE)) {
+    install.packages("BiocManager")
+}
+BiocManager::install("embedome", dependencies = TRUE)
+```
+
+```{r libs}
+library(embedome)
+library(vegan)
+library(ggplot2)
+library(limma)
+data(simulate_cog, package = "embedome")
+```
+
+# Inputs
+
+A real analysis starts from three files, which `simulate_cog` holds as R
+objects; each step below gives the file-based call commented out above the
+code that runs here.
+
+## Proteins and their embeddings
+
+`embed_proteins()` reads a FASTA file (one record per protein, ID taken from
+the first whitespace-delimited token of the header) and returns an
+`AAStringSet` with unit-norm embeddings in `mcols(proteins)$embedding`.
+`known_models()` lists two representation families:
+
+- **Structure-calibrated models** (`"tmvec2"` default over Lobster-24M, ~210 MB;
+  high-capacity `"tmvec"` over ProtT5-XL; and `"tmvec2s"`, a standalone ~10 MB
+  BiLSTM student), whose cosine similarity predicts structural TM-score for both
+  `sample_mmd()` and `protein_similarity()`;
+- **Sequence evolutionary models** (`"esm2-8m"`, `"esm2-150m"`, `"esm2-650m"`),
+  mean-pooled ESM-2 protein language models that give `sample_mmd()` a
+  tree-free evolutionary beta-diversity metric across whole metaproteomes
+  (analogous to Generalized/Weighted UniFrac without requiring a universal
+  phylogenetic tree).
+
+```{r embed}
+# not run: downloads the Python environment and weights (~210 MB) on first use
+# proteins <- embed_proteins("path/to/proteins.fasta") # model = "tmvec2"
+proteins <- simulate_cog$proteins # embeddings precomputed
+proteins
+dim(S4Vectors::mcols(proteins)$embedding) # 120 proteins x 512 dimensions
+```
+
+`plot_embedding_qc()` inspects each protein's nearest-neighbour cosine
+similarity in blocks of 2,048 proteins relative to the `min_sim = 0.5`
+same-fold threshold:
+
+```{r qc-embed, fig.width = 6, fig.height = 3.5, fig.alt = "Nearest-neighbour similarity across the 120 simulated proteins"}
+annotation <- simulate_cog$annotation
+grp_label <- ifelse(annotation$role == "background", "background",
+    annotation$role)
+plot_embedding_qc(proteins, min_sim = 0.5, group = grp_label)
+```
+
+## Counts, sample metadata and ground-truth annotation
+
+```{r inputs}
+# counts <- as.matrix(read.delim("path/to/counts.tsv", row.names = 1,
+#     check.names = FALSE))
+# samples <- read.delim("path/to/samples.tsv")
+counts <- simulate_cog$counts
+samples <- simulate_cog$samples
+counts[1:3, 1:4]
+head(samples, 3)
+table(annotation$role)
+```
+
+# Protein bins
+
+`protein_similarity()` builds the sparse graph that `bin_proteins()` clusters.
+It screens candidate pairs for shared fold (`min_sim = 0.5`) and compatible
+length (`min_length_ratio = 0.5`), aligns only those candidates locally
+(`max_evalue = 0.01`), and weights passing edges by shared-nearest-neighbour
+topological overlap times predicted TM-score. `bin_proteins()` partitions the
+graph with Leiden (set a seed for exact reproducibility):
+
+```{r bins}
+S <- protein_similarity(proteins, progress = FALSE)
+set.seed(1)
+bins <- bin_proteins(S)
+bins$graph
+table(size = lengths(bins$clusters))
+```
+
+Scoring the bins against the held-out `GrpE` and `TpiA` labels shows whether
+each 10-protein `<30%`-identity family is recovered without contamination from
+background proteins:
+
+```{r scores}
+score_role <- function(r) {
+    ids <- annotation$protein[annotation$role == r]
+    b <- names(which.max(table(bins$membership[ids])))
+    c(bin = b,
+      coherence = round(mean(bins$membership[ids] == b), 3),
+      purity = round(mean(bins$clusters[[b]] %in% ids), 3))
+}
+rbind(GrpE = score_role("GrpE"), TpiA = score_role("TpiA"))
+```
+
+Both remote-homolog families (`GrpE` and `TpiA`) are recovered as pure bins.
+`plot_bin_similarity()` combines the pairwise edge heatmap with the
+average-linkage dendrogram above it (colouring missing edges in light grey) so
+weakly attached outliers or merged sub-clades are immediately visible:
+
+```{r bin-plot, fig.width = 6.6, fig.height = 5.8, fig.alt = "Pairwise edge similarities and dendrogram inside the GrpE bin"}
+grpe_bin <- score_role("GrpE")[["bin"]]
+tpia_bin <- score_role("TpiA")[["bin"]]
+plot_bin_similarity(bins, grpe_bin, S)
+```
+
+# Beta diversity
+
+Three sample distances are compared on the same count table: `sample_mmd()`
+(default `alpha = 0.5` Hellinger weighting, three-scale Gaussian kernel),
+protein-level Bray-Curtis, and bin-level Bray-Curtis:
+
+```{r distances}
+relative <- counts / rowSums(counts)
+D <- list(
+    MMD = sample_mmd(counts, proteins),
+    `Bray-Curtis (protein)` = vegdist(relative, "bray"),
+    `Bray-Curtis (bins)` = vegdist(bin_glom(relative, bins), "bray")
+)
+```
+
+## PERMANOVA and PERMDISP
+
+Because both groups enrich 10 sequence-disjoint homologs at the same 5% share,
+richness and sparsity are identical across groups (`PERMDISP p >= 0.60` on
+proteins and bins; `MMD` reflects only the slight difference in intra-family
+structural tightness between TIM-barrel `TpiA` and `GrpE`):
+
+```{r permanova}
+beta_stats <- t(vapply(D, function(d) {
+    set.seed(1)
+    ad <- adonis2(d ~ group, data = samples)
+    set.seed(1)
+    pd <- permutest(betadisper(d, samples$group))$tab[1, "Pr(>F)"]
+    c(R2 = ad$R2[1], PERMANOVA_p = ad$`Pr(>F)`[1], PERMDISP_p = pd)
+}, numeric(3)))
+knitr::kable(beta_stats, digits = 3)
+```
+
+Protein-level Bray-Curtis misses the functional contrast completely (`p > 0.4`),
+treating all 20 spiked homologs as unrelated singletons. Both `sample_mmd()`
+(without alignments or clustering) and `Bray-Curtis (bins)` separate the two
+groups cleanly (`p = 0.001`).
+
+## Principal coordinates
+
+`plot_pcoa()` computes classical principal coordinates, reports the percentage
+of positive eigenvalue variance on each axis, and outlines groups by their
+convex hulls:
+
+```{r pcoa, fig.width = 9, fig.height = 3.4, fig.alt = "PCoA of the 20 simulated samples under MMD, Bray-Curtis on proteins and Bray-Curtis on bins"}
+panels <- lapply(names(D), function(k) {
+    p <- plot_pcoa(D[[k]], color = samples$group)
+    transform(p$data, distance = paste0(k, "\n", p$labels$x, ", ", p$labels$y))
+})
+pcoa_df <- do.call(rbind, panels)
+pcoa_df$distance <- factor(pcoa_df$distance, unique(pcoa_df$distance))
+hull <- do.call(rbind, lapply(split(pcoa_df, ~ distance + label), function(d) {
+    d[chull(d$PCo1, d$PCo2), ]
+}))
+ggplot(pcoa_df, aes(PCo1, PCo2, colour = label)) +
+    geom_point(size = 2) +
+    geom_polygon(data = hull, fill = NA) +
+    facet_wrap(~distance, scales = "free") +
+    labs(x = "PCo1", y = "PCo2", colour = "Group") +
+    theme_minimal()
+```
+
+# Differential abundance with `limma-voom`
+
+`bin_glom()` sums raw counts within each bin while preserving total sample
+library sizes. Using `limma::voom()` precision weights and `limma::eBayes()`
+empirical-Bayes moderation (computing `lib.size = rowSums(m)` before prevalence
+filtering) avoids arbitrary `+1` pseudocount distortions across sparse features:
+
+```{r da}
+bin_counts <- bin_glom(counts, bins) # samples x bins
+
+run_voom <- function(m) {
+    lib <- rowSums(m)
+    seen <- colMeans(m > 0) >= 0.1
+    group <- factor(samples$group, c("B", "A"))
+    design <- model.matrix(~ group)
+    v <- voom(t(m[, seen, drop = FALSE]), design, lib.size = lib, plot = FALSE)
+    tt <- topTable(eBayes(lmFit(v, design)), coef = "groupA",
+        number = Inf, sort.by = "P")
+    data.frame(feature = rownames(tt), LFC = tt$logFC,
+        p = tt$P.Value, q = tt$adj.P.Val)
+}
+
+res_bins <- run_voom(bin_counts)
+knitr::kable(transform(res_bins[res_bins$q < 0.05, ],
+    LFC = round(LFC, 2),
+    p = formatC(p, format = "e", digits = 2),
+    q = formatC(q, format = "e", digits = 2)), row.names = FALSE)
+```
+
+Both ground-truth bins — `r grpe_bin` (`GrpE`, positive LFC in group A) and
+`r tpia_bin` (`TpiA`, negative LFC, enriched in group B) — are recovered at
+`q < 0.05`, with zero false positives among the 100 background proteins. At the
+single-protein level, every spiked homolog appears in one sample only (`5%`
+prevalence, or even without prevalence filtering), so per-protein testing
+recovers nothing:
+
+```{r da-protein}
+design <- model.matrix(~ factor(samples$group, c("B", "A")))
+v_prot <- voom(t(counts), design, lib.size = rowSums(counts), plot = FALSE)
+tt_prot <- topTable(eBayes(lmFit(v_prot, design)), coef = 2, number = Inf)
+c(proteins_q_below_0.05 = sum(tt_prot$adj.P.Val < 0.05),
+  smallest_q = round(min(tt_prot$adj.P.Val), 3))
+```
+
+# Choosing parameters and cost
+
+- **`min_sim`** (default 0.5), **`min_length_ratio`** (default 0.5),
+    **`max_evalue`** (default 0.01) and **`k_snn`** (default `Inf`) shape the
+    graph in `protein_similarity()`. `min_sim = 0.5` keeps candidate pairs at
+    or above TM-score's same-fold boundary, skipping ~95% of alignments on
+    typical metaproteomes; `k_snn = Inf` weights verified edges by full-graph
+    topological overlap; `max_evalue = Inf` (for example with `min_sim = 0.65`
+    and `k_snn = 20L`) skips sequence alignment altogether for fast fold-level
+    SNN clustering.
+- **`resolution`** (default 0.05) of `bin_proteins()` controls bin granularity
+    under Leiden CPM: two groups share a bin only if their mean edge weight,
+    counting non-edges as 0, exceeds `resolution`.
+- **`alpha`** (default 0.5) and **`sigma`** of `sample_mmd()` control sample
+    weights and kernel bandwidths. `alpha = 0.5` uses Hellinger weights, `1`
+    raw relative abundances, and `0` presence/absence. `sigma = NULL` averages
+    three Gaussian kernels at the 1%, 10% and 50% quantiles of positive
+    pairwise Euclidean distances, returned as `attr(, "sigma")`.
+- **Cost.** Both `sample_mmd()` and `protein_similarity()`'s candidate screen
+    and `plot_embedding_qc()` operate in 2,048-protein blocks with linear
+    memory. Always pass the proteins detected in your study rather than an
+    unfiltered search database.
+
+# References
+
+- Anderson (2001). A new method for non-parametric multivariate analysis of
+    variance. <https://doi.org/10.1111/j.1442-9993.2001.01070.pp.x>.
+- Galperin et al. (2025). COG database update 2024.
+    <https://doi.org/10.1093/nar/gkae983>.
+- Gretton et al. (2012). A Kernel Two-Sample Test.
+    <https://jmlr.org/papers/v13/gretton12a.html>.
+- Hamamsy et al. (2024). Protein remote homology detection and structural
+    alignment using deep learning. <https://doi.org/10.1038/s41587-023-01917-2>.
+- Karlin and Altschul (1990). Methods for assessing the statistical
+    significance of molecular sequence features by using general scoring
+    schemes. <https://doi.org/10.1073/pnas.87.6.2264>.
+- Keluskar et al. (2026). TM-Vec 2: Accelerated Protein Homology Detection for
+    Structural Similarity. <https://doi.org/10.64898/2026.02.05.704073>.
+- Law et al. (2014). voom: precision weights unlock linear model analysis tools
+    for RNA-seq read counts. <https://doi.org/10.1186/gb-2014-15-2-r29>.
+- Lin et al. (2023). Evolutionary-scale prediction of atomic-level protein
+    structure with a language model. <https://doi.org/10.1126/science.ade2574>.
+- Ritchie et al. (2015). limma powers differential expression analyses for
+    RNA-sequencing and microarray studies. <https://doi.org/10.1093/nar/gkv007>.
+- Steinegger and Söding (2017). MMseqs2 enables sensitive protein sequence
+    searching for the analysis of massive data sets.
+    <https://doi.org/10.1038/nbt.3988>.
+- Traag, Waltman and van Eck (2019). From Louvain to Leiden: guaranteeing
+    well-connected communities. <https://doi.org/10.1038/s41598-019-41695-z>.
+
+# Session information
+
+```{r session}
+sessionInfo()
+```

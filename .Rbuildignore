@@ -1,0 +1,12 @@
+^\.git
+^.*\.Rproj$
+^\.Rproj\.user$
+^embedome\.BiocCheck$
+^inst/python/__pycache__$
+^LICENSE\.md$
+^Rplots\.pdf$
+^embedome_.*\.tar\.gz$
+^embedome\.Rcheck$
+^vignettes/embedome\.html$
+^\.github$
+^CONTRIBUTING\.md$

@@ -1,0 +1,260 @@
+set.seed(0)
+
+# three tight clusters of unit-norm embeddings
+Z <- unit(rbind(
+    matrix(rnorm(10 * 4, 0, 0.05), 10, 4) + rep(c(1, 0, 0, 0), each = 10),
+    matrix(rnorm(10 * 4, 0, 0.05), 10, 4) + rep(c(0, 1, 0, 0), each = 10),
+    matrix(rnorm(10 * 4, 0, 0.05), 10, 4) + rep(c(0, 0, 1, 1), each = 10)
+))
+rownames(Z) <- paste0("p", 1:30)
+x <- as_proteins(Z)
+counts <- matrix(
+    rpois(6 * 30, 20) + 1L, 6, 30,
+    dimnames = list(paste0("s", 1:6), rownames(Z))
+)
+
+test_that("sample_mmd takes the proteins, not a matrix or dist", {
+    expect_error(sample_mmd(counts, Z), "AAStringSet")
+    expect_error(sample_mmd(counts, stats::dist(Z)), "AAStringSet")
+})
+
+test_that("sample_mmd matches a dense multi-scale reference", {
+    ord <- order(rownames(Z))
+    G_ord <- as.matrix(stats::dist(Z[ord, ]))
+    d <- G_ord[upper.tri(G_ord)]
+    sigma <- stats::quantile(d[d > 0], c(0.01, 0.10, 0.50), names = FALSE)
+
+    G <- as.matrix(stats::dist(Z))
+    K <- Reduce(`+`, lapply(sigma, function(s) exp(-G^2 / (2 * s^2)))) /
+        length(sigma)
+    diag(K) <- 1
+
+    for (alpha in c(0, 0.5, 1)) {
+        W <- if (alpha == 0) sign(counts) else (counts / rowSums(counts))^alpha
+        P <- W / rowSums(W)
+        PKP <- P %*% K %*% t(P)
+        M2 <- outer(diag(PKP), diag(PKP), "+") - 2 * PKP
+        D <- sample_mmd(counts, x, alpha = alpha)
+        expect_equal(attr(D, "sigma"), sigma)
+        expect_equal(as.numeric(D),
+            as.numeric(stats::as.dist(sqrt(pmax(M2, 0)))))
+    }
+})
+
+test_that("embeddings are normalised to unit rows", {
+    expect_equal(sample_mmd(counts, as_proteins(3 * Z)),
+        sample_mmd(counts, x))
+})
+
+test_that("sample_mmd is invariant to sample totals and relative abundances", {
+    for (alpha in c(0, 0.5, 1)) {
+        reference <- sample_mmd(counts, x, alpha = alpha)
+        expect_equal(sample_mmd(counts / rowSums(counts), x, alpha = alpha),
+            reference)
+        expect_equal(sample_mmd(counts * seq_len(nrow(counts)), x,
+            alpha = alpha), reference)
+    }
+})
+
+test_that("sample_mmd preserves sparse counts", {
+    sparse_counts <- counts
+    sparse_counts[(row(sparse_counts) + col(sparse_counts)) %% 4 != 0] <- 0L
+    sparse_counts[, c(2, 5, 9)] <- 0L
+    sparse <- Matrix::Matrix(sparse_counts, sparse = TRUE)
+    for (alpha in c(0, 0.5, 1)) {
+        expect_equal(sample_mmd(sparse, x, alpha = alpha),
+            sample_mmd(sparse_counts, x, alpha = alpha))
+    }
+    lsparse <- Matrix::Matrix(sparse_counts > 0, sparse = TRUE)
+    expect_error(sample_mmd(lsparse, x), "numeric")
+})
+
+test_that("embedding rows and bandwidths are invariant to protein order", {
+    cc <- counts[1:3, 1:7]
+    cc[, 7] <- 0L
+    for (alpha in c(0, 0.5, 1)) {
+        expect_equal(sample_mmd(cc, x[30:1], alpha = alpha),
+            sample_mmd(cc[, 1:6], x[1:6], alpha = alpha))
+        expect_equal(sample_mmd(cc[, 6:1], x, alpha = alpha),
+            sample_mmd(cc[, 1:6], x[1:6], alpha = alpha))
+    }
+})
+
+test_that("sample_mmd returns a dist that adonis2 accepts", {
+    skip_if_not_installed("vegan")
+    D <- sample_mmd(counts, x)
+    expect_s3_class(D, "dist")
+    expect_equal(attr(D, "Size"), nrow(counts))
+    expect_equal(labels(D), rownames(counts))
+
+    md <- data.frame(group = rep(c("A", "B"), each = 3))
+    a <- suppressMessages( # 6 samples have fewer than minperm permutations
+        vegan::adonis2(D ~ group, data = md, permutations = 99))
+    expect_true(is.finite(a$F[1]))
+})
+
+test_that("MMD is symmetric, non-negative, and zero on the diagonal", {
+    for (alpha in c(0, 0.5, 1)) {
+        D <- as.matrix(sample_mmd(counts, x, alpha = alpha))
+        expect_true(isSymmetric(D))
+        expect_true(all(D >= 0))
+        expect_equal(diag(D), setNames(rep(0, nrow(D)), rownames(D)))
+    }
+})
+
+test_that("identical composition gives zero distance", {
+    cc <- rbind(a = c(10, 0, 0), b = c(10, 0, 0), d = c(0, 10, 0))
+    colnames(cc) <- rownames(Z)[c(1, 11, 21)]
+    D <- as.matrix(sample_mmd(cc, x))
+    expect_equal(D["a", "b"], 0)
+    expect_gt(D["a", "d"], 0)
+})
+
+test_that("alpha = 0 uses support rather than abundance", {
+    xb <- as_proteins(rbind(p1 = c(1, 0), p2 = c(0, 1), p3 = c(-1, 0)))
+    cc <- rbind(a = c(98, 1, 1), b = c(1, 1, 98))
+    colnames(cc) <- names(xb)
+
+    expect_gt(as.numeric(sample_mmd(cc, xb, alpha = 0.5)), 0.1)
+    expect_gt(as.numeric(sample_mmd(cc, xb, alpha = 1)), 0.1)
+    expect_equal(as.numeric(sample_mmd(cc, xb, alpha = 0)), 0)
+})
+
+test_that("alpha = 0 matches sign(abundance) at any positive alpha", {
+    cc <- rbind(a = c(90, 5, 5, 0), b = c(1, 1, 1, 97))
+    colnames(cc) <- rownames(Z)[c(1, 11, 21, 2)]
+
+    unweighted <- sample_mmd(cc, x, alpha = 0)
+    expect_equal(unweighted, sample_mmd(sign(cc), x, alpha = 1))
+    expect_false(isTRUE(all.equal(
+        as.numeric(unweighted), as.numeric(sample_mmd(cc, x, alpha = 0.5))
+    )))
+})
+
+test_that("MMD sees mass rearranged at a fixed weighted mean", {
+    xb <- as_proteins(rbind(
+        p1 = c(1, 0), p2 = c(-1, 0), p3 = c(0, 1), p4 = c(0, -1)
+    ))
+    cc <- rbind(a = c(50, 50, 0, 0), b = c(0, 0, 50, 50))
+    colnames(cc) <- names(xb)
+    # both samples have mean embedding zero
+    expect_gt(as.numeric(sample_mmd(cc, xb)), 0)
+})
+
+test_that("MMD treats identical proteins as one", {
+    x_id <- as_proteins(rbind(a = c(1, 0), a2 = c(1, 0),
+        c = c(0.5, sqrt(0.75))))
+    cc <- rbind(s1 = c(a = 2, a2 = 0, c = 1),
+        s2 = c(a = 0, a2 = 2, c = 1), s3 = c(a = 0, a2 = 0, c = 3))
+    D <- as.matrix(sample_mmd(cc, x_id))
+    expect_equal(D[1, 2], 0)
+    expect_gt(D[1, 3], 0.1)
+})
+
+test_that("duplicate embeddings do not zero out the 1% bandwidth quantile", {
+    dup_Z <- rbind(Z[1:5, ], Z[1:5, ])
+    rownames(dup_Z) <- paste0("d", 1:10)
+    cc <- matrix(rpois(40, 10) + 1L, 4, 10,
+        dimnames = list(paste0("s", 1:4), rownames(dup_Z)))
+    D <- sample_mmd(cc, as_proteins(dup_Z))
+    expect_true(all(attr(D, "sigma") > 0))
+    expect_true(all(is.finite(D)))
+})
+
+test_that("missing or unnamed proteins fail loudly", {
+    expect_error(sample_mmd(counts, x[1:5]), "have no embedding in `x`, e.g. p")
+    expect_error(sample_mmd(t(counts), x), "samples in rows")
+    expect_error(sample_mmd(counts, unname(x)), "names")
+    expect_error(sample_mmd(counts, as_proteins(rbind(Z, Z[1, ]))),
+        "names")
+})
+
+test_that("sample_mmd rejects malformed counts and alpha", {
+    bad_names <- counts
+    colnames(bad_names) <- NULL
+    expect_error(sample_mmd(bad_names, x))
+
+    negative <- counts
+    negative[1, 1] <- -1
+    expect_error(sample_mmd(negative, x))
+
+    nonfinite <- counts
+    nonfinite[1, 1] <- NA
+    expect_error(sample_mmd(nonfinite, x))
+
+    empty_row <- counts
+    empty_row[1, ] <- 0
+    expect_error(sample_mmd(empty_row, x))
+
+    for (bad_alpha in list(-0.1, NA, NaN, Inf, "0.5", TRUE, c(0.5, 1))) {
+        expect_error(sample_mmd(counts, x, alpha = bad_alpha), "alpha")
+    }
+})
+
+test_that("globally zero-count proteins are dropped before the bandwidth", {
+    extra <- as_proteins(rbind(Z, junk = c(0, 0, 0, 1)))
+    cc <- cbind(counts, junk = 0L)
+    expect_equal(sample_mmd(cc, extra), sample_mmd(counts, x))
+})
+
+test_that("one retained protein gives zero sample distance", {
+    cc <- rbind(a = 10, b = 20)
+    colnames(cc) <- "p1"
+    expect_equal(as.numeric(sample_mmd(cc, x)), 0)
+})
+
+test_that("a degenerate bandwidth is an error, not a NaN kernel", {
+    same <- Z[rep(1, nrow(Z)), ] # every protein identical
+    rownames(same) <- rownames(Z)
+    expect_error(sample_mmd(counts, as_proteins(same)),
+        "identical embeddings")
+    near <- same
+    near[, 2] <- near[, 2] + seq_len(nrow(near)) * 1e-6
+    expect_true(all(is.finite(sample_mmd(counts, as_proteins(near)))))
+    expect_error(sample_mmd(counts, x, sigma = 0), "positive")
+    expect_error(sample_mmd(counts, x, sigma = -1), "positive")
+    expect_error(sample_mmd(counts, x, sigma = c(0.5, 0)), "positive")
+    for (bad in list("1", TRUE, NaN, Inf, numeric(0), NA, c(0.5, NA))) {
+        expect_error(sample_mmd(counts, x, sigma = bad), "sigma")
+    }
+})
+
+test_that("sample and protein IDs are valid before alignment", {
+    for (bad in list(c("x", "x"), c(NA, "y"), c(" ", "y"))) {
+        cc <- counts[1:2, , drop = FALSE]
+        rownames(cc) <- bad
+        expect_error(sample_mmd(cc, x), "names")
+        cc <- counts[, 1:2, drop = FALSE]
+        colnames(cc) <- bad
+        expect_error(sample_mmd(cc, x), "names")
+    }
+})
+
+test_that("sample_mmd reports its bandwidths and holds them when passed", {
+    D <- sample_mmd(counts, x)
+    expect_length(attr(D, "sigma"), 3L)
+    expect_equal(sample_mmd(counts, x, sigma = attr(D, "sigma")), D)
+
+    # Single scalar sigma is also accepted.
+    D1 <- sample_mmd(counts, x, sigma = 0.7)
+    expect_equal(attr(D1, "sigma"), 0.7)
+
+    # The default moves with the retained proteins; an explicit sigma does not.
+    cc <- counts
+    cc[, 11:30] <- 0 # six samples on one cluster
+    cc7 <- rbind(cc, s7 = c(rep(0, 10), rep(5, 20))) # a seventh adds the rest
+    d6 <- as.matrix(sample_mmd(cc, x))
+    expect_false(isTRUE(all.equal(
+        d6, as.matrix(sample_mmd(cc7, x))[1:6, 1:6]
+    )))
+    sigma6 <- attr(sample_mmd(cc, x), "sigma")
+    fixed <- sample_mmd(cc7, x, sigma = sigma6)
+    expect_equal(as.matrix(fixed)[1:6, 1:6], d6)
+})
+
+test_that("sample_mmd can return a labelled distance table", {
+    D <- sample_mmd(counts, x)
+    tab <- sample_mmd(counts, x, as_table = TRUE)
+    expect_equal(tab, structure(as.matrix(D), sigma = attr(D, "sigma")))
+    expect_error(sample_mmd(counts, x, as_table = NA), "`as_table`")
+})

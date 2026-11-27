@@ -1,0 +1,17 @@
+# embedome 0.99.0
+
+* First Bioconductor submission: TM-Vec structural and ESM-2 sequence protein
+  embeddings (`embed_proteins()`, `known_models()`), Hellinger-weighted MMD
+  sample distances under a multi-scale Gaussian kernel (`sample_mmd()`),
+  structural bins by Leiden clustering of a fold-screened, E-value-verified
+  topological-overlap similarity graph (`protein_similarity()`,
+  `bin_proteins()`, `bin_glom()`), and QC/ordination plots
+  (`plot_embedding_qc()`, `plot_tsne()`, `plot_bin_similarity()` with
+  average-linkage dendrogram, `plot_pcoa()`).
+* One vignette, `vignette("embedome")`, on `data(simulate_cog)`: 20 simulated
+  samples over 120 NCBI COG 2024 proteins with precomputed TM-Vec embeddings,
+  symmetrically contrasting GrpE (`COG0576`, group A) and TpiA (`COG0149`,
+  group B) across 20 distinct 30%-identity sequence clusters. Covers
+  embeddings, catalog QC, protein bins, beta diversity and `limma-voom`
+  differential abundance. `inst/extdata` ships the dataset's FASTA and an
+  example of each input file (FASTA, counts, sample metadata).

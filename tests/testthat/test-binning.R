@@ -1,0 +1,338 @@
+set.seed(0)
+
+base <- rbind(c(1, 0, 0), c(0, 1, 0), c(0, 0, 1))
+Z <- do.call(rbind, lapply(1:3, function(k) {
+    matrix(base[k, ], 5, 3, byrow = TRUE) + matrix(rnorm(15, 0, 0.03), 5, 3)
+}))
+Z <- Z / sqrt(rowSums(Z^2))
+rownames(Z) <- paste0("p", 1:15)
+family <- rep(1:3, each = 5)
+S <- cosine_graph(Z, 0.5)
+
+test_that("bin_proteins returns clusters, membership, medoids, resolution, graph", {
+    out <- bin_proteins(S)
+    expect_named(out, c(
+        "clusters", "membership", "representatives", "resolution", "graph"
+    ))
+    expect_equal(out$resolution, 0.05)
+    expect_named(out$graph, c(
+        "proteins", "edges", "isolated", "components", "largest_component"
+    ))
+    expect_false(is.unsorted(rev(lengths(out$clusters))))
+    expect_equal(unname(lengths(out$clusters)), c(5L, 5L, 5L))
+    for (fam in 1:3) {
+        expect_length(unique(out$membership[family == fam]), 1L)
+    }
+})
+
+test_that("every protein appears in exactly one bin", {
+    set.seed(5)
+    W <- unit(matrix(rnorm(80 * 6), 80, 6))
+    rownames(W) <- paste0("q", 1:80)
+    for (t in c(0.3, 0.6, 0.9)) {
+        out <- bin_proteins(cosine_graph(W, t))
+        members <- unlist(out$clusters, use.names = FALSE)
+        expect_setequal(members, rownames(W))
+        expect_false(anyDuplicated(members) > 0)
+        expect_identical(names(out$membership), rownames(W))
+        expect_identical(
+            out$membership,
+            stats::setNames(
+                rep(names(out$clusters), lengths(out$clusters)), members
+            )[rownames(W)]
+        )
+    }
+})
+
+test_that("isolated proteins stay separate singleton bins", {
+    W <- unit(rbind(
+        a1 = c(1, 0, 0), a2 = c(0.99, 0.14, 0), b = c(0, 1, 0), c = c(0, 0, 1)
+    ))
+    out <- bin_proteins(cosine_graph(W, 0.9))
+    expect_setequal(
+        lapply(out$clusters, sort),
+        list(c("a1", "a2"), "b", "c")
+    )
+    expect_equal(out$graph[["edges"]], 1)
+    expect_equal(out$graph[["isolated"]], 2)
+    expect_equal(out$graph[["components"]], 3)
+})
+
+test_that("a single protein or diagonal matrix gives singleton bins", {
+    x <- as_proteins(matrix(1, 1, 1, dimnames = list("a", NULL)))
+    S1 <- protein_similarity(x, max_evalue = Inf)
+    expect_s4_class(S1, "dsCMatrix")
+    expect_equal(S1[1, 1], 1)
+    expect_equal(protein_similarity(x), S1)
+    expect_equal(unname(bin_proteins(S1)$graph["edges"]), 0)
+
+    diagonal <- Matrix::Diagonal(2L)
+    dimnames(diagonal) <- list(c("a", "b"), c("a", "b"))
+    expect_equal(bin_proteins(diagonal)$clusters, list(bin1 = "a", bin2 = "b"))
+})
+
+test_that("bins never span disconnected components", {
+    set.seed(3)
+    centres <- unit(rbind(
+        c(1, 0.3, 0, 0), c(1, -0.3, 0, 0), c(0, 0, 1, 0.3), c(0, 0, 1, -0.3)
+    ))
+    W <- unit(centres[rep(1:4, each = 6), ] + matrix(rnorm(96, 0, 0.02), 24))
+    rownames(W) <- paste0("q", 1:24)
+    side <- rep(1:2, each = 12)
+    G <- cosine_graph(W, 0.5)
+    for (resolution in c(0.001, 0.05, 0.5, 0.9)) {
+        out <- bin_proteins(G, resolution = resolution)
+        expect_equal(out$graph[["components"]], 2)
+        for (members in out$clusters) {
+            expect_length(unique(side[match(members, rownames(W))]), 1L)
+        }
+    }
+})
+
+test_that("two groups merge only above the resolution", {
+    set.seed(1)
+    W <- unit(rbind(
+        matrix(rep(c(1, 0, 0), 8), 8, byrow = TRUE),
+        matrix(rep(c(0.6, 0.8, 0), 8), 8, byrow = TRUE)
+    ) + matrix(rnorm(48, 0, 0.02), 16))
+    rownames(W) <- paste0("q", 1:16)
+    G <- cosine_graph(W, 0.5)
+    count <- function(resolution) length(bin_proteins(G, resolution)$clusters)
+    expect_equal(count(0.5), 1)
+    expect_equal(count(0.7), 2)
+})
+
+test_that("clustering is reproducible under set.seed()", {
+    set.seed(6)
+    W <- unit(matrix(rnorm(120 * 5), 120, 5))
+    rownames(W) <- paste0("q", 1:120)
+    G <- cosine_graph(W, 0.4)
+    set.seed(1)
+    a <- bin_proteins(G)
+    set.seed(1)
+    expect_identical(bin_proteins(G), a)
+})
+
+test_that("representatives are members and within-bin medoids", {
+    set.seed(7)
+    W <- unit(matrix(rnorm(60 * 4), 60, 4))
+    rownames(W) <- paste0("q", 1:60)
+    G <- cosine_graph(W, 0.6)
+    out <- bin_proteins(G)
+    expect_named(out$representatives, names(out$clusters))
+    for (bin in names(out$clusters)) {
+        members <- out$clusters[[bin]]
+        expect_true(out$representatives[[bin]] %in% members)
+        expect_equal(
+            out$representatives[[bin]],
+            members[which.max(colSums(G[members, members, drop = FALSE]))]
+        )
+    }
+})
+
+test_that("protein_similarity applies min_sim, length ratio, and SNN weights", {
+    set.seed(14)
+    W <- matrix(rnorm(30 * 4), 30, 4, dimnames = list(paste0("p", 1:30), NULL))
+    W <- W / sqrt(rowSums(W^2))
+    cosine <- tcrossprod(W)
+    off <- upper.tri(cosine)
+
+    # With k_snn = NULL and min_sim = 0, matches clipped positive cosine
+    G_raw <- suppressMessages(
+        protein_similarity(as_proteins(W), min_sim = 0, k_snn = NULL,
+            progress = FALSE)
+    )
+    expect_s4_class(G_raw, "dsCMatrix")
+    expect_true(Matrix::isSymmetric(G_raw))
+    expect_identical(dimnames(G_raw), list(rownames(W), rownames(W)))
+    expect_equal(unname(Matrix::diag(G_raw)), rep(1, 30))
+    expect_equal(as.matrix(G_raw)[off], pmax(cosine[off], 0))
+
+    # min_length_ratio cuts mismatched sequence lengths
+    seqs_lr <- c(a = strrep("MKTAY", 10), b = strrep("MKTAY", 9),
+        c = strrep("MKTAY", 2))
+    W_lr <- rbind(a = c(1, 0), b = c(0.98, 0.2), c = c(0.98, -0.2))
+    G_lr <- protein_similarity(as_proteins(W_lr, seqs_lr),
+        min_length_ratio = 0.5, max_evalue = Inf)
+    expect_gt(G_lr["a", "b"], 0)
+    expect_equal(G_lr["a", "c"], 0)
+
+    # Full-graph TOM (k_snn = Inf) preserves large cliques without top-k
+    # shattering while still damping sparse cross-cluster bridges
+    W_two <- unit(rbind(
+        matrix(rep(c(1, 0, 0), 8), 8, byrow = TRUE) +
+            matrix(rnorm(24, 0, 0.01), 8, 3),
+        matrix(rep(c(0, 1, 0), 8), 8, byrow = TRUE) +
+            matrix(rnorm(24, 0, 0.01), 8, 3)
+    ))
+    W_two[8:9, ] <- unit(rbind(c(0.75, 0.65, 0), c(0.65, 0.75, 0)))
+    rownames(W_two) <- paste0("u", 1:16)
+    G_cos <- protein_similarity(as_proteins(W_two), min_sim = 0.7,
+        k_snn = NULL, max_evalue = Inf)
+    G_tom <- protein_similarity(as_proteins(W_two), min_sim = 0.7,
+        k_snn = Inf, max_evalue = Inf)
+    G_snn <- protein_similarity(as_proteins(W_two), min_sim = 0.7,
+        k_snn = 3L, max_evalue = Inf)
+    expect_lt(G_tom["u8", "u9"], G_cos["u8", "u9"])
+    expect_equal(G_tom["u1", "u2"], G_cos["u1", "u2"])
+    # G_tom keeps all 28 intra-clique edges of the 8-member clique, whereas
+    # finite k_snn = 3 truncates each node's neighbourhood
+    expect_equal(sum(G_tom[1:7, 1:7] > 0), 49L)
+    expect_lt(sum(G_snn[1:7, 1:7] > 0), 49L)
+
+    # rows are normalised, with similarity clipped at 1
+    rounded <- rbind(a = c(1 + 1e-7, 0), b = c(3, 0), c = c(-1, 0))
+    G_rounded <- suppressMessages(
+        protein_similarity(as_proteins(rounded), progress = FALSE)
+    )
+    expect_equal(unname(as.matrix(G_rounded)),
+        rbind(c(1, 1, 0), c(1, 1, 0), c(0, 0, 1)))
+
+    expect_error(protein_similarity(W), "AAStringSet")
+    expect_error(protein_similarity(as_proteins(unname(W))), "names")
+    expect_error(protein_similarity(as_proteins(rbind(W[1:3, ], dead = 0))),
+        "zero or non-finite norm, e.g. dead")
+    for (bad in list(-0.1, 1.5, Inf, NaN, 2^31, NA, c(1, 2), "1")) {
+        expect_error(protein_similarity(as_proteins(W), n_cores = bad),
+            "n_cores")
+    }
+    for (bad in list(-0.1, 1.1, Inf, NaN, NA, c(0.3, 0.5), "0.5")) {
+        expect_error(protein_similarity(as_proteins(W), min_sim = bad),
+            "min_sim")
+        expect_error(protein_similarity(as_proteins(W), min_length_ratio = bad),
+            "min_length_ratio")
+    }
+    for (bad in list(0, -1, 1.5, -Inf, NaN, NA, c(5, 10), "10")) {
+        expect_error(protein_similarity(as_proteins(W), k_snn = bad), "k_snn")
+    }
+    for (bad in list(-1, 0, NA, c(1e-3, 1), "1e-3")) {
+        expect_error(protein_similarity(as_proteins(W), max_evalue = bad),
+            "max_evalue")
+    }
+})
+
+test_that("E-values match BLAST's bit scores", {
+    aa <- Biostrings::AAStringSet(c(
+        long = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKAL",
+        short = "GGKTAYIAKQRQISFVKAHFSRQLEERLGLIEVQAPWLSRVGDGTQ"))
+    E <- embedome:::.evalue(rbind(1:2), aa)
+    w <- Biostrings::width(aa)
+    bits <- -log2(E / (min(w) * sum(w)))
+    # blastp -comp_based_stats 0 on this pair: raw score 205, 83.6 bits
+    expect_equal(bits, 83.6, tolerance = 0.05 / 83.6)
+})
+
+test_that("E-values do not overflow on a large protein set", {
+    motif <- "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKAL"
+    a <- substr(strrep(motif, 20), 1, 1000)
+    aa <- Biostrings::AAStringSet(c(a = a, b = a,
+        filler = strrep("A", 3e6)))
+    E <- embedome:::.evalue(rbind(1:2), aa)
+    expect_false(is.na(E))
+    expect_lt(E, 1e-100)
+})
+
+test_that("the E-value gate cuts similar embeddings of unrelated sequences", {
+    W <- rbind(a = c(1, 0), b = c(0.95, 0.05), c = c(0.9, 0.1), d = c(0, 1))
+    seqs <- c(a = "MKTAYIAKQRQISFVKSHFSRQ", b = "MKTAYIAKQRQISFVKSHFSRA",
+        c = "WWGGPPCCWWGGPPCCWWGG", d = "WWWWWWWWWWWWWWWWWWWW")
+    x <- as_proteins(W, seqs)
+    plain <- protein_similarity(x, k_snn = NULL, max_evalue = Inf)
+    gated <- suppressMessages(protein_similarity(x, k_snn = NULL,
+        progress = FALSE))
+    ab <- c("a", "b")
+    expect_equal(as.matrix(gated[ab, ab]), as.matrix(plain[ab, ab]))
+    expect_gt(plain["a", "c"], 0)
+    expect_equal(gated[ab, "c"], c(a = 0, b = 0))
+    lenient <- suppressMessages(protein_similarity(x, k_snn = NULL,
+        max_evalue = 1e6, progress = FALSE))
+    expect_gt(lenient["a", "c"], 0)
+    expect_true(Matrix::isSymmetric(gated))
+
+    # only pairs passing min_sim and min_length_ratio are aligned
+    aligned <- 0L
+    testthat::local_mocked_bindings(.evalue = function(ij, ...) {
+        aligned <<- aligned + nrow(ij)
+        rep(0, nrow(ij))
+    })
+    expect_equal(suppressMessages(protein_similarity(x, k_snn = NULL,
+        progress = FALSE)), plain)
+    expect_equal(aligned, sum(Matrix::triu(plain, k = 1L) > 0))
+})
+
+test_that("parallel and serial E-value gates agree", {
+    skip_on_os("windows")
+    set.seed(2)
+    W <- matrix(rnorm(12 * 3), 12, 3, dimnames = list(paste0("p", 1:12), NULL))
+    seqs <- vapply(1:12, function(i) {
+        paste(sample(Biostrings::AA_STANDARD, 30 + 2 * i, TRUE), collapse = "")
+    }, "")
+    names(seqs) <- rownames(W)
+    x <- as_proteins(abs(W), seqs)
+    expect_identical(
+        suppressMessages(protein_similarity(x, max_evalue = 10, n_cores = 2,
+            progress = FALSE)),
+        suppressMessages(protein_similarity(x, max_evalue = 10,
+            progress = FALSE))
+    )
+})
+
+test_that("bin_glom sums members and conserves totals", {
+    out <- bin_proteins(S)
+    set.seed(4)
+    counts <- matrix(rpois(4 * 15, 20), 4, 15,
+        dimnames = list(paste0("s", 1:4), sample(rownames(Z)))
+    )
+    agg <- bin_glom(counts, out)
+    expect_equal(rowSums(agg), rowSums(counts))
+    expect_identical(colnames(agg), names(out$clusters))
+    for (bin in colnames(agg)) {
+        expect_equal(
+            agg[, bin], rowSums(counts[, out$clusters[[bin]], drop = FALSE])
+        )
+    }
+    sparse <- bin_glom(Matrix::Matrix(counts, sparse = TRUE), out)
+    expect_s4_class(sparse, "sparseMatrix")
+    expect_equal(as.matrix(sparse), agg)
+    part <- bin_glom(counts[, out$clusters$bin2], out)
+    expect_identical(colnames(part), "bin2")
+    expect_error(bin_glom(counts = cbind(counts, extra = 1), bins = out),
+        "in no bin")
+    expect_error(bin_glom(counts, list(clusters = 1)), "bin_proteins")
+    lsparse <- Matrix::Matrix(counts > 0, sparse = TRUE)
+    expect_error(bin_glom(lsparse, out), "numeric")
+})
+
+test_that("invalid resolution and similarity matrices are rejected", {
+    for (bad in list(0, -0.1, c(0.1, 0.2), Inf, NA, "0.1")) {
+        expect_error(bin_proteins(S, resolution = bad))
+    }
+    bad <- S
+    bad[1, 2] <- 0.3
+    expect_error(bin_proteins(bad), "symmetric")
+    expect_error(bin_proteins(S[, -1]), "symmetric")
+    bad <- S
+    bad[1, 2] <- bad[2, 1] <- NA
+    expect_error(bin_proteins(bad), "symmetric")
+    expect_error(bin_proteins(2 * S), "\\[0, 1\\]")
+    expect_error(bin_proteins(-S), "\\[0, 1\\]")
+    expect_error(bin_proteins(unname(S)), "names")
+})
+
+test_that("protein_similarity aligns U and O as X and rejects a gapped x", {
+    seqs <- c(a = "MKTAYIAKQRQISFVKSHFSRQULEERLGL",
+        b = "MKTAYIAKQRQISFVKSHFSRQOLEERLGL",
+        c = "MKTAYIAKQRQISFVKSHFSRQXLEERLGL")
+    x <- as_proteins(unit(rbind(a = c(1, 0), b = c(0.9, 0.1), c = c(0.8, 0.2))),
+        seqs)
+    S_uo <- suppressMessages(protein_similarity(x, progress = FALSE))
+    expect_true(all(as.matrix(S_uo) > 0))
+    gapped <- as_proteins(unit(rbind(a = c(1, 0), b = c(0.9, 0.1))),
+        c(a = "MKTAY-IAKQ", b = "MKTAYIAKQ"))
+    expect_error(suppressMessages(protein_similarity(gapped)),
+        "model-incompatible")
+
+    esm_x <- as_proteins(unit(rbind(a = c(1, 0), b = c(0.9, 0.1))))
+    S4Vectors::metadata(esm_x) <- list(model = "esm2-8m", head = "esm2")
+    expect_warning(protein_similarity(esm_x, max_evalue = Inf), "esm2-8m")
+})
