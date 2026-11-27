@@ -261,7 +261,6 @@ test_that("the E-value gate cuts similar embeddings of unrelated sequences", {
 })
 
 test_that("parallel and serial E-value gates agree", {
-    skip_on_os("windows")
     set.seed(2)
     W <- matrix(rnorm(12 * 3), 12, 3, dimnames = list(paste0("p", 1:12), NULL))
     seqs <- vapply(1:12, function(i) {
@@ -275,6 +274,43 @@ test_that("parallel and serial E-value gates agree", {
         suppressMessages(protein_similarity(x, max_evalue = 10,
             progress = FALSE))
     )
+})
+
+test_that("finite k_snn progressive alignment matches full alignment", {
+    set.seed(19)
+    n <- 24L
+    W <- unit(matrix(abs(rnorm(n * 3)), n, 3,
+        dimnames = list(paste0("p", seq_len(n)), NULL)))
+    # Inject exact cosine ties to exercise tie-breaking order
+    W[2, ] <- W[1, ]
+    W[6, ] <- W[5, ]
+    seqs <- vapply(seq_len(n), function(i) {
+        if (i %% 3 == 0) {
+            paste(sample(Biostrings::AA_STANDARD, 40, TRUE), collapse = "")
+        } else {
+            paste0("MKTAYIAKQRQISFVKSHFSRQLEERLGL",
+                paste(sample(Biostrings::AA_STANDARD, 12, TRUE), collapse = ""))
+        }
+    }, "")
+    names(seqs) <- rownames(W)
+    x <- as_proteins(W, seqs)
+    cand_all <- .candidate_pairs(.embeddings(x), nchar(seqs), 0.5, 0.5)
+    aa <- Biostrings::AAStringSet(seqs)
+    ev_all <- suppressMessages(
+        .alignment_evalues(cbind(cand_all$i, cand_all$j), aa, 1L, FALSE)
+    )
+    keep <- ev_all <= 0.05
+    for (k in c(1L, 3L, 5L, 10L)) {
+        S_ref <- .snn_graph(
+            cand_all$i[keep], cand_all$j[keep], cand_all$s[keep],
+            n, rownames(W), k
+        )
+        S_opt <- suppressMessages(
+            protein_similarity(x, min_sim = 0.5, max_evalue = 0.05,
+                k_snn = k, progress = FALSE)
+        )
+        expect_identical(S_opt, S_ref)
+    }
 })
 
 test_that("bin_glom sums members and conserves totals", {
@@ -301,6 +337,27 @@ test_that("bin_glom sums members and conserves totals", {
     expect_error(bin_glom(counts, list(clusters = 1)), "bin_proteins")
     lsparse <- Matrix::Matrix(counts > 0, sparse = TRUE)
     expect_error(bin_glom(lsparse, out), "numeric")
+
+    if (requireNamespace("SummarizedExperiment", quietly = TRUE)) {
+        se <- SummarizedExperiment::SummarizedExperiment(
+            assays = list(counts = t(counts)),
+            colData = S4Vectors::DataFrame(group = c("A", "A", "B", "B"),
+                row.names = rownames(counts))
+        )
+        se_bin <- bin_glom(se, out)
+        expect_s4_class(se_bin, "SummarizedExperiment")
+        expect_equal(SummarizedExperiment::assay(se_bin, "counts"), t(agg))
+        expect_identical(SummarizedExperiment::colData(se_bin)$group,
+            c("A", "A", "B", "B"))
+        expect_identical(
+            SummarizedExperiment::rowData(se_bin)$representative,
+            unname(out$representatives[rownames(se_bin)])
+        )
+        expect_identical(
+            SummarizedExperiment::rowData(se_bin)$n_proteins,
+            as.integer(lengths(out$clusters[rownames(se_bin)]))
+        )
+    }
 })
 
 test_that("invalid resolution and similarity matrices are rejected", {

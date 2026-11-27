@@ -258,3 +258,15 @@ test_that("sample_mmd can return a labelled distance table", {
     expect_equal(tab, structure(as.matrix(D), sigma = attr(D, "sigma")))
     expect_error(sample_mmd(counts, x, as_table = NA), "`as_table`")
 })
+
+test_that("sample_mmd accepts a SummarizedExperiment", {
+    skip_if_not_installed("SummarizedExperiment")
+    se <- SummarizedExperiment::SummarizedExperiment(
+        assays = list(counts = t(counts))
+    )
+    expect_equal(sample_mmd(se, x), sample_mmd(counts, x))
+
+    SummarizedExperiment::rowData(se)$embedding <-
+        S4Vectors::mcols(x[rownames(se)])$embedding
+    expect_equal(sample_mmd(se), sample_mmd(counts, x))
+})

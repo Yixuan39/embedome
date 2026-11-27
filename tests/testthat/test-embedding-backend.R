@@ -5,10 +5,13 @@ test_that("R dispatch preserves sequences and validates backend output", {
     testthat::local_mocked_bindings(
         basiliskStart = function(...) NULL,
         basiliskStop = function(...) NULL,
-        basiliskRun = function(proc, fun, seqs, spec, weights, device, batch) {
+        basiliskRun = function(
+            proc, fun, seqs, spec, weights, device, batch, cache_dir
+        ) {
             expect_identical(seqs, as.list(unname(s)))
             expect_identical(device, "cpu")
             expect_identical(batch, 2L)
+            expect_type(cache_dir, "character")
             expect_match(
                 jsonlite::fromJSON(spec)$backbone_revision,
                 "^[0-9a-f]{40}$"
@@ -39,7 +42,23 @@ test_that("R dispatch preserves sequences and validates backend output", {
     }
 })
 
-test_that("sequences exceeding training_max_length embed silently without truncation", {
+test_that("default HF cache uses R_user_dir unless HF_HOME is set", {
+    vars <- c("HF_HOME", "HUGGINGFACE_HUB_CACHE")
+    old <- Sys.getenv(vars, unset = NA)
+    on.exit({
+        Sys.unsetenv(vars[is.na(old)])
+        if (any(!is.na(old))) do.call(Sys.setenv, as.list(old[!is.na(old)]))
+    })
+    Sys.unsetenv(vars)
+    expect_identical(
+        .hf_cache_dir(),
+        file.path(tools::R_user_dir("embedome", "cache"), "huggingface")
+    )
+    Sys.setenv(HF_HOME = "/custom/hf")
+    expect_identical(.hf_cache_dir(), "")
+})
+
+test_that("sequences exceeding training_max_length embed without truncation", {
     s <- c(p1 = strrep("A", 1200), p2 = "KLMN")
     testthat::local_mocked_bindings(.standalone_python = function() NULL)
     testthat::local_mocked_bindings(
@@ -113,13 +132,13 @@ test_that("a uv Python is handed to basilisk only before the env is built", {
 
     .standalone_python()
     expect_identical(Sys.getenv(var), py)
-    .standalone_python() # an override already set wins
+    .standalone_python()
     expect_identical(calls, 1)
 
     Sys.unsetenv(var)
     dir.create(file.path(basilisk::getExternalDir(), "embedome",
         utils::packageVersion("embedome"), "embedome-embed"), recursive = TRUE)
-    .standalone_python() # a built env needs no Python
+    .standalone_python()
     expect_identical(calls, 1)
     expect_identical(Sys.getenv(var), "")
 })

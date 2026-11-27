@@ -133,11 +133,12 @@ class _TMVec2Student(nn.Module):
 
 
 @lru_cache(maxsize=None)
-def _load_prott5(backbone, revision, device):
-    tok = T5Tokenizer.from_pretrained(
-        backbone, revision=revision, do_lower_case=False)
-    return tok, T5EncoderModel.from_pretrained(
-        backbone, revision=revision).eval().to(device)
+def _load_prott5(backbone, revision, device, cache_dir):
+    kw = {"revision": revision}
+    if cache_dir:
+        kw["cache_dir"] = cache_dir
+    tok = T5Tokenizer.from_pretrained(backbone, do_lower_case=False, **kw)
+    return tok, T5EncoderModel.from_pretrained(backbone, **kw).eval().to(device)
 
 
 @lru_cache(maxsize=None)
@@ -150,10 +151,14 @@ def _load_tmvec1_large(weights, device, cfg_json):
 
 
 @lru_cache(maxsize=None)
-def _load_lobster(backbone, revision, device):
-    vocab_path = hf_hub_download(backbone, "vocab.txt", revision=revision)
-    cfg_path = hf_hub_download(backbone, "config.json", revision=revision)
-    bin_path = hf_hub_download(backbone, "pytorch_model.bin", revision=revision)
+def _load_lobster(backbone, revision, device, cache_dir):
+    cdir = cache_dir or None
+    vocab_path = hf_hub_download(
+        backbone, "vocab.txt", revision=revision, cache_dir=cdir)
+    cfg_path = hf_hub_download(
+        backbone, "config.json", revision=revision, cache_dir=cdir)
+    bin_path = hf_hub_download(
+        backbone, "pytorch_model.bin", revision=revision, cache_dir=cdir)
     with open(cfg_path) as handle:
         cfg_d = json.load(handle)
     tok = EsmTokenizer(vocab_file=vocab_path)
@@ -190,10 +195,14 @@ def _load_lobster(backbone, revision, device):
 
 
 @lru_cache(maxsize=None)
-def _load_tmvec2_head(repo, revision, device):
-    with open(hf_hub_download(repo, "params.json", revision=revision)) as handle:
+def _load_tmvec2_head(repo, revision, device, cache_dir):
+    cdir = cache_dir or None
+    p_path = hf_hub_download(
+        repo, "params.json", revision=revision, cache_dir=cdir)
+    with open(p_path) as handle:
         cfg = json.load(handle)
-    ckpt = hf_hub_download(repo, "tmvec-2.ckpt", revision=revision)
+    ckpt = hf_hub_download(
+        repo, "tmvec-2.ckpt", revision=revision, cache_dir=cdir)
     state = torch.load(ckpt, map_location="cpu", weights_only=True)["state_dict"]
     head = _TMVec2Head(cfg)
     head.load_state_dict(state, strict=True)
@@ -201,8 +210,10 @@ def _load_tmvec2_head(repo, revision, device):
 
 
 @lru_cache(maxsize=None)
-def _load_tmvec2s(backbone, revision, device):
-    pt_path = hf_hub_download(backbone, "tmvec2_student.pt", revision=revision)
+def _load_tmvec2s(backbone, revision, device, cache_dir):
+    cdir = cache_dir or None
+    pt_path = hf_hub_download(
+        backbone, "tmvec2_student.pt", revision=revision, cache_dir=cdir)
     with torch.serialization.safe_globals([
         _np2_scalar, np.dtype, type(np.dtype("float64")), type(np.dtype("float32"))
     ]):
@@ -218,16 +229,19 @@ def _load_tmvec2s(backbone, revision, device):
 
 
 @lru_cache(maxsize=None)
-def _load_esm2(backbone, revision, device):
-    tok = EsmTokenizer.from_pretrained(backbone, revision=revision)
+def _load_esm2(backbone, revision, device, cache_dir):
+    kw = {"revision": revision}
+    if cache_dir:
+        kw["cache_dir"] = cache_dir
+    tok = EsmTokenizer.from_pretrained(backbone, **kw)
     mdl = EsmModel.from_pretrained(
-        backbone, revision=revision, add_pooling_layer=False
+        backbone, add_pooling_layer=False, **kw
     ).eval().to(device)
     return tok, mdl
 
 
-def _run_tmvec1(seqs, device, backbone, revision, head):
-    tok, body = _load_prott5(backbone, revision, device)
+def _run_tmvec1(seqs, device, backbone, revision, head, cache_dir):
+    tok, body = _load_prott5(backbone, revision, device, cache_dir)
     enc = tok([" ".join(re.sub(r"[UZOB]", "X", s)) for s in seqs],
               padding=True, return_tensors="pt")
     ids, attn = enc["input_ids"].to(device), enc["attention_mask"].to(device)
@@ -255,8 +269,8 @@ def _reset_corrupt_rope(model):
                 mod._seq_len_cached = None
 
 
-def _run_tmvec2(seqs, device, backbone, revision, head):
-    tok, body = _load_lobster(backbone, revision, device)
+def _run_tmvec2(seqs, device, backbone, revision, head, cache_dir):
+    tok, body = _load_lobster(backbone, revision, device, cache_dir)
     _reset_corrupt_rope(body)
     enc = tok([s.replace("X", "<unk>") for s in seqs],
               padding=True, return_tensors="pt")
@@ -265,8 +279,8 @@ def _run_tmvec2(seqs, device, backbone, revision, head):
     return head(h, attn == 0)
 
 
-def _run_tmvec2s(seqs, device, backbone, revision):
-    mdl = _load_tmvec2s(backbone, revision, device)
+def _run_tmvec2s(seqs, device, backbone, revision, cache_dir):
+    mdl = _load_tmvec2s(backbone, revision, device, cache_dir)
     lens = [len(s) for s in seqs]
     width = max(lens)
     x = torch.zeros((len(seqs), width), dtype=torch.long, device=device)
@@ -277,8 +291,8 @@ def _run_tmvec2s(seqs, device, backbone, revision):
     return mdl(x, torch.tensor(lens, dtype=torch.long))
 
 
-def _run_esm2(seqs, device, backbone, revision):
-    tok, body = _load_esm2(backbone, revision, device)
+def _run_esm2(seqs, device, backbone, revision, cache_dir):
+    tok, body = _load_esm2(backbone, revision, device, cache_dir)
     _reset_corrupt_rope(body)
     enc = tok(seqs, padding=True, return_tensors="pt")
     ids, attn = enc["input_ids"].to(device), enc["attention_mask"].to(device)
@@ -313,7 +327,7 @@ def _is_oom(error):
 
 
 @torch.no_grad()
-def embed(seqs, spec_json, weights, device, batch_size):
+def embed(seqs, spec_json, weights, device, batch_size, cache_dir=""):
     """Embed a list of amino-acid strings into one L2-normalised row each."""
     spec = json.loads(spec_json)
     head, backbone = spec["head"], spec["backbone"]
@@ -325,25 +339,28 @@ def embed(seqs, spec_json, weights, device, batch_size):
         raise ValueError("tmvec2 requires a pinned head_revision")
     seqs = list(seqs)
     batch_size = int(batch_size)
+    cdir = str(cache_dir or "")
+    if cdir:
+        os.makedirs(cdir, exist_ok=True)
     device = resolve_device(device)
 
     def make_run(dev):
         if head == "tmvec1-large":
             top = _load_tmvec1_large(weights, dev, json.dumps(spec["config"]))
-            _load_prott5(backbone, revision, dev)
+            _load_prott5(backbone, revision, dev, cdir)
             return lambda batch: _run_tmvec1(
-                batch, dev, backbone, revision, top)
+                batch, dev, backbone, revision, top, cdir)
         if head == "tmvec2":
-            top = _load_tmvec2_head(weights, spec["head_revision"], dev)
-            _load_lobster(backbone, revision, dev)
+            top = _load_tmvec2_head(weights, spec["head_revision"], dev, cdir)
+            _load_lobster(backbone, revision, dev, cdir)
             return lambda batch: _run_tmvec2(
-                batch, dev, backbone, revision, top)
+                batch, dev, backbone, revision, top, cdir)
         if head == "tmvec2s":
-            _load_tmvec2s(backbone, revision, dev)
-            return lambda batch: _run_tmvec2s(batch, dev, backbone, revision)
+            _load_tmvec2s(backbone, revision, dev, cdir)
+            return lambda batch: _run_tmvec2s(batch, dev, backbone, revision, cdir)
         if head == "esm2":
-            _load_esm2(backbone, revision, dev)
-            return lambda batch: _run_esm2(batch, dev, backbone, revision)
+            _load_esm2(backbone, revision, dev, cdir)
+            return lambda batch: _run_esm2(batch, dev, backbone, revision, cdir)
         raise ValueError("unknown head type '{}'".format(head))
 
     run = make_run(device)

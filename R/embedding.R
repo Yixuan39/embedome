@@ -31,7 +31,8 @@ read_fasta <- function(path) {
 .check_ids <- function(ids, what) {
     if (is.null(ids) || anyNA(ids) || anyDuplicated(ids) ||
         any(!nzchar(trimws(ids)))) {
-        stop(what, " names must be unique, non-missing and non-empty.",
+        stop(
+            what, " names must be unique, non-missing and non-empty.",
             call. = FALSE
         )
     }
@@ -45,8 +46,8 @@ read_fasta <- function(path) {
     if (is.character(seqs) && length(seqs) == 1L && is.null(names(seqs))) {
         return(read_fasta(seqs))
     }
-    ids <- names(seqs) # as.character() drops them, and AAStringSet in
-    seqs <- as.character(seqs) # is as valid an input here as a character vector
+    ids <- names(seqs)
+    seqs <- as.character(seqs)
     if (!length(seqs)) {
         stop("`seqs` must contain at least one sequence.", call. = FALSE)
     }
@@ -57,16 +58,17 @@ read_fasta <- function(path) {
 
     seqs <- toupper(sub("\\*$", "", seqs))
     if (any(empty <- !nzchar(seqs))) {
-        stop("`seqs` contains empty sequence(s): ",
-            paste(ids[empty], collapse = ", "),
-            call. = FALSE
+        stop(
+            "`seqs` contains empty sequence(s): ",
+            paste(ids[empty], collapse = ", "), call. = FALSE
         )
     }
     # Gaps, internal stops and stray symbols reach the tokenizer as <unk> and
     # embed to noise without complaint; an aligned FASTA is the usual way in.
     if (any(off <- grepl("[^ACDEFGHIKLMNPQRSTVWYBXZUO]", seqs))) {
-        stop("model-incompatible symbol(s): ", paste(ids[off], collapse = ", "),
-            call. = FALSE
+        stop(
+            "model-incompatible symbol(s): ",
+            paste(ids[off], collapse = ", "), call. = FALSE
         )
     }
     stats::setNames(seqs, ids)
@@ -103,8 +105,9 @@ read_fasta <- function(path) {
 #' @export
 known_models <- function() {
     jsonlite::fromJSON(
-        system.file("extdata", "models.json",
-            package = "embedome", mustWork = TRUE),
+        system.file(
+            "extdata", "models.json", package = "embedome", mustWork = TRUE
+        ),
         simplifyVector = FALSE
     )
 }
@@ -117,17 +120,29 @@ known_models <- function() {
     path <- BiocFileCache::bfcrpath(bfc, spec$url)
     if (digest::digest(path, algo = "sha256", file = TRUE) != spec$sha256) {
         BiocFileCache::bfcremove(
-            bfc, BiocFileCache::bfcquery(
-                bfc, spec$url, "rname", exact = TRUE)$rid
+            bfc,
+            BiocFileCache::bfcquery(
+                bfc, spec$url, "rname", exact = TRUE
+            )$rid
         )
-        stop("Cached weights for model `", model,
+        stop(
+            "Cached weights for model `", model,
             "` failed their SHA-256 check. ",
             "They have been dropped from the cache; ",
-            "retry to download them again.",
-            call. = FALSE
+            "retry to download them again.", call. = FALSE
         )
     }
     path
+}
+
+# Default HuggingFace cache under tools::R_user_dir() unless the user explicitly
+# configured HF_HOME or HUGGINGFACE_HUB_CACHE.
+.hf_cache_dir <- function() {
+    if (nzchar(Sys.getenv("HUGGINGFACE_HUB_CACHE")) ||
+        nzchar(Sys.getenv("HF_HOME"))) {
+        return("")
+    }
+    file.path(tools::R_user_dir("embedome", "cache"), "huggingface")
 }
 
 # The registry entry for `model`, with the weights its head needs: a
@@ -135,14 +150,16 @@ known_models <- function() {
 .model_spec <- function(model) {
     if (!is.character(model) || length(model) != 1L || is.na(model) ||
         !nzchar(model)) {
-        stop("`model` must be one non-missing string from known_models().",
+        stop(
+            "`model` must be one non-missing string from known_models().",
             call. = FALSE
         )
     }
     registry <- known_models()
     spec <- registry[[model]]
     if (is.null(spec)) {
-        stop("Unknown model `", model, "`. Registered models are: ",
+        stop(
+            "Unknown model `", model, "`. Registered models are: ",
             paste(names(registry), collapse = ", "),
             ". To use embeddings from another model, attach them to an ",
             "AAStringSet via S4Vectors::mcols(x)$embedding <- Z.",
@@ -154,26 +171,66 @@ known_models <- function() {
         tmvec2 = spec$head_repo,
         tmvec2s = "",
         esm2 = "",
-        stop("Unknown head type `", spec$head, "` for model `", model, "`.",
+        stop(
+            "Unknown head type `", spec$head, "` for model `", model, "`.",
             call. = FALSE
         )
     )
     if (is.null(weights)) {
-        stop("Registry entry `", model, "` has head `", spec$head,
-            "` but no `head_repo` naming its weights.",
-            call. = FALSE
+        stop(
+            "Registry entry `", model, "` has head `", spec$head,
+            "` but no `head_repo` naming its weights.", call. = FALSE
         )
     }
     list(spec = spec, weights = weights)
 }
 
 # Runs in the basilisk process, so Python is touched only here.
-.embed_worker <- function(seqs, spec, weights, device, batch_size) {
+.embed_worker <- function(seqs, spec, weights, device, batch_size, cache_dir) {
     py <- reticulate::import_from_path(
         "embedome_embed",
         path = system.file("python", package = "embedome", mustWork = TRUE)
     )
-    py$embed(seqs, spec, weights, device, batch_size)
+    py$embed(seqs, spec, weights, device, batch_size, cache_dir)
+}
+
+.run_embed_chunks <- function(seqs, resolved, device, batch_size, progress) {
+    cache_dir <- .hf_cache_dir()
+    .standalone_python()
+    proc <- basilisk::basiliskStart(embedome_env)
+    on.exit(basilisk::basiliskStop(proc), add = TRUE)
+    spec <- as.character(jsonlite::toJSON(resolved$spec, auto_unbox = TRUE))
+
+    # Sorted shortest-first so batches pad little, then restored to input order.
+    # Sent in ~100 chunks, each a multiple of `batch_size`, so the progress
+    # bar moves; the model stays loaded in `proc` between chunks.
+    n <- length(seqs)
+    ord <- order(nchar(seqs))
+    seqs_ord <- seqs[ord]
+    chunk <- batch_size * ceiling(n / (100 * batch_size))
+    chunks <- split(seq_len(n), ceiling(seq_len(n) / chunk))
+    if (progress) {
+        pb <- utils::txtProgressBar(max = n, style = 3, file = stderr())
+        on.exit(close(pb), add = TRUE)
+    }
+    Z <- lapply(chunks, function(idx) {
+        z <- basilisk::basiliskRun(
+            proc, .embed_worker, as.list(unname(seqs_ord[idx])), spec,
+            resolved$weights, device, batch_size, cache_dir
+        )
+        if (!is.matrix(z) || !is.numeric(z) || nrow(z) != length(idx) ||
+            ncol(z) < 1L || any(!is.finite(z)) ||
+            any(abs(rowSums(z^2) - 1) > 1e-6)) {
+            stop(
+                "Embedding backend returned invalid or non-unit rows.",
+                call. = FALSE
+            )
+        }
+        if (progress) utils::setTxtProgressBar(pb, max(idx))
+        z
+    })
+    Z <- do.call(rbind, unname(Z))
+    Z[order(ord), , drop = FALSE]
 }
 
 #' Embed protein sequences with TM-Vec 2, TM-Vec, or ESM-2
@@ -190,12 +247,13 @@ known_models <- function() {
 #' standalone Python is downloaded with `uv` (through `reticulate`) and
 #' `basilisk` installs the pinned packages, torch included, into a private
 #' environment: up to a few GB, an internet connection, and several minutes,
-#' once. Later calls reuse it, offline. Model weights are cached
-#' (HuggingFace models under `~/.cache/huggingface`, the large TM-Vec
-#' head under `BiocFileCache`). HuggingFace weights and tokenizers are
-#' pinned to commit revisions, and Figshare weights are checked against a
-#' SHA-256 digest. Floating-point differences can still occur across devices
-#' and numerical libraries.
+#' once. Later calls reuse it, offline. Model weights are cached under
+#' `tools::R_user_dir("embedome", "cache")` by default (respecting `HF_HOME` or
+#' `HUGGINGFACE_HUB_CACHE` when set; the large TM-Vec head uses
+#' `BiocFileCache`). HuggingFace weights and tokenizers are pinned to commit
+#' revisions, and Figshare weights are checked against a SHA-256 digest.
+#' Floating-point differences can still occur across devices and numerical
+#' libraries.
 #'
 #' Every sequence is embedded whole and returned in input order: nothing is
 #' truncated, subset, or silently dropped, and no length limit is imposed
@@ -280,42 +338,8 @@ embed_proteins <- function(
     seqs <- .check_sequences(seqs)
     resolved <- .model_spec(model)
     ids <- names(seqs)
-
-    .standalone_python()
-    proc <- basilisk::basiliskStart(embedome_env)
-    on.exit(basilisk::basiliskStop(proc), add = TRUE)
-    spec <- as.character(jsonlite::toJSON(resolved$spec, auto_unbox = TRUE))
-    batch_size <- as.integer(batch_size)
-
-    # Sorted shortest-first so batches pad little, then restored to input order.
-    # Sent in ~100 chunks, each a multiple of `batch_size`, so the progress
-    # bar moves; the model stays loaded in `proc` between chunks. Chunking
-    # does not depend on `progress`, so neither do the embeddings.
-    n <- length(seqs)
-    ord <- order(nchar(seqs))
-    seqs_ord <- seqs[ord]
-    chunk <- batch_size * ceiling(n / (100 * batch_size))
-    chunks <- split(seq_len(n), ceiling(seq_len(n) / chunk))
-    if (progress) {
-        pb <- utils::txtProgressBar(max = n, style = 3, file = stderr())
-        on.exit(close(pb), add = TRUE)
-    }
-    Z <- lapply(chunks, function(idx) {
-        z <- basilisk::basiliskRun(
-            proc, .embed_worker, as.list(unname(seqs_ord[idx])), spec,
-            resolved$weights, device, batch_size
-        )
-        if (!is.matrix(z) || !is.numeric(z) || nrow(z) != length(idx) ||
-            ncol(z) < 1L || any(!is.finite(z)) ||
-            any(abs(rowSums(z^2) - 1) > 1e-6)) {
-            stop("Embedding backend returned invalid or non-unit rows.",
-                call. = FALSE)
-        }
-        if (progress) utils::setTxtProgressBar(pb, max(idx))
-        z
-    })
-    Z <- do.call(rbind, unname(Z))
-    Z <- Z[order(ord), , drop = FALSE]
+    Z <- .run_embed_chunks(seqs, resolved, device, as.integer(batch_size),
+        progress)
     dimnames(Z) <- list(ids, paste0("d", seq_len(ncol(Z))))
     x <- Biostrings::AAStringSet(seqs)
     S4Vectors::mcols(x)$embedding <- Z
@@ -328,15 +352,19 @@ embed_proteins <- function(
 .embeddings <- function(x) {
     Z <- if (inherits(x, "AAStringSet")) S4Vectors::mcols(x)$embedding
     if (!is.matrix(Z) || !is.numeric(Z) || nrow(Z) != length(x)) {
-        stop("`x` must be an AAStringSet with an `embedding` matrix in ",
-            "mcols(), as returned by embed_proteins().", call. = FALSE)
+        stop(
+            "`x` must be an AAStringSet with an `embedding` matrix in ",
+            "mcols(), as returned by embed_proteins().", call. = FALSE
+        )
     }
     .check_ids(names(x), "Protein")
     rownames(Z) <- names(x)
     Z <- Z / sqrt(rowSums(Z^2))
     if (any(bad <- !is.finite(rowSums(Z)))) {
-        stop("Embedding row(s) with zero or non-finite norm, e.g. ",
-            names(x)[which(bad)[1]], ".", call. = FALSE)
+        stop(
+            "Embedding row(s) with zero or non-finite norm, e.g. ",
+            names(x)[which(bad)[1]], ".", call. = FALSE
+        )
     }
     Z
 }

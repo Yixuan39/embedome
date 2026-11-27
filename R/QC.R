@@ -23,8 +23,7 @@ utils::globalVariables(c(
 .dendrogram_segments <- function(hc, ord, y_base, tree_h) {
     m <- nrow(hc$merge)
     h <- cummax(pmax(hc$height, 0))
-    top <- max(h)
-    raw_y <- if (top > 0) h / top else rep(0.5, m)
+    raw_y <- if (max(h) > 0) h / max(h) else rep(0.5, m)
     yh <- numeric(m)
     nx <- numeric(m)
     segs <- vector("list", m)
@@ -39,12 +38,12 @@ utils::globalVariables(c(
     }
     scale_f <- tree_h / max(yh)
     for (k in seq_len(m)) {
-        iL <- hc$merge[k, 1L]
-        iR <- hc$merge[k, 2L]
-        xL <- if (iL < 0L) match(-iL, ord) else nx[iL]
-        yL <- y_base + (if (iL < 0L) 0 else yh[iL] * scale_f)
-        xR <- if (iR < 0L) match(-iR, ord) else nx[iR]
-        yR <- y_base + (if (iR < 0L) 0 else yh[iR] * scale_f)
+        L <- pos_of(hc$merge[k, 1L])
+        R <- pos_of(hc$merge[k, 2L])
+        xL <- L[1L]
+        xR <- R[1L]
+        yL <- y_base + L[2L] * scale_f
+        yR <- y_base + R[2L] * scale_f
         yk <- y_base + yh[k] * scale_f
         segs[[k]] <- data.frame(
             x = c(xL, xR, xL), y = c(yL, yR, yk),
@@ -52,6 +51,29 @@ utils::globalVariables(c(
         )
     }
     do.call(rbind, segs)
+}
+
+.resolve_tsne_labels <- function(color, ids) {
+    lbl <- as.character(color[ids])
+    top <- as.character(utils::head(
+        names(sort(table(lbl), decreasing = TRUE)), 12L
+    ))
+    overflow <- !is.na(lbl) & !lbl %in% top
+    other_label <- NULL
+    if (any(overflow)) {
+        other_label <- if ("other" %in% top) "(other)" else "other"
+        while (other_label %in% top) {
+            other_label <- paste0(other_label, "*")
+        }
+        lbl[overflow] <- other_label
+    }
+    fac <- factor(lbl, c(top, other_label))
+    is_other <- if (is.null(other_label)) {
+        rep(FALSE, length(fac))
+    } else {
+        !is.na(fac) & fac == other_label
+    }
+    list(label = fac, ord = order(!is.na(fac), !is_other))
 }
 
 #' Plot protein embeddings with t-SNE
@@ -99,10 +121,12 @@ plot_tsne <- function(x, perplexity = NULL, color = NULL) {
         stop("t-SNE needs at least 4 proteins.", call. = FALSE)
     }
     if (is.null(perplexity)) perplexity <- min(30, floor((n - 1) / 3))
-    fit <- Rtsne::Rtsne(Z, pca = FALSE, check_duplicates = FALSE,
-        perplexity = perplexity)
-    df <- data.frame(protein = rownames(Z), tsne1 = fit$Y[, 1],
-        tsne2 = fit$Y[, 2])
+    fit <- Rtsne::Rtsne(
+        Z, pca = FALSE, check_duplicates = FALSE, perplexity = perplexity
+    )
+    df <- data.frame(
+        protein = rownames(Z), tsne1 = fit$Y[, 1], tsne2 = fit$Y[, 2]
+    )
     size <- if (n > 2000L) 0.4 else 1.5
     p <- ggplot2::ggplot(df, ggplot2::aes(tsne1, tsne2)) +
         ggplot2::labs(x = "t-SNE 1", y = "t-SNE 2") +
@@ -114,36 +138,81 @@ plot_tsne <- function(x, perplexity = NULL, color = NULL) {
     if (is.null(color)) {
         return(p + ggplot2::geom_point(alpha = 0.6, size = size))
     }
-    lbl <- as.character(color[df$protein])
-    top <- as.character(utils::head(
-        names(sort(table(lbl), decreasing = TRUE)), 12L
-    ))
-    overflow <- !is.na(lbl) & !lbl %in% top
-    other_label <- NULL
-    if (any(overflow)) {
-        other_label <- "other"
-        if (other_label %in% top) {
-            other_label <- "(other)"
-            while (other_label %in% top) {
-                other_label <- paste0(other_label, "*")
-            }
-        }
-        lbl[overflow] <- other_label
-    }
-    df$label <- factor(lbl, c(top, other_label))
-    is_other <- if (is.null(other_label)) {
-        rep(FALSE, nrow(df))
-    } else {
-        !is.na(df$label) & df$label == other_label
-    }
-    p$data <- df[order(!is.na(df$label), !is_other), ]
-    p + ggplot2::geom_point(ggplot2::aes(colour = label), alpha = 0.7,
-        size = size) +
-        ggplot2::scale_colour_discrete(na.value = "grey75", drop = FALSE,
-            labels = function(l) ifelse(is.na(l), "unlabelled", l)) +
+    res <- .resolve_tsne_labels(color, df$protein)
+    df$label <- res$label
+    p$data <- df[res$ord, ]
+    p + ggplot2::geom_point(
+        ggplot2::aes(colour = label), alpha = 0.7, size = size
+    ) +
+        ggplot2::scale_colour_discrete(
+            na.value = "grey75", drop = FALSE,
+            labels = function(l) ifelse(is.na(l), "unlabelled", l)
+        ) +
         ggplot2::guides(colour = ggplot2::guide_legend(
-            override.aes = list(size = 2.5, alpha = 1))) +
+            override.aes = list(size = 2.5, alpha = 1)
+        )) +
         ggplot2::labs(colour = NULL)
+}
+
+.prepare_bin_plot <- function(bins, bin, S) {
+    S <- .check_sim(S)
+    if (!is.list(bins) || !is.list(bins$clusters) ||
+        is.null(bins$representatives) || is.null(bins$membership) ||
+        is.null(bins$graph)) {
+        stop("`bins` must be a bin_proteins() result.", call. = FALSE)
+    }
+    if (length(bin) != 1L || !bin %in% names(bins$clusters)) {
+        stop("`bin` must name one bin, e.g. \"bin1\".", call. = FALSE)
+    }
+    if (!identical(rownames(S), names(bins$membership))) {
+        stop(
+            "`S` does not hold the proteins of `bins` in the same order; ",
+            "pass the matrix given to bin_proteins().", call. = FALSE
+        )
+    }
+    n_edges <- nrow(.similarity_edges(S))
+    if (n_edges != bins$graph[["edges"]]) {
+        stop(
+            "`S` has ", n_edges, " edges but `bins` was built from ",
+            bins$graph[["edges"]],
+            "; pass the matrix given to bin_proteins().", call. = FALSE
+        )
+    }
+    members <- bins$clusters[[bin]]
+    if (length(members) < 2L) {
+        stop("`", bin, "` holds one protein; no pair to plot.", call. = FALSE)
+    }
+    medoid <- bins$representatives[[bin]]
+    M <- as.matrix(S[members, members])
+    hc <- stats::hclust(stats::as.dist(pmax(1 - M, 0)), method = "average")
+    ord <- if (length(members) == 2L) {
+        order(members != medoid)
+    } else {
+        .order_hclust_from(hc, match(medoid, members), M[medoid, ])
+    }
+    members <- members[ord]
+    R <- M[ord, ord]
+    R[R == 0] <- NA
+    n <- length(members)
+    p_fac <- factor(rep(members, times = n), members)
+    q_fac <- factor(rep(members, each = n), rev(members))
+    df <- data.frame(
+        protein = p_fac, partner = q_fac,
+        x = as.integer(p_fac), y = as.integer(q_fac),
+        similarity = as.numeric(R)
+    )
+    list(df = df, members = members, hc = hc, ord = ord)
+}
+
+.elide_names <- function(v, name_max) {
+    half <- name_max %/% 2
+    ifelse(
+        nchar(v) <= name_max, v,
+        paste0(
+            substr(v, 1L, half), "\u2026",
+            substring(v, nchar(v) - half + 2L)
+        )
+    )
 }
 
 #' Plot the similarity matrix and dendrogram inside one bin
@@ -173,111 +242,100 @@ plot_tsne <- function(x, perplexity = NULL, color = NULL) {
 #'     plot_bin_similarity(bin_proteins(S), "bin1", S)
 #' }
 #' @export
-plot_bin_similarity <- function(bins, bin, S, label_max = 20L,
-    name_max = 25L, show_tree = TRUE) {
+plot_bin_similarity <- function(
+    bins, bin, S, label_max = 20L, name_max = 25L, show_tree = TRUE
+) {
     if (!requireNamespace("ggplot2", quietly = TRUE)) {
-        stop("Package `ggplot2` is required for plot_bin_similarity().",
-            call. = FALSE)
+        stop("Package `ggplot2` is required.", call. = FALSE)
     }
     .check_whole_number(label_max, "label_max", min = 0L)
     .check_whole_number(name_max, "name_max", min = 3L)
     stopifnot(isTRUE(show_tree) || isFALSE(show_tree))
-    S <- .check_sim(S)
-    if (!is.list(bins) || !is.list(bins$clusters) ||
-        is.null(bins$representatives) || is.null(bins$membership) ||
-        is.null(bins$graph)) {
-        stop("`bins` must be a bin_proteins() result.", call. = FALSE)
-    }
-    if (length(bin) != 1L || !bin %in% names(bins$clusters)) {
-        stop("`bin` must name one bin, e.g. \"bin1\".", call. = FALSE)
-    }
-    if (!identical(rownames(S), names(bins$membership))) {
-        stop("`S` does not hold the proteins of `bins` in the same order; ",
-            "pass the matrix given to bin_proteins().", call. = FALSE)
-    }
-    n_edges <- nrow(.similarity_edges(S))
-    if (n_edges != bins$graph[["edges"]]) {
-        stop("`S` has ", n_edges, " edges but `bins` was built from ",
-            bins$graph[["edges"]], "; pass the matrix given to bin_proteins().",
-            call. = FALSE)
-    }
-    members <- bins$clusters[[bin]]
-    if (length(members) < 2L) {
-        stop("`", bin, "` holds one protein; no pair to plot.", call. = FALSE)
-    }
-    medoid <- bins$representatives[[bin]]
-    M <- as.matrix(S[members, members])
-    hc <- stats::hclust(stats::as.dist(pmax(1 - M, 0)), method = "average")
-    ord <- if (length(members) == 2L) {
-        order(members != medoid)
-    } else {
-        .order_hclust_from(hc, match(medoid, members), M[medoid, ])
-    }
-    members <- members[ord]
-    M <- M[ord, ord]
-    n <- length(members)
-
-    R <- M
-    R[R == 0] <- NA
-    p_fac <- factor(rep(members, times = n), members)
-    q_fac <- factor(rep(members, each = n), rev(members))
-    df <- data.frame(
-        protein = p_fac,
-        partner = q_fac,
-        x = as.integer(p_fac),
-        y = as.integer(q_fac),
-        similarity = as.numeric(R)
-    )
-    half <- name_max %/% 2
-    elide <- function(v) ifelse(nchar(v) <= name_max, v, paste0(
-        substr(v, 1L, half), "\u2026", substring(v, nchar(v) - half + 2L)))
-
+    prep <- .prepare_bin_plot(bins, bin, S)
+    df <- prep$df
+    n <- length(prep$members)
     p <- ggplot2::ggplot(df, ggplot2::aes(x, y)) +
         ggplot2::geom_tile(ggplot2::aes(fill = similarity)) +
         ggplot2::scale_fill_viridis_c(limits = c(0, 1), na.value = "grey85")
-
     if (n <= label_max) {
-        p <- p + ggplot2::geom_text(data = df[!is.na(df$similarity), ],
-            ggplot2::aes(label = sprintf("%.2f", similarity),
-                color = similarity > 0.5), size = 2.6, show.legend = FALSE) +
-            ggplot2::scale_color_manual(
-                values = c(`FALSE` = "white", `TRUE` = "black"))
+        txt_aes <- ggplot2::aes(
+            label = sprintf("%.2f", similarity), color = similarity > 0.5
+        )
+        cols <- c(`FALSE` = "white", `TRUE` = "black")
+        p <- p + ggplot2::geom_text(
+            data = df[!is.na(df$similarity), ], mapping = txt_aes,
+            size = 2.6, show.legend = FALSE
+        ) + ggplot2::scale_color_manual(values = cols)
     }
     if (show_tree) {
-        tree_h <- max(1.1, 0.18 * n)
-        segs <- .dendrogram_segments(hc, ord, n + 0.58, tree_h)
-        p <- p + ggplot2::geom_segment(data = segs,
-            ggplot2::aes(x = x, y = y, xend = xend, yend = yend),
-            inherit.aes = FALSE, colour = "grey30", linewidth = 0.45)
+        th <- max(1.1, 0.18 * n)
+        segs <- .dendrogram_segments(prep$hc, prep$ord, n + 0.58, th)
+        p <- p + ggplot2::geom_segment(
+            data = segs, ggplot2::aes(x = x, y = y, xend = xend, yend = yend),
+            inherit.aes = FALSE, colour = "grey30", linewidth = 0.45
+        )
     }
-
+    ylabs <- .elide_names(rev(prep$members), name_max)
     p <- p +
-        ggplot2::scale_x_continuous(breaks = NULL,
-            expand = ggplot2::expansion(mult = c(0.02, 0.03))) +
-        ggplot2::scale_y_continuous(breaks = seq_len(n),
-            labels = elide(rev(members)),
-            expand = ggplot2::expansion(mult = c(0.02, 0.04))) +
+        ggplot2::scale_x_continuous(
+            breaks = NULL, expand = ggplot2::expansion(mult = c(0.02, 0.03))
+        ) +
+        ggplot2::scale_y_continuous(
+            breaks = seq_len(n), labels = ylabs,
+            expand = ggplot2::expansion(mult = c(0.02, 0.04))
+        ) +
         ggplot2::coord_fixed(clip = "off") +
-        ggplot2::labs(x = NULL, y = NULL,
-            title = sprintf("%s: %d proteins", bin, n)) +
+        ggplot2::labs(x = NULL, y = NULL, title = sprintf("%s: %d proteins",
+            bin, n)) +
         ggplot2::theme_minimal() +
         ggplot2::theme(panel.grid = ggplot2::element_blank())
-    if (n > label_max) {
-        return(p + ggplot2::theme(axis.text.y = ggplot2::element_blank()))
-    }
-    p
+    no_txt <- ggplot2::theme(axis.text.y = ggplot2::element_blank())
+    if (n > label_max) p + no_txt else p
 }
 
 .align_sample_aes <- function(v, ids, arg) {
     if (is.null(v)) return(NULL)
-    if (!is.null(names(v))) {
-        return(v[ids])
-    }
+    if (!is.null(names(v))) return(v[ids])
     if (length(v) != length(ids)) {
-        stop("`", arg, "` must be named by sample or have length ",
-            length(ids), ".", call. = FALSE)
+        stop(
+            "`", arg, "` must be named by sample or have length ",
+            length(ids), ".", call. = FALSE
+        )
     }
     v
+}
+
+.compute_pcoa_df <- function(D) {
+    if (inherits(D, "dist")) {
+        ids <- attr(D, "Labels")
+        M <- as.matrix(D)
+    } else if (is.matrix(D) && is.numeric(D)) {
+        ids <- rownames(D)
+        M <- D
+    } else {
+        stop(
+            "`D` must be a `dist` object or symmetric numeric matrix.",
+            call. = FALSE
+        )
+    }
+    .check_ids(ids, "Sample")
+    if (nrow(M) < 3L || !isSymmetric(M) || any(!is.finite(M)) || any(M < 0)) {
+        stop(
+            "`D` must be a finite, non-negative symmetric distance over at ",
+            "least 3 samples.", call. = FALSE
+        )
+    }
+    fit <- stats::cmdscale(stats::as.dist(M), k = 2L, eig = TRUE)
+    pts <- fit$points
+    if (ncol(pts) < 2L) {
+        pts <- cbind(pts, matrix(0, nrow(M), 2L - ncol(pts)))
+    }
+    pos <- pmax(fit$eig, 0)
+    pct <- if (sum(pos) > 0) 100 * pos[seq_len(2L)] / sum(pos) else c(0, 0)
+    df <- data.frame(
+        sample = ids, PCo1 = pts[, 1], PCo2 = pts[, 2], row.names = NULL
+    )
+    list(df = df, pct = pct, ids = ids)
 }
 
 #' Principal coordinates plot of sample distances
@@ -309,50 +367,27 @@ plot_pcoa <- function(D, color = NULL, shape = NULL, hull = TRUE) {
         stop("Package `ggplot2` is required for plot_pcoa().", call. = FALSE)
     }
     stopifnot(isTRUE(hull) || isFALSE(hull))
-    if (inherits(D, "dist")) {
-        ids <- attr(D, "Labels")
-        M <- as.matrix(D)
-    } else if (is.matrix(D) && is.numeric(D)) {
-        ids <- rownames(D)
-        M <- D
-    } else {
-        stop("`D` must be a `dist` object or symmetric numeric matrix.",
-            call. = FALSE)
-    }
-    .check_ids(ids, "Sample")
-    if (nrow(M) < 3L || !isSymmetric(M) || any(!is.finite(M)) || any(M < 0)) {
-        stop("`D` must be a finite, non-negative symmetric distance over at ",
-            "least 3 samples.", call. = FALSE)
-    }
-    fit <- stats::cmdscale(stats::as.dist(M), k = 2L, eig = TRUE)
-    pts <- fit$points
-    if (ncol(pts) < 2L) {
-        pts <- cbind(pts, matrix(0, nrow(M), 2L - ncol(pts)))
-    }
-    pos <- pmax(fit$eig, 0)
-    pct <- if (sum(pos) > 0) 100 * pos[1:2] / sum(pos) else c(0, 0)
-    df <- data.frame(sample = ids, PCo1 = pts[, 1], PCo2 = pts[, 2],
-        row.names = NULL)
-    col_v <- .align_sample_aes(color, ids, "color")
-    shp_v <- .align_sample_aes(shape, ids, "shape")
+    res <- .compute_pcoa_df(D)
+    df <- res$df
+    col_v <- .align_sample_aes(color, res$ids, "color")
+    shp_v <- .align_sample_aes(shape, res$ids, "shape")
     if (!is.null(col_v)) df$label <- col_v
     if (!is.null(shp_v)) df$shape_var <- as.factor(shp_v)
 
     p <- ggplot2::ggplot(df, ggplot2::aes(PCo1, PCo2))
-    discrete_col <- !is.null(col_v) && !is.numeric(col_v)
-    if (hull && discrete_col) {
+    has_groups <- !is.null(col_v) && !is.numeric(col_v) && any(!is.na(df$label))
+    if (hull && has_groups) {
         keep <- !is.na(df$label)
-        if (any(keep)) {
-            spl <- split(df[keep, , drop = FALSE], df$label[keep], drop = TRUE)
-            spl <- Filter(function(g) nrow(g) >= 3L, spl)
-            if (length(spl)) {
-                hulls <- do.call(rbind, lapply(spl, function(g) {
-                    g[grDevices::chull(g$PCo1, g$PCo2), , drop = FALSE]
-                }))
-                p <- p + ggplot2::geom_polygon(data = hulls,
-                    ggplot2::aes(colour = label, group = label),
-                    fill = NA, show.legend = FALSE)
-            }
+        spl <- split(df[keep, , drop = FALSE], df$label[keep], drop = TRUE)
+        spl <- Filter(function(g) nrow(g) >= 3L, spl)
+        if (length(spl)) {
+            hulls <- do.call(rbind, lapply(spl, function(g) {
+                g[grDevices::chull(g$PCo1, g$PCo2), , drop = FALSE]
+            }))
+            p <- p + ggplot2::geom_polygon(
+                data = hulls, ggplot2::aes(colour = label, group = label),
+                fill = NA, show.legend = FALSE
+            )
         }
     }
     mapping <- if (!is.null(col_v) && !is.null(shp_v)) {
@@ -361,13 +396,11 @@ plot_pcoa <- function(D, color = NULL, shape = NULL, hull = TRUE) {
         ggplot2::aes(colour = label)
     } else if (!is.null(shp_v)) {
         ggplot2::aes(shape = shape_var)
-    } else {
-        NULL
     }
     p + ggplot2::geom_point(mapping = mapping, size = 2) +
         ggplot2::labs(
-            x = sprintf("PCo1 (%.1f%%)", pct[1]),
-            y = sprintf("PCo2 (%.1f%%)", pct[2]),
+            x = sprintf("PCo1 (%.1f%%)", res$pct[1]),
+            y = sprintf("PCo2 (%.1f%%)", res$pct[2]),
             colour = NULL, shape = NULL
         ) +
         ggplot2::theme_minimal()
@@ -376,7 +409,7 @@ plot_pcoa <- function(D, color = NULL, shape = NULL, hull = TRUE) {
 #' Inspect nearest-neighbour similarities across a protein catalog
 #'
 #' Computes each protein's highest cosine similarity to another protein in `x`
-#' in linear memory (blocks of 2,048 proteins) and plots the distribution
+#' in linear memory (blocks of 2,048 proteins) and plots a stacked histogram
 #' alongside the fold-similarity threshold `min_sim`. Proteins to the left of
 #' `min_sim` have no same-fold candidate in the catalog and remain singletons
 #' in [bin_proteins()].
@@ -385,7 +418,7 @@ plot_pcoa <- function(D, color = NULL, shape = NULL, hull = TRUE) {
 #' @param min_sim Reference similarity line (default `0.5`, the conventional
 #'   TM-score fold boundary used by [protein_similarity()]).
 #' @param group Optional discrete label per protein (named by protein, or in
-#'   the order of `x`) to compare distributions across subsets such as
+#'   the order of `x`) to compare stacked distributions across subsets such as
 #'   annotated vs unannotated proteins.
 #' @return A ggplot object whose `data` holds `protein`, `length`, `nn_sim`
 #'   (and `group_var` when supplied). Needs the `ggplot2` package.
@@ -397,8 +430,10 @@ plot_pcoa <- function(D, color = NULL, shape = NULL, hull = TRUE) {
 #' @export
 plot_embedding_qc <- function(x, min_sim = 0.5, group = NULL) {
     if (!requireNamespace("ggplot2", quietly = TRUE)) {
-        stop("Package `ggplot2` is required for plot_embedding_qc().",
-            call. = FALSE)
+        stop(
+            "Package `ggplot2` is required for plot_embedding_qc().",
+            call. = FALSE
+        )
     }
     if (!is.numeric(min_sim) || length(min_sim) != 1L || !is.finite(min_sim) ||
         min_sim < -1 || min_sim > 1) {
@@ -417,26 +452,26 @@ plot_embedding_qc <- function(x, min_sim = 0.5, group = NULL) {
         S_blk[cbind(seq_along(idx), idx)] <- -Inf
         nn[idx] <- apply(S_blk, 1L, max)
     }
-    lens <- Biostrings::width(x)
-    df <- data.frame(protein = rownames(Z), length = as.integer(lens),
-        nn_sim = pmin(pmax(nn, -1), 1), row.names = NULL)
+    df <- data.frame(
+        protein = rownames(Z), length = as.integer(Biostrings::width(x)),
+        nn_sim = pmin(pmax(nn, -1), 1), row.names = NULL
+    )
     grp <- .align_sample_aes(group, rownames(Z), "group")
     if (!is.null(grp)) df$group_var <- as.factor(grp)
 
     p <- if (is.null(grp)) {
         ggplot2::ggplot(df, ggplot2::aes(nn_sim)) +
-            ggplot2::geom_histogram(bins = 30L, colour = "white", alpha = 0.85)
+            ggplot2::geom_histogram(bins = 30L, colour = "white")
     } else {
         ggplot2::ggplot(df, ggplot2::aes(nn_sim, fill = group_var)) +
-            ggplot2::geom_histogram(bins = 30L, position = "identity",
-                alpha = 0.55, colour = "white") +
+            ggplot2::geom_histogram(bins = 30L, colour = "white") +
             ggplot2::labs(fill = NULL)
     }
-    p + ggplot2::geom_vline(xintercept = min_sim, linetype = "dashed",
-        colour = "blue") +
+    p + ggplot2::geom_vline(
+        xintercept = min_sim, linetype = "dashed", colour = "blue"
+    ) +
         ggplot2::labs(
-            x = "Nearest-neighbour cosine similarity",
-            y = "Count"
+            x = "Nearest-neighbour cosine similarity", y = "Count"
         ) +
         ggplot2::theme_minimal()
 }

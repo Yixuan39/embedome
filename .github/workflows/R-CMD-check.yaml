@@ -1,6 +1,6 @@
-# R CMD check on every push and pull request to main. A push to main that
-# passes also uploads test coverage to Codecov and re-renders the site's
-# embedome.html on gh-pages from main's vignette.
+# R CMD check and end-to-end basilisk embedding check on Linux and Windows for
+# every push and pull request to main. A passing push to main also uploads test
+# coverage and re-renders embedome.html on gh-pages from main's vignette.
 name: R-CMD-check
 
 on:
@@ -14,7 +14,11 @@ permissions:
 
 jobs:
   R-CMD-check:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -24,6 +28,7 @@ jobs:
 
       - uses: r-lib/actions/setup-r@v2
         with:
+          r-version: 'release'
           use-public-rspm: true
 
       - uses: r-lib/actions/setup-r-dependencies@v2
@@ -34,13 +39,21 @@ jobs:
       - uses: r-lib/actions/check-r-package@v2
         with:
           # no --as-cran: it runs \donttest examples, and embed_proteins()'s
-          # downloads the Python environment and a model
+          # default model downloads ~210 MB; the step below tests tmvec2s
           args: 'c("--no-manual")'
           upload-snapshots: true
 
+      - name: End-to-end basilisk and model embedding check
+        env:
+          EMBEDOME_CHECK_MODEL: tmvec2s
+        run: |
+          install.packages(".", repos = NULL, type = "source")
+          testthat::test_package("embedome", filter = "embed-model", stop_on_failure = TRUE)
+        shell: Rscript {0}
+
       - name: Test coverage
-        if: github.event_name == 'push'
-        continue-on-error: true # until the repository is added on codecov.io
+        if: github.event_name == 'push' && matrix.os == 'ubuntu-latest'
+        continue-on-error: true
         run: covr::codecov()
         shell: Rscript {0}
         env:

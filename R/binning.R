@@ -1,8 +1,10 @@
 .check_whole_number <- function(x, arg, min = 1L) {
     if (!is.numeric(x) || length(x) != 1L || !is.finite(x) ||
         x < min || x != floor(x) || x > .Machine$integer.max) {
-        stop("`", arg, "` must be a whole number greater than or equal to ",
-            min, ".", call. = FALSE)
+        stop(
+            "`", arg, "` must be a whole number greater than or equal to ",
+            min, ".", call. = FALSE
+        )
     }
 }
 
@@ -21,9 +23,7 @@
     if (n < 2L) {
         return(list(i = integer(), j = integer(), s = numeric()))
     }
-    ii <- list()
-    jj <- list()
-    ss <- list()
+    ii <- jj <- ss <- list()
     block <- 2048L
     starts <- seq(1L, n - 1L, by = block)
     for (b in seq_along(starts)) {
@@ -66,8 +66,10 @@
 # `k_snn` neighbours when `k_snn` is finite; `k_snn = NULL` keeps raw `s`.
 .snn_graph <- function(i, j, s, n, ids, k_snn) {
     if (!length(i) || is.null(k_snn)) {
-        S <- Matrix::sparseMatrix(i = i, j = j, x = s, dims = c(n, n),
-            dimnames = list(ids, ids), symmetric = TRUE)
+        S <- Matrix::sparseMatrix(
+            i = i, j = j, x = s, dims = c(n, n),
+            dimnames = list(ids, ids), symmetric = TRUE
+        )
         diag(S) <- 1
         return(S)
     }
@@ -81,15 +83,13 @@
             idx[order(w_uv[idx], decreasing = TRUE)[seq_len(k_snn)]]
         }), use.names = FALSE)
         N_mat <- Matrix::sparseMatrix(
-            i = c(u[keep], seq_len(n)),
-            j = c(v[keep], seq_len(n)),
+            i = c(u[keep], seq_len(n)), j = c(v[keep], seq_len(n)),
             x = 1, dims = c(n, n)
         )
         in_union <- (N_mat[cbind(i, j)] + N_mat[cbind(j, i)]) > 0
     } else {
         N_mat <- Matrix::sparseMatrix(
-            i = c(u, seq_len(n)),
-            j = c(v, seq_len(n)),
+            i = c(u, seq_len(n)), j = c(v, seq_len(n)),
             x = 1, dims = c(n, n)
         )
         in_union <- 1
@@ -99,10 +99,64 @@
     tom <- inter / pmax(pmin(deg[i], deg[j]), 1)
     w <- pmin(tom * s * in_union, 1)
     ok <- w > 0
-    S <- Matrix::sparseMatrix(i = i[ok], j = j[ok], x = w[ok],
-        dims = c(n, n), dimnames = list(ids, ids), symmetric = TRUE)
+    S <- Matrix::sparseMatrix(
+        i = i[ok], j = j[ok], x = w[ok], dims = c(n, n),
+        dimnames = list(ids, ids), symmetric = TRUE
+    )
     diag(S) <- 1
     S
+}
+
+# Exact E-value filtering for `cand`. When `k_snn` is finite, `.snn_graph()`
+# depends only on each protein's first `k_snn` E-value-passing edges in
+# descending cosine order, so candidates are aligned progressively in doubling
+# per-protein windows until every protein finds `k_snn` verified neighbours or
+# exhausts its candidates -- giving the identical graph without aligning
+# lower-ranked superfamily pairs.
+.filter_candidates_evalue <- function(
+    cand, seqs, max_evalue, k_snn, n_cores, progress
+) {
+    m <- length(cand$i)
+    aa <- Biostrings::AAStringSet(chartr("UO", "XX", seqs))
+    if (is.null(k_snn) || !is.finite(k_snn)) {
+        keep <- .alignment_evalues(
+            cbind(cand$i, cand$j), aa, n_cores, progress
+        ) <= max_evalue
+        return(list(i = cand$i[keep], j = cand$j[keep], s = cand$s[keep]))
+    }
+    u <- c(cand$i, cand$j)
+    w_uv <- c(cand$s, cand$s)
+    by_u <- lapply(split(seq_along(u), u), function(idx) {
+        edges <- idx[order(w_uv[idx], decreasing = TRUE)]
+        ((edges - 1L) %% m) + 1L
+    })
+    tested <- passed <- rep(FALSE, m)
+    cursor <- integer(length(by_u))
+    step <- max(2L * k_snn, 16L)
+    repeat {
+        need <- vapply(seq_along(by_u), function(p) {
+            edges <- by_u[[p]]
+            if (cursor[p] >= length(edges)) return(FALSE)
+            sum(passed[edges[seq_len(cursor[p])]]) < k_snn
+        }, logical(1))
+        if (!any(need)) break
+        batch_e <- unlist(lapply(which(need), function(p) {
+            edges <- by_u[[p]]
+            hi <- min(length(edges), cursor[p] + step)
+            sub <- edges[(cursor[p] + 1L):hi]
+            cursor[p] <<- hi
+            sub[!tested[sub]]
+        }), use.names = FALSE)
+        batch_e <- sort(unique(batch_e))
+        if (length(batch_e)) {
+            tested[batch_e] <- TRUE
+            passed[batch_e] <- .alignment_evalues(
+                cbind(cand$i[batch_e], cand$j[batch_e]), aa, n_cores, progress
+            ) <= max_evalue
+        }
+        step <- min(step * 2L, m)
+    }
+    list(i = cand$i[passed], j = cand$j[passed], s = cand$s[passed])
 }
 
 #' Protein similarity graph from embeddings
@@ -135,8 +189,9 @@
 #' (`k_snn = Inf`), `N(i)` spans all surviving edges of protein `i`, so large
 #' families retain full intra-family connectivity while sparse bridges between
 #' paralogous subfamilies are down-weighted. Finite `k_snn` (e.g. `20L`)
-#' restricts `N(i)` and surviving edges to each protein's top `k_snn` cosine
-#' neighbours; `k_snn = NULL` keeps unmodulated cosine weights `s_ij`.
+#' restricts `N(i)` and surviving edges to each protein's top `k_snn` verified
+#' cosine neighbours (aligning candidates progressively in decreasing cosine
+#' order); `k_snn = NULL` keeps unmodulated cosine weights `s_ij`.
 #'
 #' @param x Proteins with embeddings from [embed_proteins()].
 #' @param min_sim Minimum cosine similarity in `[0, 1]` for a candidate edge
@@ -149,9 +204,9 @@
 #'   (default) uses all surviving edges of each protein, a positive integer
 #'   (e.g. `20L`) restricts to top `k_snn` cosine neighbours, and `NULL` keeps
 #'   unmodulated cosine weights.
-#' @param n_cores Number of cores for the alignments (default `1L`). Above 1
-#'   the alignments run in forked processes, which Windows does not support:
-#'   there they run on one core with a warning.
+#' @param n_cores Number of cores for the alignments (default `1L`). Above 1,
+#'   alignments run in parallel via `BiocParallel` (`MulticoreParam` on Unix,
+#'   `SnowParam` on Windows).
 #' @param progress Show a progress bar over the alignments (default: in
 #'   interactive sessions only, so knitr output stays clean).
 #' @return Sparse symmetric numeric matrix (`dsCMatrix`) of similarities in
@@ -172,9 +227,10 @@
 #' protein_similarity(x, max_evalue = Inf)
 #' protein_similarity(x)
 #' @export
-protein_similarity <- function(x, min_sim = 0.5, min_length_ratio = 0.5,
-    max_evalue = 0.01, k_snn = Inf, n_cores = 1L,
-    progress = interactive()) {
+protein_similarity <- function(
+    x, min_sim = 0.5, min_length_ratio = 0.5, max_evalue = 0.01,
+    k_snn = Inf, n_cores = 1L, progress = interactive()
+) {
     .check_unit_interval(min_sim, "min_sim")
     .check_unit_interval(min_length_ratio, "min_length_ratio")
     .check_whole_number(n_cores, "n_cores")
@@ -190,43 +246,45 @@ protein_similarity <- function(x, min_sim = 0.5, min_length_ratio = 0.5,
     )
     Z <- .embeddings(x)
     if (identical(S4Vectors::metadata(x)$head, "esm2")) {
-        warning("`x` holds uncalibrated ESM-2 embeddings (`model = \"",
+        warning(
+            "`x` holds uncalibrated ESM-2 embeddings (`model = \"",
             S4Vectors::metadata(x)$model, "\"`), where `min_sim = 0.5` does ",
-            "not screen protein folds. Use `model = \"tmvec2\"` or `\"tmvec\"` ",
-            "for protein_similarity() and bin_proteins().", call. = FALSE)
+            "not screen protein folds. Use `model = \"tmvec2\"` or ",
+            "`\"tmvec\"` for protein_similarity() and bin_proteins().",
+            call. = FALSE
+        )
     }
-    seqs <- .check_sequences(x)
-    ids <- rownames(Z)
-    seqs <- seqs[ids]
+    seqs <- .check_sequences(x)[rownames(Z)]
     cand <- .candidate_pairs(Z, nchar(seqs), min_sim, min_length_ratio)
-
     if (length(cand$i) && is.finite(max_evalue)) {
-        aa <- Biostrings::AAStringSet(chartr("UO", "XX", seqs))
-        keep <- .alignment_evalues(cbind(cand$i, cand$j), aa, n_cores,
-            progress) <= max_evalue
-        cand$i <- cand$i[keep]
-        cand$j <- cand$j[keep]
-        cand$s <- cand$s[keep]
+        cand <- .filter_candidates_evalue(
+            cand, seqs, max_evalue, k_snn, n_cores, progress
+        )
     }
-    .snn_graph(cand$i, cand$j, cand$s, nrow(Z), ids, k_snn)
+    .snn_graph(cand$i, cand$j, cand$s, nrow(Z), rownames(Z), k_snn)
 }
 
 .alignment_evalues <- function(ij, seqs, n_cores, progress) {
     m <- nrow(ij)
     if (m == 0L) return(numeric())
     message("Aligning ", m, " protein pairs for their E-values.")
-    # Bounded batches keep the progress bar responsive. Each worker task
-    # gets its own pairs.
     batch <- split(seq_len(m), ceiling(seq_len(m) / m * 100))
     pairs <- lapply(batch, function(k) ij[k, , drop = FALSE])
-    param <- if (n_cores > 1) {
-        BiocParallel::MulticoreParam(n_cores, tasks = length(pairs),
-            progressbar = progress)
-    } else {
+    param <- if (n_cores <= 1L) {
         BiocParallel::SerialParam(progressbar = progress)
+    } else if (.Platform$OS.type == "windows") {
+        BiocParallel::SnowParam(
+            workers = n_cores, tasks = length(pairs), progressbar = progress
+        )
+    } else {
+        BiocParallel::MulticoreParam(
+            workers = n_cores, tasks = length(pairs), progressbar = progress
+        )
     }
-    unlist(BiocParallel::bplapply(pairs, .evalue, seqs = seqs, BPPARAM = param),
-        use.names = FALSE)
+    unlist(
+        BiocParallel::bplapply(pairs, .evalue, seqs = seqs, BPPARAM = param),
+        use.names = FALSE
+    )
 }
 
 # E-values of the local alignments of the protein pairs in `ij`, a two-column
@@ -236,8 +294,10 @@ protein_similarity <- function(x, min_sim = 0.5, min_length_ratio = 0.5,
 .evalue <- function(ij, seqs) {
     p <- seqs[ij[, 1]]
     s <- seqs[ij[, 2]]
-    score <- pwalign::pairwiseAlignment(p, s, substitutionMatrix = "BLOSUM62",
-        type = "local", gapOpening = 11, gapExtension = 1, scoreOnly = TRUE)
+    score <- pwalign::pairwiseAlignment(
+        p, s, substitutionMatrix = "BLOSUM62", type = "local",
+        gapOpening = 11, gapExtension = 1, scoreOnly = TRUE
+    )
     bits <- (0.267 * score - log(0.041)) / log(2)
     # as.numeric: in integers, length x total residues overflows past 2^31
     # (about 4,500 proteins of 1,000 residues) and gives NA, which the gate
@@ -257,8 +317,10 @@ protein_similarity <- function(x, min_sim = 0.5, min_length_ratio = 0.5,
         is.numeric(S) && !anyNA(S) && isSymmetric(S) && all(S >= 0 & S <= 1)
     }
     if (!valid) {
-        stop("`S` must be a symmetric similarity matrix in [0, 1], as ",
-            "returned by protein_similarity().", call. = FALSE)
+        stop(
+            "`S` must be a symmetric similarity matrix in [0, 1], as ",
+            "returned by protein_similarity().", call. = FALSE
+        )
     }
     .check_ids(rownames(S), "Protein")
     S
@@ -278,23 +340,19 @@ protein_similarity <- function(x, min_sim = 0.5, min_length_ratio = 0.5,
 
 #' Cluster proteins into structural bins
 #'
-#' Partitions the similarity graph from
-#' [protein_similarity()]
-#' with the Leiden algorithm, optimising the Constant Potts Model (CPM).
-#' Every nonzero pair is an edge weighted by its similarity. Bins are named
-#' `bin1`, `bin2`, ... from largest to smallest; proteins with no edge are
-#' singleton bins.
+#' Partitions the similarity graph from [protein_similarity()] with the Leiden
+#' algorithm, optimising the Constant Potts Model (CPM). Every nonzero pair is
+#' an edge weighted by its similarity. Bins are named `bin1`, `bin2`, ... from
+#' largest to smallest; proteins with no edge are singleton bins.
 #'
-#' Under CPM, two groups of proteins share a bin only if the mean
-#' similarity between them, counting pairs that are not edges as 0, exceeds
-#' `resolution`. So the gate applies to edges, not to all pairs: a bin can
-#' hold pairs joined only through shared neighbours (see
-#' [plot_bin_similarity()]). Leiden bins are always connected. Leiden is
-#' randomised, so call [set.seed()] first to reproduce bins exactly.
-#' Collapse a counts table to bins with [bin_glom()].
+#' Under CPM, two groups of proteins share a bin only if the mean similarity
+#' between them, counting pairs that are not edges as 0, exceeds `resolution`.
+#' So the gate applies to edges, not to all pairs: a bin can hold pairs joined
+#' only through shared neighbours (see [plot_bin_similarity()]). Leiden bins
+#' are always connected. Leiden is randomised, so call [set.seed()] first to
+#' reproduce bins exactly. Collapse a counts table to bins with [bin_glom()].
 #'
-#' @param S Protein similarity matrix from
-#'   [protein_similarity()].
+#' @param S Protein similarity matrix from [protein_similarity()].
 #' @param resolution CPM resolution, greater than 0 (default 0.05). Higher
 #'   values give more, finer bins.
 #' @return A list:
@@ -320,8 +378,10 @@ protein_similarity <- function(x, min_sim = 0.5, min_length_ratio = 0.5,
 #' @export
 bin_proteins <- function(S, resolution = 0.05) {
     S <- .check_sim(S)
-    stopifnot(is.numeric(resolution), length(resolution) == 1L,
-        is.finite(resolution), resolution > 0)
+    stopifnot(
+        is.numeric(resolution), length(resolution) == 1L,
+        is.finite(resolution), resolution > 0
+    )
     labels <- rownames(S)
     n <- length(labels)
     edges <- .similarity_edges(S)
@@ -331,8 +391,10 @@ bin_proteins <- function(S, resolution = 0.05) {
     size <- igraph::components(g)$csize
 
     # n_iterations = -1 repeats Leiden until the partition stops changing
-    leiden <- igraph::cluster_leiden(g, "CPM", weights = edges$x,
-        resolution = resolution, n_iterations = -1)$membership
+    leiden <- igraph::cluster_leiden(
+        g, "CPM", weights = edges$x, resolution = resolution,
+        n_iterations = -1
+    )$membership
     clusters <- unname(split(labels, leiden))
     clusters <- clusters[order(-lengths(clusters))]
     names(clusters) <- paste0("bin", seq_along(clusters))
@@ -356,18 +418,47 @@ bin_proteins <- function(S, resolution = 0.05) {
     )
 }
 
+.bin_glom_se <- function(se, bins) {
+    if (!requireNamespace("SummarizedExperiment", quietly = TRUE)) {
+        stop(
+            "Package `SummarizedExperiment` is required to pass a ",
+            "SummarizedExperiment object.", call. = FALSE
+        )
+    }
+    agg <- Matrix::t(bin_glom(Matrix::t(SummarizedExperiment::assay(se)), bins))
+    nm <- SummarizedExperiment::assayNames(se)
+    assays <- if (length(nm) && nzchar(nm[1L])) {
+        stats::setNames(list(agg), nm[1L])
+    } else {
+        list(agg)
+    }
+    b_ids <- rownames(agg)
+    rd <- S4Vectors::DataFrame(
+        representative = unname(bins$representatives[b_ids]),
+        n_proteins = as.integer(lengths(bins$clusters[b_ids])),
+        row.names = b_ids
+    )
+    SummarizedExperiment::SummarizedExperiment(
+        assays = assays, rowData = rd,
+        colData = SummarizedExperiment::colData(se)
+    )
+}
+
 #' Sum protein counts within bins
 #'
-#' Collapses a sample-by-protein table to sample-by-bin by summing each
-#' bin's members, as `tax_glom()` in phyloseq does for taxa, so totals per
-#' sample are unchanged. Use the raw counts for
-#' count-based differential abundance.
+#' Collapses a sample-by-protein table (or a protein-by-sample
+#' `SummarizedExperiment`) to bin level by summing each bin's members, as
+#' `tax_glom()` in phyloseq does for taxa, so totals per sample are unchanged.
+#' Use the raw counts for count-based differential abundance.
 #'
-#' @param counts Numeric matrix, or sparse `Matrix`, with samples in rows and
-#'   proteins in columns named as in `bins`.
+#' @param counts Numeric matrix or sparse `Matrix` (samples in rows, proteins
+#'   in columns named as in `bins`), or a `SummarizedExperiment` (proteins in
+#'   rows, samples in columns).
 #' @param bins Result of [bin_proteins()].
-#' @return Samples-by-bins matrix (sparse if `counts` is), with the bins that
-#'   hold at least one column of `counts`, in `bins` order.
+#' @return Samples-by-bins matrix (sparse if `counts` is), or a bin-by-sample
+#'   `SummarizedExperiment` preserving `colData` and storing `representative`
+#'   and `n_proteins` in `rowData`, with the bins that hold at least one
+#'   protein of `counts` in `bins` order.
 #' @examples
 #' x <- Biostrings::AAStringSet(c(p1 = "MKVLAA", p2 = "MKVLAG", p3 = "WWPPGG"))
 #' S4Vectors::mcols(x)$embedding <- rbind(c(1, 0), c(0.95, 0.05), c(0, 1))
@@ -379,6 +470,9 @@ bin_glom <- function(counts, bins) {
     if (!is.list(bins) || !is.character(bins$membership) ||
         is.null(names(bins$membership))) {
         stop("`bins` must be a bin_proteins() result.", call. = FALSE)
+    }
+    if (inherits(counts, "SummarizedExperiment")) {
+        return(.bin_glom_se(counts, bins))
     }
     if (inherits(counts, "sparseMatrix")) {
         if (!inherits(counts, "dMatrix")) {
@@ -394,9 +488,9 @@ bin_glom <- function(counts, bins) {
     .check_ids(ids, "Protein")
     missing <- setdiff(ids, names(bins$membership))
     if (length(missing)) {
-        stop(length(missing), " protein(s) in `counts` are in no bin, e.g. ",
-            missing[[1]], ".",
-            call. = FALSE
+        stop(
+            length(missing), " protein(s) in `counts` are in no bin, e.g. ",
+            missing[[1]], ".", call. = FALSE
         )
     }
     bin <- droplevels(factor(bins$membership[ids], names(bins$clusters)))

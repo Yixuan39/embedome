@@ -7,8 +7,7 @@
 bin_proteins(S, resolution = 0.05)
 }
 \arguments{
-\item{S}{Protein similarity matrix from
-\code{\link[=protein_similarity]{protein_similarity()}}.}
+\item{S}{Protein similarity matrix from \code{\link[=protein_similarity]{protein_similarity()}}.}
 
 \item{resolution}{CPM resolution, greater than 0 (default 0.05). Higher
 values give more, finer bins.}
@@ -27,21 +26,18 @@ size.}
 }
 }
 \description{
-Partitions the similarity graph from
-\code{\link[=protein_similarity]{protein_similarity()}}
-with the Leiden algorithm, optimising the Constant Potts Model (CPM).
-Every nonzero pair is an edge weighted by its similarity. Bins are named
-\code{bin1}, \code{bin2}, ... from largest to smallest; proteins with no edge are
-singleton bins.
+Partitions the similarity graph from \code{\link[=protein_similarity]{protein_similarity()}} with the Leiden
+algorithm, optimising the Constant Potts Model (CPM). Every nonzero pair is
+an edge weighted by its similarity. Bins are named \code{bin1}, \code{bin2}, ... from
+largest to smallest; proteins with no edge are singleton bins.
 }
 \details{
-Under CPM, two groups of proteins share a bin only if the mean
-similarity between them, counting pairs that are not edges as 0, exceeds
-\code{resolution}. So the gate applies to edges, not to all pairs: a bin can
-hold pairs joined only through shared neighbours (see
-\code{\link[=plot_bin_similarity]{plot_bin_similarity()}}). Leiden bins are always connected. Leiden is
-randomised, so call \code{\link[=set.seed]{set.seed()}} first to reproduce bins exactly.
-Collapse a counts table to bins with \code{\link[=bin_glom]{bin_glom()}}.
+Under CPM, two groups of proteins share a bin only if the mean similarity
+between them, counting pairs that are not edges as 0, exceeds \code{resolution}.
+So the gate applies to edges, not to all pairs: a bin can hold pairs joined
+only through shared neighbours (see \code{\link[=plot_bin_similarity]{plot_bin_similarity()}}). Leiden bins
+are always connected. Leiden is randomised, so call \code{\link[=set.seed]{set.seed()}} first to
+reproduce bins exactly. Collapse a counts table to bins with \code{\link[=bin_glom]{bin_glom()}}.
 }
 \examples{
 data(simulate_cog, package = "embedome")

@@ -7,20 +7,23 @@
 bin_glom(counts, bins)
 }
 \arguments{
-\item{counts}{Numeric matrix, or sparse \code{Matrix}, with samples in rows and
-proteins in columns named as in \code{bins}.}
+\item{counts}{Numeric matrix or sparse \code{Matrix} (samples in rows, proteins
+in columns named as in \code{bins}), or a \code{SummarizedExperiment} (proteins in
+rows, samples in columns).}
 
 \item{bins}{Result of \code{\link[=bin_proteins]{bin_proteins()}}.}
 }
 \value{
-Samples-by-bins matrix (sparse if \code{counts} is), with the bins that
-hold at least one column of \code{counts}, in \code{bins} order.
+Samples-by-bins matrix (sparse if \code{counts} is), or a bin-by-sample
+\code{SummarizedExperiment} preserving \code{colData} and storing \code{representative}
+and \code{n_proteins} in \code{rowData}, with the bins that hold at least one
+protein of \code{counts} in \code{bins} order.
 }
 \description{
-Collapses a sample-by-protein table to sample-by-bin by summing each
-bin's members, as \code{tax_glom()} in phyloseq does for taxa, so totals per
-sample are unchanged. Use the raw counts for
-count-based differential abundance.
+Collapses a sample-by-protein table (or a protein-by-sample
+\code{SummarizedExperiment}) to bin level by summing each bin's members, as
+\code{tax_glom()} in phyloseq does for taxa, so totals per sample are unchanged.
+Use the raw counts for count-based differential abundance.
 }
 \examples{
 x <- Biostrings::AAStringSet(c(p1 = "MKVLAA", p2 = "MKVLAG", p3 = "WWPPGG"))

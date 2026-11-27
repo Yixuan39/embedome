@@ -13,7 +13,7 @@ plot_embedding_qc(x, min_sim = 0.5, group = NULL)
 TM-score fold boundary used by \code{\link[=protein_similarity]{protein_similarity()}}).}
 
 \item{group}{Optional discrete label per protein (named by protein, or in
-the order of \code{x}) to compare distributions across subsets such as
+the order of \code{x}) to compare stacked distributions across subsets such as
 annotated vs unannotated proteins.}
 }
 \value{
@@ -22,7 +22,7 @@ A ggplot object whose \code{data} holds \code{protein}, \code{length}, \code{nn_
 }
 \description{
 Computes each protein's highest cosine similarity to another protein in \code{x}
-in linear memory (blocks of 2,048 proteins) and plots the distribution
+in linear memory (blocks of 2,048 proteins) and plots a stacked histogram
 alongside the fold-similarity threshold \code{min_sim}. Proteins to the left of
 \code{min_sim} have no same-fold candidate in the catalog and remain singletons
 in \code{\link[=bin_proteins]{bin_proteins()}}.

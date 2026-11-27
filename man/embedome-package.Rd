@@ -6,29 +6,24 @@
 \alias{embedome-package}
 \title{Structure-aware protein distances, clustering and beta diversity}
 \description{
-Embed protein sequences with \code{\link[=read_fasta]{read_fasta()}} and
-\code{\link[=embed_proteins]{embed_proteins()}}, which gives an
-\code{AAStringSet} with the embeddings in \code{mcols()}.
+Embed protein sequences with \code{\link[=read_fasta]{read_fasta()}} and \code{\link[=embed_proteins]{embed_proteins()}}, which
+gives an \code{AAStringSet} with the embeddings in \code{mcols()}.
 }
 \details{
-\code{\link[=protein_similarity]{protein_similarity()}} builds the
-protein-by-protein similarity graph from candidate fold matches,
-length compatibility, optional alignment E-value verification and
-shared-nearest-neighbour topological overlap.
-\code{\link[=bin_proteins]{bin_proteins()}} groups proteins into
-structural bins by Leiden clustering of it;
-\code{\link[=bin_glom]{bin_glom()}} sums a count table to those bins.
-\code{\link[=plot_embedding_qc]{plot_embedding_qc()}} summarises nearest-neighbour similarities across a
-catalog, \code{\link[=plot_tsne]{plot_tsne()}} maps the embeddings, \code{\link[=plot_bin_similarity]{plot_bin_similarity()}} shows
+\code{\link[=protein_similarity]{protein_similarity()}} builds the protein-by-protein similarity graph from
+candidate fold matches, length compatibility, optional alignment E-value
+verification and shared-nearest-neighbour topological overlap.
+\code{\link[=bin_proteins]{bin_proteins()}} groups proteins into structural bins by Leiden clustering
+of it; \code{\link[=bin_glom]{bin_glom()}} sums a count table or \code{SummarizedExperiment} to those
+bins. \code{\link[=plot_embedding_qc]{plot_embedding_qc()}} summarises nearest-neighbour similarities across
+a catalog, \code{\link[=plot_tsne]{plot_tsne()}} maps the embeddings, \code{\link[=plot_bin_similarity]{plot_bin_similarity()}} shows
 the pairwise similarities inside one bin, and \code{\link[=plot_pcoa]{plot_pcoa()}} plots principal
 coordinates of sample distances.
 
-\code{\link[=sample_mmd]{sample_mmd()}}
-is the beta-diversity side: it represents each sample
-as a weighted distribution over the same embeddings and compares samples
-by maximum mean discrepancy under a multi-scale Gaussian kernel. Counts
-have samples in rows and proteins in columns, matched to the proteins by
-name.
+\code{\link[=sample_mmd]{sample_mmd()}} is the beta-diversity side: it represents each sample as a
+weighted distribution over the same embeddings and compares samples by
+maximum mean discrepancy under a multi-scale Gaussian kernel, accepting
+either a sample-by-protein matrix or a \code{SummarizedExperiment}.
 
 See \code{vignette("embedome")} for beta diversity, protein bins and
 differential abundance.
@@ -37,11 +32,11 @@ differential abundance.
 Gretton et al. (2012). A Kernel Two-Sample Test. JMLR 13,
 723-773. \url{https://jmlr.org/papers/v13/gretton12a.html}.
 
+Keluskar et al. (2026). TM-Vec 2: Accelerated Protein Homology Detection
+for Structural Similarity. \doi{10.64898/2026.02.05.704073}.
+
 Hamamsy et al. (2024). Protein remote homology detection and structural
 alignment using deep learning. \doi{10.1038/s41587-023-01917-2}.
-
-Elnaggar et al. (2022). ProtTrans: Toward Understanding the Language of
-Life Through Self-Supervised Learning. \doi{10.1109/TPAMI.2021.3095381}.
 }
 \seealso{
 Source and issue tracker:

@@ -11,13 +11,13 @@
 # basilisk is also why DESCRIPTION sets `StagedInstall: no`: its environments
 # cannot carry a staged install path. R CMD check's NOTE about it is expected.
 #
-# This file is sourced standalone by configureBasiliskEnv() from ./configure, so
-# it must not assume the rest of the package is loaded. There is deliberately no
-# configure.win: R runs it through sh, which Windows has only with Rtools or
-# git, so it made a GitHub install fail on a bare Windows machine.
-# `embedome_env` carries no leading dot on purpose: configureBasiliskEnv()
-# collects environments with ls(), which skips dot-prefixed names, and would
-# silently build nothing.
+# This file is sourced standalone by configureBasiliskEnv() from ./configure,
+# so it must not assume the rest of the package is loaded. There is
+# deliberately no configure.win: R runs it through sh, which Windows has only
+# with Rtools or git, so it made a GitHub install fail on a bare Windows
+# machine. `embedome_env` carries no leading dot on purpose:
+# configureBasiliskEnv() collects environments with ls(), which skips
+# dot-prefixed names, and would silently build nothing.
 #
 # One environment, not one per model: every entry in inst/extdata/models.json
 # runs on these pins. Split only when a model needs pins that genuinely cannot
@@ -54,18 +54,24 @@ embedome_env <- basilisk::BasiliskEnvironment(
 # environment is first built. An override already set (e.g. by an admin) wins;
 # if uv fails, basilisk falls back to pyenv.
 .standalone_python <- function() {
-    var <- paste0("BASILISK_CUSTOM_PYTHON_",
-        gsub(".", "_", embedome_python, fixed = TRUE))
-    built <- file.path(basilisk::getExternalDir(), "embedome",
-        utils::packageVersion("embedome"), "embedome-embed")
+    var <- paste0(
+        "BASILISK_CUSTOM_PYTHON_",
+        gsub(".", "_", embedome_python, fixed = TRUE)
+    )
+    built <- file.path(
+        basilisk::getExternalDir(), "embedome",
+        utils::packageVersion("embedome"), "embedome-embed"
+    )
     if (nzchar(Sys.getenv(var)) || basilisk::useSystemDir() ||
         file.exists(built)) {
         return(invisible())
     }
+    cmd <- shQuote("import sys; print(sys._base_executable)")
     py <- tryCatch(
-        reticulate::uv_run_tool("python",
-            c("-c", shQuote("import sys; print(sys._base_executable)")),
-            python_version = embedome_python, stdout = TRUE),
+        reticulate::uv_run_tool(
+            "python", c("-c", cmd),
+            python_version = embedome_python, stdout = TRUE
+        ),
         error = identity, warning = identity
     )
     why <- NULL
@@ -79,9 +85,11 @@ embedome_env <- basilisk::BasiliskEnvironment(
     } else {
         # Otherwise the user sees only pyenv's "requires git", which hides the
         # real cause (on Linux, usually no curl or wget for uv's installer).
-        message("Could not get a standalone Python through uv",
+        message(
+            "Could not get a standalone Python through uv",
             if (length(why)) c(" (", why, ")"),
-            "; falling back to basilisk's pyenv, which needs git.")
+            "; falling back to basilisk's pyenv, which needs git."
+        )
     }
     invisible()
 }

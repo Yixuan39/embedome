@@ -61,12 +61,13 @@ Python, conda and git do not need to be installed. On the first call a
 standalone Python is downloaded with \code{uv} (through \code{reticulate}) and
 \code{basilisk} installs the pinned packages, torch included, into a private
 environment: up to a few GB, an internet connection, and several minutes,
-once. Later calls reuse it, offline. Model weights are cached
-(HuggingFace models under \verb{~/.cache/huggingface}, the large TM-Vec
-head under \code{BiocFileCache}). HuggingFace weights and tokenizers are
-pinned to commit revisions, and Figshare weights are checked against a
-SHA-256 digest. Floating-point differences can still occur across devices
-and numerical libraries.
+once. Later calls reuse it, offline. Model weights are cached under
+\code{tools::R_user_dir("embedome", "cache")} by default (respecting \code{HF_HOME} or
+\code{HUGGINGFACE_HUB_CACHE} when set; the large TM-Vec head uses
+\code{BiocFileCache}). HuggingFace weights and tokenizers are pinned to commit
+revisions, and Figshare weights are checked against a SHA-256 digest.
+Floating-point differences can still occur across devices and numerical
+libraries.
 
 Every sequence is embedded whole and returned in input order: nothing is
 truncated, subset, or silently dropped, and no length limit is imposed

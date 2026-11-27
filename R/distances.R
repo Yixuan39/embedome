@@ -1,11 +1,50 @@
+.unpack_se_mmd <- function(counts, x) {
+    if (!inherits(counts, "SummarizedExperiment")) {
+        return(list(counts = counts, Z = .embeddings(x)))
+    }
+    if (!requireNamespace("SummarizedExperiment", quietly = TRUE)) {
+        stop(
+            "Package `SummarizedExperiment` is required to pass a ",
+            "SummarizedExperiment object.", call. = FALSE
+        )
+    }
+    mat <- Matrix::t(SummarizedExperiment::assay(counts))
+    if (is.null(x)) {
+        Z <- SummarizedExperiment::rowData(counts)$embedding
+        if (!is.matrix(Z) || !is.numeric(Z) || nrow(Z) != nrow(counts)) {
+            stop(
+                "Supply `x` (an AAStringSet from embed_proteins()) or store ",
+                "an `embedding` matrix in `rowData(counts)$embedding`.",
+                call. = FALSE
+            )
+        }
+        .check_ids(rownames(counts), "Protein")
+        rownames(Z) <- rownames(counts)
+        Z <- Z / sqrt(rowSums(Z^2))
+        if (any(bad <- !is.finite(rowSums(Z)))) {
+            stop(
+                "Embedding row(s) with zero or non-finite norm, e.g. ",
+                rownames(counts)[which(bad)[1]], ".", call. = FALSE
+            )
+        }
+    } else {
+        Z <- .embeddings(x)
+    }
+    list(counts = mat, Z = Z)
+}
+
 # Power-weighted compositions `P` over the proteins seen in any sample, and
 # their unit-norm embeddings `Z` in the same order.
 .sample_inputs <- function(counts, x, alpha) {
-    Z <- .embeddings(x)
+    unpacked <- .unpack_se_mmd(counts, x)
+    counts <- unpacked$counts
+    Z <- unpacked$Z
     if (!is.numeric(alpha) || length(alpha) != 1L || !is.finite(alpha) ||
         alpha < 0) {
-        stop("`alpha` must be a single finite, non-negative number.",
-            call. = FALSE)
+        stop(
+            "`alpha` must be a single finite, non-negative number.",
+            call. = FALSE
+        )
     }
     sparse <- inherits(counts, "sparseMatrix")
     if (sparse) {
@@ -23,23 +62,23 @@
     .check_ids(colnames(counts), "Protein")
     missing <- setdiff(colnames(counts), rownames(Z))
     if (length(missing)) {
-        stop(length(missing), " of ", ncol(counts), " protein(s) in `counts` ",
+        stop(
+            length(missing), " of ", ncol(counts), " protein(s) in `counts` ",
             "have no embedding in `x`, e.g. ", missing[[1]], ". `counts` ",
-            "needs samples in rows and proteins in columns.", call. = FALSE)
+            "needs samples in rows and proteins in columns.", call. = FALSE
+        )
     }
     rs <- if (sparse) Matrix::rowSums(counts) else rowSums(counts)
     if (any(empty <- rs == 0)) {
-        stop("Sample(s) with no counts: ",
-            paste(rownames(counts)[empty], collapse = ", "), ".", call. = FALSE)
+        stop(
+            "Sample(s) with no counts: ",
+            paste(rownames(counts)[empty], collapse = ", "), ".", call. = FALSE
+        )
     }
     cs <- if (sparse) Matrix::colSums(counts) else colSums(counts)
     counts <- counts[, cs > 0, drop = FALSE]
     if (sparse) counts <- as.matrix(counts)
-    if (alpha == 0) {
-        W <- sign(counts)
-    } else {
-        W <- (counts / rowSums(counts))^alpha
-    }
+    W <- if (alpha == 0) sign(counts) else (counts / rowSums(counts))^alpha
     list(P = W / rowSums(W), Z = Z[colnames(counts), , drop = FALSE])
 }
 
@@ -59,8 +98,10 @@
     d <- sqrt(pmax(2 * (1 - S[upper.tri(S)]), 0))
     d <- d[d > 0]
     if (!length(d)) {
-        stop("All protein distances are zero. Check for identical ",
-            "embeddings, or pass a positive `sigma`.", call. = FALSE)
+        stop(
+            "All protein distances are zero. Check for identical ",
+            "embeddings, or pass a positive `sigma`.", call. = FALSE
+        )
     }
     stats::quantile(d, probs = c(0.01, 0.10, 0.50), names = FALSE)
 }
@@ -106,12 +147,14 @@
 #' embeddings, `sigma = sqrt(1 - t)` puts that kernel's `1/e` point at
 #' predicted TM-score `t`.
 #'
-#' @param counts Numeric matrix of counts or relative abundances, or a sparse
-#'   `Matrix`, with samples in rows and proteins in columns. Every row must
-#'   have a positive total. Sample and protein names must be unique,
-#'   non-missing and non-empty.
-#' @param x Proteins with embeddings from [embed_proteins()], covering
-#'   `colnames(counts)`.
+#' @param counts Numeric matrix of counts or relative abundances, a sparse
+#'   `Matrix` (samples in rows, proteins in columns), or a
+#'   `SummarizedExperiment` (proteins in rows, samples in columns). Every
+#'   sample must have a positive total. Sample and protein names must be
+#'   unique, non-missing and non-empty.
+#' @param x Proteins with embeddings from [embed_proteins()], covering the
+#'   proteins in `counts`. May be omitted when `counts` is a
+#'   `SummarizedExperiment` carrying `rowData(counts)$embedding`.
 #' @param alpha Non-negative abundance power exponent (default `0.5`,
 #'   Hellinger weighting). `1` uses raw relative abundances; `0` uses
 #'   presence/absence.
@@ -131,8 +174,9 @@
 #' D <- sample_mmd(counts, x)
 #' attr(D, "sigma")
 #' @export
-sample_mmd <- function(counts, x, alpha = 0.5, sigma = NULL,
-    as_table = FALSE) {
+sample_mmd <- function(
+    counts, x = NULL, alpha = 0.5, sigma = NULL, as_table = FALSE
+) {
     if (!isTRUE(as_table) && !isFALSE(as_table)) {
         stop("`as_table` must be TRUE or FALSE.", call. = FALSE)
     }

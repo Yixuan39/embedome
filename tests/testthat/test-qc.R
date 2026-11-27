@@ -178,6 +178,8 @@ test_that("plot_embedding_qc computes exact nearest-neighbour similarities", {
     p <- plot_embedding_qc(x, min_sim = 0.5,
         group = c(p1 = "known", p2 = "known", p3 = "novel"))
     expect_s3_class(p, "ggplot")
+    expect_s3_class(p$layers[[1]]$position, "PositionStack")
+    expect_true(is.na(p$layers[[1]]$aes_params$alpha %||% NA))
     S_ref <- tcrossprod(W)
     diag(S_ref) <- -Inf
     expect_equal(p$data$nn_sim, unname(apply(S_ref, 1L, max)), tolerance = 1e-7)

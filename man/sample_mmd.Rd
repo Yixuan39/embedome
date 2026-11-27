@@ -4,16 +4,18 @@
 \alias{sample_mmd}
 \title{MMD distance between samples}
 \usage{
-sample_mmd(counts, x, alpha = 0.5, sigma = NULL, as_table = FALSE)
+sample_mmd(counts, x = NULL, alpha = 0.5, sigma = NULL, as_table = FALSE)
 }
 \arguments{
-\item{counts}{Numeric matrix of counts or relative abundances, or a sparse
-\code{Matrix}, with samples in rows and proteins in columns. Every row must
-have a positive total. Sample and protein names must be unique,
-non-missing and non-empty.}
+\item{counts}{Numeric matrix of counts or relative abundances, a sparse
+\code{Matrix} (samples in rows, proteins in columns), or a
+\code{SummarizedExperiment} (proteins in rows, samples in columns). Every
+sample must have a positive total. Sample and protein names must be
+unique, non-missing and non-empty.}
 
-\item{x}{Proteins with embeddings from \code{\link[=embed_proteins]{embed_proteins()}}, covering
-\code{colnames(counts)}.}
+\item{x}{Proteins with embeddings from \code{\link[=embed_proteins]{embed_proteins()}}, covering the
+proteins in \code{counts}. May be omitted when \code{counts} is a
+\code{SummarizedExperiment} carrying \code{rowData(counts)$embedding}.}
 
 \item{alpha}{Non-negative abundance power exponent (default \code{0.5},
 Hellinger weighting). \code{1} uses raw relative abundances; \code{0} uses

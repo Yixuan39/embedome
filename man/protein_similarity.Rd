@@ -31,9 +31,9 @@ skips sequence alignment and builds an alignment-free graph.}
 (e.g. \code{20L}) restricts to top \code{k_snn} cosine neighbours, and \code{NULL} keeps
 unmodulated cosine weights.}
 
-\item{n_cores}{Number of cores for the alignments (default \code{1L}). Above 1
-the alignments run in forked processes, which Windows does not support:
-there they run on one core with a warning.}
+\item{n_cores}{Number of cores for the alignments (default \code{1L}). Above 1,
+alignments run in parallel via \code{BiocParallel} (\code{MulticoreParam} on Unix,
+\code{SnowParam} on Windows).}
 
 \item{progress}{Show a progress bar over the alignments (default: in
 interactive sessions only, so knitr output stays clean).}
@@ -72,8 +72,9 @@ overlap over graph neighbourhoods (with self included in \code{N}). By default
 (\code{k_snn = Inf}), \code{N(i)} spans all surviving edges of protein \code{i}, so large
 families retain full intra-family connectivity while sparse bridges between
 paralogous subfamilies are down-weighted. Finite \code{k_snn} (e.g. \code{20L})
-restricts \code{N(i)} and surviving edges to each protein's top \code{k_snn} cosine
-neighbours; \code{k_snn = NULL} keeps unmodulated cosine weights \code{s_ij}.
+restricts \code{N(i)} and surviving edges to each protein's top \code{k_snn} verified
+cosine neighbours (aligning candidates progressively in decreasing cosine
+order); \code{k_snn = NULL} keeps unmodulated cosine weights \code{s_ij}.
 }
 \examples{
 x <- Biostrings::AAStringSet(c(
