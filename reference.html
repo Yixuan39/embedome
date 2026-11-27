@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+
+
+
+<title>Reference</title>
+
+<script src="site_libs/header-attrs-2.31/header-attrs.js"></script>
+<script src="site_libs/jquery-3.6.0/jquery-3.6.0.min.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link href="site_libs/bootstrap-3.3.5/css/cosmo.min.css" rel="stylesheet" />
+<script src="site_libs/bootstrap-3.3.5/js/bootstrap.min.js"></script>
+<script src="site_libs/bootstrap-3.3.5/shim/html5shiv.min.js"></script>
+<script src="site_libs/bootstrap-3.3.5/shim/respond.min.js"></script>
+<style>h1 {font-size: 34px;}
+       h1.title {font-size: 38px;}
+       h2 {font-size: 30px;}
+       h3 {font-size: 24px;}
+       h4 {font-size: 18px;}
+       h5 {font-size: 16px;}
+       h6 {font-size: 12px;}
+       code {color: inherit; background-color: rgba(0, 0, 0, 0.04);}
+       pre:not([class]) { background-color: white }</style>
+<script src="site_libs/jqueryui-1.13.2/jquery-ui.min.js"></script>
+<link href="site_libs/tocify-1.9.1/jquery.tocify.css" rel="stylesheet" />
+<script src="site_libs/tocify-1.9.1/jquery.tocify.js"></script>
+<script src="site_libs/navigation-1.1/tabsets.js"></script>
+<link href="site_libs/highlightjs-9.12.0/textmate.css" rel="stylesheet" />
+<script src="site_libs/highlightjs-9.12.0/highlight.js"></script>
+<link href="site_libs/font-awesome-6.5.2/css/all.min.css" rel="stylesheet" />
+<link href="site_libs/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet" />
+
+<style type="text/css">
+  code{white-space: pre-wrap;}
+  span.smallcaps{font-variant: small-caps;}
+  span.underline{text-decoration: underline;}
+  div.column{display: inline-block; vertical-align: top; width: 50%;}
+  div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+  ul.task-list{list-style: none;}
+    </style>
+
+<style type="text/css">code{white-space: pre;}</style>
+<script type="text/javascript">
+if (window.hljs) {
+  hljs.configure({languages: []});
+  hljs.initHighlightingOnLoad();
+  if (document.readyState && document.readyState === "complete") {
+    window.setTimeout(function() { hljs.initHighlighting(); }, 0);
+  }
+}
+</script>
+
+
+
+
+
+<style type="text/css">
+/* for pandoc --citeproc since 2.11 */
+div.csl-bib-body { }
+div.csl-entry {
+  clear: both;
+}
+.hanging div.csl-entry {
+  margin-left:2em;
+  text-indent:-2em;
+}
+div.csl-left-margin {
+  min-width:2em;
+  float:left;
+}
+div.csl-right-inline {
+  margin-left:2em;
+  padding-left:1em;
+}
+div.csl-indent {
+  margin-left: 2em;
+}
+</style>
+
+
+
+
+<style type = "text/css">
+.main-container {
+  max-width: 940px;
+  margin-left: auto;
+  margin-right: auto;
+}
+img {
+  max-width:100%;
+}
+.tabbed-pane {
+  padding-top: 12px;
+}
+.html-widget {
+  margin-bottom: 20px;
+}
+button.code-folding-btn:focus {
+  outline: none;
+}
+summary {
+  display: list-item;
+}
+details > summary > p:only-child {
+  display: inline;
+}
+pre code {
+  padding: 0;
+}
+</style>
+
+
+<style type="text/css">
+.dropdown-submenu {
+  position: relative;
+}
+.dropdown-submenu>.dropdown-menu {
+  top: 0;
+  left: 100%;
+  margin-top: -6px;
+  margin-left: -1px;
+  border-radius: 0 6px 6px 6px;
+}
+.dropdown-submenu:hover>.dropdown-menu {
+  display: block;
+}
+.dropdown-submenu>a:after {
+  display: block;
+  content: " ";
+  float: right;
+  width: 0;
+  height: 0;
+  border-color: transparent;
+  border-style: solid;
+  border-width: 5px 0 5px 5px;
+  border-left-color: #cccccc;
+  margin-top: 5px;
+  margin-right: -10px;
+}
+.dropdown-submenu:hover>a:after {
+  border-left-color: #adb5bd;
+}
+.dropdown-submenu.pull-left {
+  float: none;
+}
+.dropdown-submenu.pull-left>.dropdown-menu {
+  left: -100%;
+  margin-left: 10px;
+  border-radius: 6px 0 6px 6px;
+}
+</style>
+
+<script type="text/javascript">
+// manage active state of menu based on current page
+$(document).ready(function () {
+  // active menu anchor
+  href = window.location.pathname
+  href = href.substr(href.lastIndexOf('/') + 1)
+  if (href === "")
+    href = "index.html";
+  var menuAnchor = $('a[href="' + href + '"]');
+
+  // mark the anchor link active (and if it's in a dropdown, also mark that active)
+  var dropdown = menuAnchor.closest('li.dropdown');
+  if (window.bootstrap) { // Bootstrap 4+
+    menuAnchor.addClass('active');
+    dropdown.find('> .dropdown-toggle').addClass('active');
+  } else { // Bootstrap 3
+    menuAnchor.parent().addClass('active');
+    dropdown.addClass('active');
+  }
+
+  // Navbar adjustments
+  var navHeight = $(".navbar").first().height() + 15;
+  var style = document.createElement('style');
+  var pt = "padding-top: " + navHeight + "px; ";
+  var mt = "margin-top: -" + navHeight + "px; ";
+  var css = "";
+  // offset scroll position for anchor links (for fixed navbar)
+  for (var i = 1; i <= 6; i++) {
+    css += ".section h" + i + "{ " + pt + mt + "}\n";
+  }
+  style.innerHTML = "body {" + pt + "padding-bottom: 40px; }\n" + css;
+  document.head.appendChild(style);
+});
+</script>
+
+<!-- tabsets -->
+
+<style type="text/css">
+.tabset-dropdown > .nav-tabs {
+  display: inline-table;
+  max-height: 500px;
+  min-height: 44px;
+  overflow-y: auto;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+}
+
+.tabset-dropdown > .nav-tabs > li.active:before, .tabset-dropdown > .nav-tabs.nav-tabs-open:before {
+  content: "\e259";
+  font-family: 'Glyphicons Halflings';
+  display: inline-block;
+  padding: 10px;
+  border-right: 1px solid #ddd;
+}
+
+.tabset-dropdown > .nav-tabs.nav-tabs-open > li.active:before {
+  content: "\e258";
+  font-family: 'Glyphicons Halflings';
+  border: none;
+}
+
+.tabset-dropdown > .nav-tabs > li.active {
+  display: block;
+}
+
+.tabset-dropdown > .nav-tabs > li > a,
+.tabset-dropdown > .nav-tabs > li > a:focus,
+.tabset-dropdown > .nav-tabs > li > a:hover {
+  border: none;
+  display: inline-block;
+  border-radius: 4px;
+  background-color: transparent;
+}
+
+.tabset-dropdown > .nav-tabs.nav-tabs-open > li {
+  display: block;
+  float: none;
+}
+
+.tabset-dropdown > .nav-tabs > li {
+  display: none;
+}
+</style>
+
+<!-- code folding -->
+
+
+
+<style type="text/css">
+
+#TOC {
+  margin: 25px 0px 20px 0px;
+}
+@media (max-width: 768px) {
+#TOC {
+  position: relative;
+  width: 100%;
+}
+}
+
+@media print {
+.toc-content {
+  /* see https://github.com/w3c/csswg-drafts/issues/4434 */
+  float: right;
+}
+}
+
+.toc-content {
+  padding-left: 30px;
+  padding-right: 40px;
+}
+
+div.main-container {
+  max-width: 1200px;
+}
+
+div.tocify {
+  width: 20%;
+  max-width: 260px;
+  max-height: 85%;
+}
+
+@media (min-width: 768px) and (max-width: 991px) {
+  div.tocify {
+    width: 25%;
+  }
+}
+
+@media (max-width: 767px) {
+  div.tocify {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+.tocify ul, .tocify li {
+  line-height: 20px;
+}
+
+.tocify-subheader .tocify-item {
+  font-size: 0.90em;
+}
+
+.tocify .list-group-item {
+  border-radius: 0px;
+}
+
+
+</style>
+
+
+
+</head>
+
+<body>
+
+
+<div class="container-fluid main-container">
+
+
+<!-- setup 3col/9col grid for toc_float and main content  -->
+<div class="row">
+<div class="col-xs-12 col-sm-4 col-md-3">
+<div id="TOC" class="tocify">
+</div>
+</div>
+
+<div class="toc-content col-xs-12 col-sm-8 col-md-9">
+
+
+
+
+<div class="navbar navbar-default  navbar-fixed-top" role="navigation">
+  <div class="container">
+    <div class="navbar-header">
+      <button type="button" class="navbar-toggle collapsed" data-toggle="collapse" data-bs-toggle="collapse" data-target="#navbar" data-bs-target="#navbar">
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+      <a class="navbar-brand" href="index.html">embedome</a>
+    </div>
+    <div id="navbar" class="navbar-collapse collapse">
+      <ul class="nav navbar-nav">
+        <li>
+  <a href="embedome.html">Get started</a>
+</li>
+<li>
+  <a href="index.html#installation">Install</a>
+</li>
+<li>
+  <a href="reference.html">Reference</a>
+</li>
+<li>
+  <a href="beta_benchmark.html">Beta diversity</a>
+</li>
+<li>
+  <a href="clustering.html">Clustering</a>
+</li>
+<li>
+  <a href="case_study.html">Case study</a>
+</li>
+      </ul>
+      <ul class="nav navbar-nav navbar-right">
+        <li>
+  <a href="https://github.com/Yixuan39/embedome">
+    <span class="fa fa-github fa-lg"></span>
+     
+  </a>
+</li>
+      </ul>
+    </div><!--/.nav-collapse -->
+  </div><!--/.container -->
+</div><!--/.navbar -->
+
+<div id="header">
+
+
+
+<h1 class="title toc-ignore">Reference</h1>
+
+</div>
+
+
+<p>This page summarises what each <code>embedome</code> function
+computes. Full argument details are in the R help pages
+(<code>?sample_mmd</code>, <code>?protein_similarity</code>, …).</p>
+<table>
+<colgroup>
+<col width="25%" />
+<col width="25%" />
+<col width="25%" />
+<col width="25%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Step</th>
+<th>Function</th>
+<th>Input</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Representations</td>
+<td><code>embed_proteins()</code></td>
+<td>sequences / FASTA</td>
+<td><code>proteins</code> (<code>AAStringSet</code> with
+<code>$embedding</code>)</td>
+</tr>
+<tr class="even">
+<td>Sample distance</td>
+<td><code>sample_mmd()</code></td>
+<td><code>counts</code>, <code>proteins</code></td>
+<td><code>dist</code> or sample-by-sample matrix</td>
+</tr>
+<tr class="odd">
+<td>Similarity graph</td>
+<td><code>protein_similarity()</code></td>
+<td><code>proteins</code></td>
+<td>sparse <code>dsCMatrix</code> <code>S</code></td>
+</tr>
+<tr class="even">
+<td>Protein bins</td>
+<td><code>bin_proteins()</code></td>
+<td><code>S</code></td>
+<td><code>bins</code> (<code>clusters</code>, <code>membership</code>,
+<code>representatives</code>, <code>resolution</code>,
+<code>graph</code>)</td>
+</tr>
+<tr class="odd">
+<td>Aggregation</td>
+<td><code>bin_glom()</code></td>
+<td><code>counts</code>, <code>bins</code></td>
+<td><code>samples × bins</code> counts</td>
+</tr>
+<tr class="even">
+<td>QC &amp; visualization</td>
+<td><code>plot_embedding_qc()</code>, <code>plot_tsne()</code>,
+<code>plot_bin_similarity()</code>, <code>plot_pcoa()</code></td>
+<td><code>proteins</code>, <code>bins</code>, <code>S</code>,
+<code>D</code></td>
+<td><code>ggplot</code> objects</td>
+</tr>
+</tbody>
+</table>
+<pre class="r"><code>library(embedome)
+library(ggplot2)
+data(simulate_cog, package = &quot;embedome&quot;)
+proteins &lt;- simulate_cog$proteins
+annotation &lt;- simulate_cog$annotation
+role &lt;- setNames(annotation$role, annotation$protein)</code></pre>
+<div id="protein-representations" class="section level1">
+<h1>Protein representations</h1>
+<p><code>embed_proteins()</code> embeds sequences via a pinned Python
+environment managed automatically by <code>basilisk</code> (no manual
+Python, conda or git setup). <code>known_models()</code> provides two
+complementary representation families:</p>
+<ul>
+<li><strong>Structure-calibrated models</strong> (<code>tmvec2</code>
+default, <code>tmvec</code>, <code>tmvec2s</code>): row cosine
+similarity predicts structural TM-score <span class="citation">(<a
+href="#ref-zhang2004tmscore">Zhang and Skolnick 2004</a>)</span>, suited
+to both <code>sample_mmd()</code> and fold-gated
+<code>protein_similarity()</code>. <code>tmvec2</code> runs TM-Vec 2
+<span class="citation">(<a href="#ref-keluskar2026tmvec2">Keluskar et
+al. 2026</a>)</span> over Lobster-24M (~210 MB); <code>tmvec</code> runs
+the high-capacity TM-Vec head <span class="citation">(<a
+href="#ref-hamamsy2024tmvec">Hamamsy et al. 2024</a>)</span> over
+ProtT5-XL <span class="citation">(<a
+href="#ref-elnaggar2022prottrans">Elnaggar et al. 2022</a>)</span>
+(~10.9 GB); <code>tmvec2s</code> is a standalone 2-layer BiLSTM student
+(~10 MB, no PLM backbone).</li>
+<li><strong>Sequence evolutionary models</strong> (<code>esm2-8m</code>,
+<code>esm2-150m</code>, <code>esm2-650m</code>): mean-pooled ESM-2
+protein language models <span class="citation">(<a
+href="#ref-lin2023esm2"><span class="nocase">Lin et al.</span>
+2023</a>)</span> across three parameter scales (<code>8M</code> / ~30
+MB, <code>150M</code> / ~580 MB, <code>650M</code> / ~2.5 GB). Paired
+with <code>sample_mmd()</code>, they provide a <strong>tree-free
+evolutionary beta-diversity measure</strong> across whole metaproteomes
+— playing the role of Generalized/Weighted UniFrac <span
+class="citation">(<a href="#ref-lozupone2007unifrac">Lozupone et al.
+2007</a>; <a href="#ref-chen2012gunifrac">Chen et al. 2012</a>)</span>
+when detected proteins span thousands of unrelated families with no
+shared phylogenetic tree.</li>
+</ul>
+<p>External embeddings can also be supplied via
+<code>S4Vectors::mcols(x)$embedding &lt;- Z</code>.</p>
+<pre class="r"><code>proteins &lt;- embed_proteins(&quot;proteins.fasta&quot;)                  # default: &quot;tmvec2&quot;
+proteins_hq &lt;- embed_proteins(&quot;proteins.fasta&quot;, &quot;tmvec&quot;)      # ProtT5-XL (~10.9 GB)
+proteins_fast &lt;- embed_proteins(&quot;proteins.fasta&quot;, &quot;tmvec2s&quot;)  # ~10 MB BiLSTM
+proteins_seq &lt;- embed_proteins(&quot;proteins.fasta&quot;, &quot;esm2-8m&quot;)   # sequence pLM</code></pre>
+<pre class="r"><code>m &lt;- known_models()
+data.frame(
+    model = names(m),
+    head = vapply(m, `[[`, &quot;&quot;, &quot;head&quot;),
+    backbone = vapply(m, `[[`, &quot;&quot;, &quot;backbone&quot;),
+    trained_to = vapply(m, function(s) s$training_max_length, 0),
+    row.names = NULL
+)</code></pre>
+<div class="kable-table">
+<table>
+<thead>
+<tr class="header">
+<th align="left">model</th>
+<th align="left">head</th>
+<th align="left">backbone</th>
+<th align="right">trained_to</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">tmvec2</td>
+<td align="left">tmvec2</td>
+<td align="left">asalam91/lobster_24M</td>
+<td align="right">512</td>
+</tr>
+<tr class="even">
+<td align="left">tmvec</td>
+<td align="left">tmvec1-large</td>
+<td align="left">Rostlab/prot_t5_xl_uniref50</td>
+<td align="right">1000</td>
+</tr>
+<tr class="odd">
+<td align="left">tmvec2s</td>
+<td align="left">tmvec2s</td>
+<td align="left">scikit-bio/TMVec-2s</td>
+<td align="right">600</td>
+</tr>
+<tr class="even">
+<td align="left">esm2-8m</td>
+<td align="left">esm2</td>
+<td align="left">facebook/esm2_t6_8M_UR50D</td>
+<td align="right">1022</td>
+</tr>
+<tr class="odd">
+<td align="left">esm2-150m</td>
+<td align="left">esm2</td>
+<td align="left">facebook/esm2_t30_150M_UR50D</td>
+<td align="right">1022</td>
+</tr>
+<tr class="even">
+<td align="left">esm2-650m</td>
+<td align="left">esm2</td>
+<td align="left">facebook/esm2_t33_650M_UR50D</td>
+<td align="right">1022</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div id="sample-level-distance-mmd" class="section level1">
+<h1>Sample distance: <code>sample_mmd()</code></h1>
+<p><code>sample_mmd(counts, proteins)</code> represents each sample as a
+Hellinger-weighted distribution (<span class="math inline">\(w_i \propto
+p_i^{0.5}\)</span>, controlled by <code>alpha</code>) over unit-norm
+protein embeddings and computes the maximum mean discrepancy <span
+class="citation">(<a href="#ref-gretton2012mmd">Gretton et al. 2012</a>;
+<a href="#ref-muandet2017kme">Muandet et al. 2017</a>)</span>:</p>
+<p><span class="math display">\[
+\mathrm{MMD}^2(P,Q) =
+\sum_{i,j} w_i w_j\, k(z_i, z_j)
+- 2 \sum_{i,j} w_i u_j\, k(z_i, z_j)
++ \sum_{i,j} u_i u_j\, k(z_i, z_j),
+\]</span></p>
+<p>with a multi-scale Gaussian mixture kernel over <span
+class="math inline">\(M\)</span> bandwidths <span
+class="math inline">\(\sigma_1, \dots, \sigma_M\)</span>:</p>
+<p><span class="math display">\[
+k(z_i, z_j)
+= \frac{1}{M} \sum_{m=1}^{M}
+  \exp\!\left(-\frac{\lVert z_i - z_j \rVert_2^2}{2\sigma_m^2}\right)
+= \frac{1}{M} \sum_{m=1}^{M}
+  \exp\!\left(-\frac{1 - \langle z_i, z_j \rangle}{\sigma_m^2}\right).
+\]</span></p>
+<p>By default (<span class="math inline">\(M = 3\)</span>,
+<code>sigma = NULL</code>), <span class="math inline">\(\sigma_1,
+\sigma_2, \sigma_3\)</span> are set to the <span
+class="math inline">\(1\%\)</span>, <span
+class="math inline">\(10\%\)</span> and <span
+class="math inline">\(50\%\)</span> quantiles of positive pairwise
+Euclidean distances <span class="math inline">\(\lVert z_i - z_j
+\rVert_2 = \sqrt{2(1 - \langle z_i, z_j \rangle)}\)</span> and stored in
+<code>attr(D, "sigma")</code>. Kernel products are accumulated in
+2,048-protein blocks so memory stays linear in catalog size.</p>
+<pre class="r"><code>D &lt;- sample_mmd(simulate_cog$counts, proteins)
+attr(D, &quot;sigma&quot;)
+#&gt; [1] 0.6995183 1.0146205 1.1294957</code></pre>
+</div>
+<div id="protein-similarity-graph" class="section level1">
+<h1>Similarity graph and Leiden bins</h1>
+<p><code>protein_similarity()</code> builds a sparse
+<code>dsCMatrix</code> in three stages:</p>
+<ol style="list-style-type: decimal">
+<li><strong>Fold &amp; length screen</strong>
+(<code>min_sim = 0.5</code>, <code>min_length_ratio = 0.5</code>): skips
+~95% of non-homologous pairs in linear memory before alignment.</li>
+<li><strong>Local alignment gate</strong>
+(<code>max_evalue = 0.01</code>, or <code>Inf</code> for alignment-free
+fast mode): verifies homology via BLOSUM62 Smith-Waterman E-values <span
+class="citation">(<a href="#ref-smith1981local">Smith and Waterman
+1981</a>; <a href="#ref-karlin1990evalue">Karlin and Altschul
+1990</a>)</span>.</li>
+<li><strong>Topological overlap</strong> (<code>k_snn = Inf</code>
+default; finite integer such as <code>20L</code> for alignment-free fast
+mode) <span class="citation">(<a href="#ref-ravasz2002tom">Ravasz et al.
+2002</a>)</span>: weights surviving edges by <span
+class="math inline">\(W_{ij} = \mathrm{TOM}(i, j)\, s_{ij}\)</span> over
+verified neighbourhoods so large families stay intact while sparse
+bridges between paralogous subfamilies are down-weighted.</li>
+</ol>
+<p><code>bin_proteins(S, resolution = 0.05)</code> partitions
+<code>S</code> with Leiden optimising the Constant Potts Model (CPM)
+<span class="citation">(<a href="#ref-traag2019leiden"><span
+class="nocase">Traag et al.</span> 2019</a>)</span>: two sub-communities
+share a bin only when their mean inter-group similarity in
+<code>S</code> (counting missing edges as <code>0</code>) exceeds
+<code>resolution</code>. <code>bin_glom(counts, bins)</code> sums counts
+within bins for downstream differential abundance testing.</p>
+<pre class="r"><code>S &lt;- protein_similarity(proteins, progress = FALSE)
+set.seed(1)
+bins &lt;- bin_proteins(S)
+bins$graph
+#&gt;          proteins             edges          isolated        components 
+#&gt;               120                56                90                96 
+#&gt; largest_component 
+#&gt;                10
+proteins[bins$representatives[&quot;bin1&quot;]] # medoid sequence of bin1
+#&gt; AAStringSet object of length 1:
+#&gt;     width seq                                               names               
+#&gt; [1]   217 MDKTKNKDQVKNDQDNDYLLLDD...EVSKKIIKNIDNDNKEDTKGDEV WP_196817319.1
+bin_counts &lt;- bin_glom(simulate_cog$counts, bins)</code></pre>
+</div>
+<div id="qc-and-visualization" class="section level1">
+<h1>QC and visualization</h1>
+<pre class="r"><code>plot_embedding_qc(proteins, group = ifelse(role == &quot;background&quot;,
+    &quot;background&quot;, &quot;enriched COG&quot;))</code></pre>
+<p><img src="reference_files/figure-html/qc-all-1.png" alt="" width="624" /></p>
+<pre class="r"><code>set.seed(1)
+plot_tsne(proteins, color = role)</code></pre>
+<p><img src="reference_files/figure-html/qc-all-2.png" alt="" width="624" /></p>
+<pre class="r"><code>plot_pcoa(D, color = simulate_cog$samples$group)</code></pre>
+<p><img src="reference_files/figure-html/qc-all-3.png" alt="" width="624" /></p>
+<p><code>plot_bin_similarity(bins, bin, S)</code> draws the intra-bin
+edge matrix ordered by average-linkage clustering from the medoid, with
+the <code>hclust</code> dendrogram on top and light-grey cells marking
+pairs without a direct edge:</p>
+<pre class="r"><code>plot_bin_similarity(bins, &quot;bin1&quot;, S)</code></pre>
+<p><img src="reference_files/figure-html/bin-sim-1.png" alt="" width="633.6" /></p>
+</div>
+<div id="references" class="section level1 unnumbered">
+<h1 class="unnumbered">References</h1>
+<div id="refs" class="references csl-bib-body hanging-indent">
+<div id="ref-chen2012gunifrac" class="csl-entry">
+Chen, Jun, Kyle Bittinger, Emily S. Charlson, et al. 2012.
+<span>“Associating Microbiome Composition with Environmental Covariates
+Using Generalized <span>UniFrac</span> Distances.”</span>
+<em>Bioinformatics</em> 28 (16): 2106–13. <a
+href="https://doi.org/10.1093/bioinformatics/bts342">https://doi.org/10.1093/bioinformatics/bts342</a>.
+</div>
+<div id="ref-elnaggar2022prottrans" class="csl-entry">
+Elnaggar, Ahmed, Michael Heinzinger, Christian Dallago, et al. 2022.
+<span>“<span>ProtTrans</span>: Toward Understanding the Language of Life
+Through Self-Supervised Learning.”</span> <em>IEEE Transactions on
+Pattern Analysis and Machine Intelligence</em> 44 (10): 7112–27. <a
+href="https://doi.org/10.1109/TPAMI.2021.3095381">https://doi.org/10.1109/TPAMI.2021.3095381</a>.
+</div>
+<div id="ref-gretton2012mmd" class="csl-entry">
+Gretton, Arthur, Karsten M. Borgwardt, Malte J. Rasch, Bernhard
+Schölkopf, and Alexander Smola. 2012. <span>“A Kernel Two-Sample
+Test.”</span> <em>Journal of Machine Learning Research</em> 13: 723–73.
+</div>
+<div id="ref-hamamsy2024tmvec" class="csl-entry">
+Hamamsy, Tymor, James T. Morton, Robert Blackwell, et al. 2024.
+<span>“Protein Remote Homology Detection and Structural Alignment Using
+Deep Learning.”</span> <em>Nature Biotechnology</em> 42 (6): 975–85. <a
+href="https://doi.org/10.1038/s41587-023-01917-2">https://doi.org/10.1038/s41587-023-01917-2</a>.
+</div>
+<div id="ref-karlin1990evalue" class="csl-entry">
+Karlin, Samuel, and Stephen F. Altschul. 1990. <span>“Methods for
+Assessing the Statistical Significance of Molecular Sequence Features by
+Using General Scoring Schemes.”</span> <em>Proceedings of the National
+Academy of Sciences</em> 87 (6): 2264–68. <a
+href="https://doi.org/10.1073/pnas.87.6.2264">https://doi.org/10.1073/pnas.87.6.2264</a>.
+</div>
+<div id="ref-keluskar2026tmvec2" class="csl-entry">
+Keluskar, Aryan, Paarth Batra, Valentyn Bezshapkin, James T. Morton, and
+Qiyun Zhu. 2026. <span>“<span>TM-Vec</span> 2: Accelerated Protein
+Homology Detection for Structural Similarity.”</span> <em>bioRxiv</em>,
+ahead of print. <a
+href="https://doi.org/10.64898/2026.02.05.704073">https://doi.org/10.64898/2026.02.05.704073</a>.
+</div>
+<div id="ref-lin2023esm2" class="csl-entry">
+<span class="nocase">Lin, Zeming, Halil Akin, Roshan Rao, et al.</span>
+2023. <span>“Evolutionary-Scale Prediction of Atomic-Level Protein
+Structure with a Language Model.”</span> <em>Science</em> 379 (6637):
+1123–30. <a
+href="https://doi.org/10.1126/science.ade2574">https://doi.org/10.1126/science.ade2574</a>.
+</div>
+<div id="ref-lozupone2007unifrac" class="csl-entry">
+Lozupone, Catherine A., Micah Hamady, Scott T. Kelley, and Rob Knight.
+2007. <span>“Quantitative and Qualitative <span
+class="math inline">\(\beta\)</span> Diversity Measures Lead to
+Different Insights into Factors That Structure Microbial
+Communities.”</span> <em>Applied and Environmental Microbiology</em> 73
+(5): 1576–85. <a
+href="https://doi.org/10.1128/AEM.01996-06">https://doi.org/10.1128/AEM.01996-06</a>.
+</div>
+<div id="ref-muandet2017kme" class="csl-entry">
+Muandet, Krikamol, Kenji Fukumizu, Bharath Sriperumbudur, and Bernhard
+Schölkopf. 2017. <span>“Kernel Mean Embedding of Distributions: A Review
+and Beyond.”</span> <em>Foundations and Trends in Machine Learning</em>
+10 (1–2): 1–141. <a
+href="https://doi.org/10.1561/2200000060">https://doi.org/10.1561/2200000060</a>.
+</div>
+<div id="ref-ravasz2002tom" class="csl-entry">
+Ravasz, Erzsébet, Anna Lisa Somera, Dale A. Mongru, Zoltán N. Oltvai,
+and Albert-László Barabási. 2002. <span>“Hierarchical Organization of
+Modularity in Metabolic Networks.”</span> <em>Science</em> 297 (5586):
+1551–55. <a
+href="https://doi.org/10.1126/science.1073374">https://doi.org/10.1126/science.1073374</a>.
+</div>
+<div id="ref-smith1981local" class="csl-entry">
+Smith, Temple F., and Michael S. Waterman. 1981. <span>“Identification
+of Common Molecular Subsequences.”</span> <em>Journal of Molecular
+Biology</em> 147 (1): 195–97. <a
+href="https://doi.org/10.1016/0022-2836(81)90087-5">https://doi.org/10.1016/0022-2836(81)90087-5</a>.
+</div>
+<div id="ref-traag2019leiden" class="csl-entry">
+<span class="nocase">Traag, Vincent A., Ludo Waltman, and Nees Jan van
+Eck</span>. 2019. <span>“From <span>Louvain</span> to
+<span>Leiden</span>: Guaranteeing Well-Connected Communities.”</span>
+<em>Scientific Reports</em> 9: 5233. <a
+href="https://doi.org/10.1038/s41598-019-41695-z">https://doi.org/10.1038/s41598-019-41695-z</a>.
+</div>
+<div id="ref-zhang2004tmscore" class="csl-entry">
+Zhang, Yang, and Jeffrey Skolnick. 2004. <span>“Scoring Function for
+Automated Assessment of Protein Structure Template Quality.”</span>
+<em>Proteins: Structure, Function, and Bioinformatics</em> 57 (4):
+702–10. <a
+href="https://doi.org/10.1002/prot.20264">https://doi.org/10.1002/prot.20264</a>.
+</div>
+</div>
+</div>
+
+
+
+</div>
+</div>
+
+</div>
+
+<script>
+
+// add bootstrap table styles to pandoc tables
+function bootstrapStylePandocTables() {
+  $('tr.odd').parent('tbody').parent('table').addClass('table table-condensed');
+}
+$(document).ready(function () {
+  bootstrapStylePandocTables();
+});
+
+
+</script>
+
+<!-- tabsets -->
+
+<script>
+$(document).ready(function () {
+  window.buildTabsets("TOC");
+});
+
+$(document).ready(function () {
+  $('.tabset-dropdown > .nav-tabs > li').click(function () {
+    $(this).parent().toggleClass('nav-tabs-open');
+  });
+});
+</script>
+
+<!-- code folding -->
+
+<script>
+$(document).ready(function ()  {
+
+    // temporarily add toc-ignore selector to headers for the consistency with Pandoc
+    $('.unlisted.unnumbered').addClass('toc-ignore')
+
+    // move toc-ignore selectors from section div to header
+    $('div.section.toc-ignore')
+        .removeClass('toc-ignore')
+        .children('h1,h2,h3,h4,h5').addClass('toc-ignore');
+
+    // establish options
+    var options = {
+      selectors: "h1,h2,h3",
+      theme: "bootstrap3",
+      context: '.toc-content',
+      hashGenerator: function (text) {
+        return text.replace(/[.\\/?&!#<>]/g, '').replace(/\s/g, '_');
+      },
+      ignoreSelector: ".toc-ignore",
+      scrollTo: 0
+    };
+    options.showAndHide = true;
+    options.smoothScroll = true;
+
+    // tocify
+    var toc = $("#TOC").tocify(options).data("toc-tocify");
+});
+</script>
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>

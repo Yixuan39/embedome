@@ -1,0 +1,270 @@
+---
+title: "Clustering benchmark"
+subtitle: "Remote homology, paralogous superfamilies and multi-domain chaining"
+bibliography: references.bib
+link-citations: true
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+    collapse = TRUE, comment = "#>", fig.width = 7.2, fig.height = 5.6,
+    message = FALSE, warning = FALSE
+)
+```
+
+For sample-level beta diversity, `sample_mmd()` works directly on continuous
+protein embeddings without clustering or sequence alignment (see
+[Beta diversity](beta_benchmark.html)). When discrete protein bins are needed
+for count aggregation and differential abundance (`bin_glom()` + `limma-voom`),
+why combine TM-Vec representations with alignment and topological overlap
+instead of clustering by sequence identity or local alignment `E-value` alone?
+
+1. **Blocking multi-domain chaining**: a single shared accessory or catalytic
+   domain (`70–100 aa`) produces highly significant local alignments
+   ($E \ll 0.01$), chaining single-domain and multi-domain fusion proteins into
+   chimeric clusters. Whole-protein `TM-Vec >= 0.5` and
+   `min_length_ratio = 0.5` enforce compatible global architecture.
+2. **Separating intra-superfamily paralogs**: sister families inside large
+   superfamilies (e.g. ABC transporter ATPases, two-component response
+   regulators, SAM-dependent methyltransferases) share conserved sequence motifs
+   that pass $E \le 0.01$; weighting edges by topological overlap
+   [@ravasz2002tom] times predicted TM-score suppresses sparse cross-family
+   bridges.
+3. **Twilight-zone sensitivity and pure-R efficiency**: below 30% sequence
+   identity, heuristic k-mer search [@steinegger2017mmseqs2] misses remote pairs
+   when intermediate stepping-stone homologs are absent. Reusing the embeddings
+   already computed for `sample_mmd()`, `min_sim = 0.5` eliminates ~95% of all
+   $\binom{N}{2}$ pairs in a fast matrix product so exact Smith-Waterman
+   [@smith1981local] runs directly in R without external CLI aligners.
+
+This page compares five methods under the **exact same Leiden CPM parameters**
+(`bin_proteins(..., resolution = 0.05)` [@traag2019leiden]) across **NCBI COG
+2024** [@galperin2025cog], **CATH v4.3 FunFams** [@sillitoe2021cath;
+@das2015funfam], and **UniProtKB/Swiss-Prot EC4** [@uniprot2025].
+
+```{r libs}
+library(embedome)
+library(ggplot2)
+n_cores <- BiocParallel::multicoreWorkers()
+```
+
+# Benchmark datasets
+
+All three datasets in [`curated/`](https://github.com/Yixuan39/embedome/tree/gh-pages/curated)
+are deduplicated below 30–35% sequence identity and combine remote orthologs,
+dense intra-superfamily paralogs, multi-domain architectures, and singleton
+decoys:
+
+1. **NCBI COG 2024** (`curated/clustering_cog.rds`): five bacterial domain-fusion
+   trios (`COG_A`, `COG_B`, and full-length two-domain `COG_A+COG_B`: `FadB`,
+   `GGDEF+EAL`, `HisK+CheY`, `GuaA`, `PolA`), 14 sister paralogous COGs across
+   SAM-dependent methyltransferases, radical SAM enzymes and ABC permeases, 15
+   `< 30%`-id remote ortholog triplets, and singleton COG decoys.
+2. **CATH v4.3 FunFams** (`curated/clustering_cath.rds`): `< 35%`-identity
+   pre-segmented prokaryotic single domains across multi-FunFam superfamilies
+   (`DOPS >= 70`; Rossmann, P-loop NTPase, TIM barrel, winged-helix, CheY-like
+   regulators), remote FunFam triplets, and singleton decoys.
+3. **Swiss-Prot EC4** (`curated/clustering_ec.rds`): `< 35%`-identity reviewed
+   bacterial enzymes across 19 diverse EC4 families, 20 paralogous SAM-dependent
+   methyltransferase families (`EC 2.1.1.*`), and singleton EC4 decoys.
+
+```{r load-data}
+cog_d  <- readRDS(file.path("curated", "clustering_cog.rds"))
+cath_d <- readRDS(file.path("curated", "clustering_cath.rds"))
+ec_d   <- readRDS(file.path("curated", "clustering_ec.rds"))
+
+datasets <- list(
+    `NCBI COG 2024` = list(
+        proteins = cog_d$proteins,
+        proteins_tmvec2 = cog_d$proteins_tmvec2,
+        label = setNames(cog_d$annotation$cog, cog_d$annotation$protein),
+        stratum = setNames(cog_d$annotation$stratum, cog_d$annotation$protein),
+        mmseqs30 = setNames(cog_d$annotation$mmseqs30, cog_d$annotation$protein),
+        hits = cog_d$hits
+    ),
+    `CATH v4.3 FunFams` = list(
+        proteins = cath_d$proteins,
+        proteins_tmvec2 = cath_d$proteins_tmvec2,
+        label = setNames(cath_d$annotation$family, cath_d$annotation$domain),
+        stratum = setNames(cath_d$annotation$stratum, cath_d$annotation$domain),
+        mmseqs30 = setNames(cath_d$annotation$mmseqs30, cath_d$annotation$domain),
+        hits = cath_d$hits
+    ),
+    `Swiss-Prot EC4` = list(
+        proteins = ec_d$proteins,
+        proteins_tmvec2 = ec_d$proteins_tmvec2,
+        label = setNames(ec_d$annotation$ec4, ec_d$annotation$protein),
+        stratum = setNames(ec_d$annotation$stratum, ec_d$annotation$protein),
+        mmseqs30 = setNames(ec_d$annotation$mmseqs30, ec_d$annotation$protein),
+        hits = ec_d$hits
+    )
+)
+knitr::kable(do.call(rbind, lapply(datasets, function(x) {
+    c(proteins = length(x$proteins),
+      families = length(unique(x$label)),
+      mmseqs30_clusters = length(unique(x$mmseqs30)))
+})))
+```
+
+# Methods
+
+| Method | Edges | Weights | Clustering |
+| --- | --- | --- | --- |
+| `MMseqs2 30%` | 30% identity, 80% coverage [@steinegger2017mmseqs2] | none | greedy set cover |
+| `E-value only` | MMseqs2 search, $E \le 0.01$ | binary (`1`) | Leiden CPM, `resolution = 0.05` |
+| `embedome (fast, no align)` | TM-Vec $\ge 0.65$, length ratio $\ge 0.5$ | top-20 SNN $\times$ TM-Vec | Leiden CPM, `resolution = 0.05` |
+| `embedome (tmvec2)` | TM-Vec 2 $\ge 0.5$, length ratio $\ge 0.5$, `pwalign` $E \le 0.01$ | TOM $\times$ TM-Vec 2 | Leiden CPM, `resolution = 0.05` |
+| `embedome (tmvec)` | TM-Vec $\ge 0.5$, length ratio $\ge 0.5$, `pwalign` $E \le 0.01$ | TOM $\times$ TM-Vec | Leiden CPM, `resolution = 0.05` |
+
+```{r run-methods}
+evalue_graph <- function(ids, hits) {
+    i <- match(hits$query, ids)
+    j <- match(hits$target, ids)
+    A <- Matrix::sparseMatrix(i = c(i, j), j = c(j, i), x = 1,
+        dims = c(length(ids), length(ids)), dimnames = list(ids, ids))
+    if (length(A@x)) A@x[] <- 1
+    Matrix::diag(A) <- 1
+    Matrix::forceSymmetric(A, uplo = "U")
+}
+
+run_all <- function(ds) {
+    ids <- names(ds$proteins)
+    A_ev <- evalue_graph(ids, ds$hits)
+    S_fast <- protein_similarity(ds$proteins, min_sim = 0.65,
+        max_evalue = Inf, k_snn = 20L, progress = FALSE)
+    S_tmvec2 <- protein_similarity(ds$proteins_tmvec2, n_cores = n_cores,
+        progress = FALSE)
+    S_rep <- protein_similarity(ds$proteins, n_cores = n_cores,
+        progress = FALSE)
+    set.seed(1)
+    b_ev <- bin_proteins(A_ev, resolution = 0.05)
+    set.seed(1)
+    b_fast <- bin_proteins(S_fast, resolution = 0.05)
+    set.seed(1)
+    b_tmvec2 <- bin_proteins(S_tmvec2, resolution = 0.05)
+    set.seed(1)
+    b_rep <- bin_proteins(S_rep, resolution = 0.05)
+    list(
+        memberships = list(
+            `MMseqs2 30%` = ds$mmseqs30[ids],
+            `E-value only` = b_ev$membership,
+            `embedome (fast, no align)` = b_fast$membership,
+            `embedome (tmvec2)` = b_tmvec2$membership,
+            `embedome (tmvec)` = b_rep$membership
+        ),
+        S_rep = S_rep,
+        bins_rep = b_rep
+    )
+}
+
+results <- lapply(datasets, run_all)
+```
+
+# Results
+
+Pairwise **precision**, **recall**, **F1**, and chance-corrected **Adjusted Rand
+Index (ARI)** [@hubert1985ari] evaluate all $\binom{N}{2}$ protein pairs against
+the held-out reference families:
+
+```{r score-tables}
+scores <- function(m, lab) {
+    tab <- table(m, lab[names(m)])
+    tp <- sum(choose(tab, 2))
+    sum_r <- sum(choose(rowSums(tab), 2))
+    sum_c <- sum(choose(colSums(tab), 2))
+    prec <- if (sum_r > 0) tp / sum_r else 1
+    rec <- tp / sum_c
+    n2 <- choose(length(m), 2)
+    exp_tp <- sum_r * sum_c / n2
+    ari <- (tp - exp_tp) / (0.5 * (sum_r + sum_c) - exp_tp)
+    c(clusters = nrow(tab),
+      precision = prec,
+      recall = rec,
+      F1 = 2 * prec * rec / (prec + rec),
+      ARI = ari)
+}
+
+bench_tables <- lapply(names(datasets), function(nm) {
+    t(vapply(results[[nm]]$memberships, scores, numeric(5),
+        lab = datasets[[nm]]$label))
+})
+names(bench_tables) <- names(datasets)
+
+knitr::kable(bench_tables[["NCBI COG 2024"]], digits = 3,
+    caption = "NCBI COG 2024")
+knitr::kable(bench_tables[["CATH v4.3 FunFams"]], digits = 3,
+    caption = "CATH v4.3 FunFams")
+knitr::kable(bench_tables[["Swiss-Prot EC4"]], digits = 3,
+    caption = "Swiss-Prot EC4")
+```
+
+## Performance by biological challenge (pairwise F1)
+
+Breaking out F1 across the underlying benchmark strata shows why each single
+ingredient is insufficient on its own:
+
+```{r stratum-f1}
+stratum_f1 <- function(nm, st) {
+    ds <- datasets[[nm]]
+    sub_ids <- names(ds$stratum)[ds$stratum == st]
+    vapply(results[[nm]]$memberships, function(m) {
+        scores(m[sub_ids], ds$label[sub_ids])[["F1"]]
+    }, numeric(1))
+}
+
+challenge_tab <- rbind(
+    `Remote orthologs (<30% id, COG)` = stratum_f1("NCBI COG 2024", "remote"),
+    `Remote FunFams (<35% id, CATH)` = stratum_f1("CATH v4.3 FunFams", "remote"),
+    `Multi-domain fusions (COG)` = stratum_f1("NCBI COG 2024", "chaining"),
+    `Paralogous superfamilies (COG)` = stratum_f1("NCBI COG 2024", "paralog"),
+    `Paralogous EC 2.1.1.* methyltransferases (EC4)` =
+        stratum_f1("Swiss-Prot EC4", "hard")
+)
+knitr::kable(challenge_tab, digits = 3,
+    caption = "Pairwise F1 within individual benchmark strata")
+```
+
+- **`MMseqs2 30%`** leaves most `< 30–35%`-identity orthologs as singletons
+  (F1 `0.125–0.612` on remote families).
+- **`E-value only`** collapses multi-domain fusion trios (`COG_A`, `COG_B`,
+  `COG_A+COG_B`, F1 `0.481`) and bridges paralogous `EC 2.1.1.*`
+  methyltransferases (`0.571`), while k-mer prefiltering still misses
+  twilight-zone orthologs (`0.475` on COG remote, `0.828` on CATH remote).
+  (On pre-segmented single-domain CATH FunFams, multi-domain chaining cannot
+  occur by construction, narrowing the overall gap.)
+- **`embedome (fast, no align)`** avoids length-mismatched domain chaining and
+  recovers remote homologs without alignment, but merges sister paralogs sharing
+  the same fold (`0.427` on COG paralogs, `0.472` on EC4 methyltransferases).
+- **`embedome (tmvec2)`** (default ~210 MB Lobster-24M model [@keluskar2026tmvec2])
+  closely matches `embedome (tmvec)` on **NCBI COG 2024** (`0.763` vs `0.779` F1)
+  and **CATH v4.3 FunFams** (`0.824` vs `0.845`) at ~1/50th the download size,
+  while bridging some Rossmann-fold `EC 2.1.1.*` methyltransferase subfamilies
+  that genuinely share the same 3D fold (`0.558`).
+- **`embedome (tmvec)`** (~10.9 GB ProtT5-XL model [@hamamsy2024tmvec]) leads
+  overall F1 and ARI across all three benchmarks (`+16.4` points over
+  `E-value only` on COG and `+20.5` points on EC4), recovering remote homologs
+  (`0.889` and `1.000`) while separating even closely related `EC 2.1.1.*`
+  substrate subfamilies (`0.816`).
+
+# Spotting outliers and merged subfamilies with `plot_bin_similarity()`
+
+When an imperfect bin bridges two related families or attaches a peripheral
+outlier, `plot_bin_similarity()` surfaces it through the **average-linkage
+dendrogram** on top and **light-grey missing-edge blocks** off the diagonal:
+
+```{r diagnostic-bin, fig.width = 6.8, fig.height = 5.8, fig.alt = "plot_bin_similarity highlighting sub-clade structure and missing-edge blocks in a mixed bin"}
+ec_bins <- results[["Swiss-Prot EC4"]]$bins_rep
+ec_S    <- results[["Swiss-Prot EC4"]]$S_rep
+ec_lab  <- datasets[["Swiss-Prot EC4"]]$label
+cand <- names(ec_bins$clusters)[lengths(ec_bins$clusters) >= 5 &
+    lengths(ec_bins$clusters) <= 18]
+mix_bin <- Filter(function(b) length(unique(ec_lab[ec_bins$clusters[[b]]])) > 1,
+    cand)[1]
+plot_bin_similarity(ec_bins, mix_bin, ec_S)
+```
+
+```{r session}
+sessionInfo()
+```
+
+# References {-}

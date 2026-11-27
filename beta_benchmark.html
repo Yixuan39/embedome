@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+
+
+
+<title>Beta diversity benchmark</title>
+
+<script src="site_libs/header-attrs-2.31/header-attrs.js"></script>
+<script src="site_libs/jquery-3.6.0/jquery-3.6.0.min.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link href="site_libs/bootstrap-3.3.5/css/cosmo.min.css" rel="stylesheet" />
+<script src="site_libs/bootstrap-3.3.5/js/bootstrap.min.js"></script>
+<script src="site_libs/bootstrap-3.3.5/shim/html5shiv.min.js"></script>
+<script src="site_libs/bootstrap-3.3.5/shim/respond.min.js"></script>
+<style>h1 {font-size: 34px;}
+       h1.title {font-size: 38px;}
+       h2 {font-size: 30px;}
+       h3 {font-size: 24px;}
+       h4 {font-size: 18px;}
+       h5 {font-size: 16px;}
+       h6 {font-size: 12px;}
+       code {color: inherit; background-color: rgba(0, 0, 0, 0.04);}
+       pre:not([class]) { background-color: white }</style>
+<script src="site_libs/jqueryui-1.13.2/jquery-ui.min.js"></script>
+<link href="site_libs/tocify-1.9.1/jquery.tocify.css" rel="stylesheet" />
+<script src="site_libs/tocify-1.9.1/jquery.tocify.js"></script>
+<script src="site_libs/navigation-1.1/tabsets.js"></script>
+<link href="site_libs/highlightjs-9.12.0/textmate.css" rel="stylesheet" />
+<script src="site_libs/highlightjs-9.12.0/highlight.js"></script>
+<link href="site_libs/font-awesome-6.5.2/css/all.min.css" rel="stylesheet" />
+<link href="site_libs/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet" />
+
+<style type="text/css">
+  code{white-space: pre-wrap;}
+  span.smallcaps{font-variant: small-caps;}
+  span.underline{text-decoration: underline;}
+  div.column{display: inline-block; vertical-align: top; width: 50%;}
+  div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+  ul.task-list{list-style: none;}
+    </style>
+
+<style type="text/css">code{white-space: pre;}</style>
+<script type="text/javascript">
+if (window.hljs) {
+  hljs.configure({languages: []});
+  hljs.initHighlightingOnLoad();
+  if (document.readyState && document.readyState === "complete") {
+    window.setTimeout(function() { hljs.initHighlighting(); }, 0);
+  }
+}
+</script>
+
+
+
+
+
+<style type="text/css">
+/* for pandoc --citeproc since 2.11 */
+div.csl-bib-body { }
+div.csl-entry {
+  clear: both;
+}
+.hanging div.csl-entry {
+  margin-left:2em;
+  text-indent:-2em;
+}
+div.csl-left-margin {
+  min-width:2em;
+  float:left;
+}
+div.csl-right-inline {
+  margin-left:2em;
+  padding-left:1em;
+}
+div.csl-indent {
+  margin-left: 2em;
+}
+</style>
+
+
+
+
+<style type = "text/css">
+.main-container {
+  max-width: 940px;
+  margin-left: auto;
+  margin-right: auto;
+}
+img {
+  max-width:100%;
+}
+.tabbed-pane {
+  padding-top: 12px;
+}
+.html-widget {
+  margin-bottom: 20px;
+}
+button.code-folding-btn:focus {
+  outline: none;
+}
+summary {
+  display: list-item;
+}
+details > summary > p:only-child {
+  display: inline;
+}
+pre code {
+  padding: 0;
+}
+</style>
+
+
+<style type="text/css">
+.dropdown-submenu {
+  position: relative;
+}
+.dropdown-submenu>.dropdown-menu {
+  top: 0;
+  left: 100%;
+  margin-top: -6px;
+  margin-left: -1px;
+  border-radius: 0 6px 6px 6px;
+}
+.dropdown-submenu:hover>.dropdown-menu {
+  display: block;
+}
+.dropdown-submenu>a:after {
+  display: block;
+  content: " ";
+  float: right;
+  width: 0;
+  height: 0;
+  border-color: transparent;
+  border-style: solid;
+  border-width: 5px 0 5px 5px;
+  border-left-color: #cccccc;
+  margin-top: 5px;
+  margin-right: -10px;
+}
+.dropdown-submenu:hover>a:after {
+  border-left-color: #adb5bd;
+}
+.dropdown-submenu.pull-left {
+  float: none;
+}
+.dropdown-submenu.pull-left>.dropdown-menu {
+  left: -100%;
+  margin-left: 10px;
+  border-radius: 6px 0 6px 6px;
+}
+</style>
+
+<script type="text/javascript">
+// manage active state of menu based on current page
+$(document).ready(function () {
+  // active menu anchor
+  href = window.location.pathname
+  href = href.substr(href.lastIndexOf('/') + 1)
+  if (href === "")
+    href = "index.html";
+  var menuAnchor = $('a[href="' + href + '"]');
+
+  // mark the anchor link active (and if it's in a dropdown, also mark that active)
+  var dropdown = menuAnchor.closest('li.dropdown');
+  if (window.bootstrap) { // Bootstrap 4+
+    menuAnchor.addClass('active');
+    dropdown.find('> .dropdown-toggle').addClass('active');
+  } else { // Bootstrap 3
+    menuAnchor.parent().addClass('active');
+    dropdown.addClass('active');
+  }
+
+  // Navbar adjustments
+  var navHeight = $(".navbar").first().height() + 15;
+  var style = document.createElement('style');
+  var pt = "padding-top: " + navHeight + "px; ";
+  var mt = "margin-top: -" + navHeight + "px; ";
+  var css = "";
+  // offset scroll position for anchor links (for fixed navbar)
+  for (var i = 1; i <= 6; i++) {
+    css += ".section h" + i + "{ " + pt + mt + "}\n";
+  }
+  style.innerHTML = "body {" + pt + "padding-bottom: 40px; }\n" + css;
+  document.head.appendChild(style);
+});
+</script>
+
+<!-- tabsets -->
+
+<style type="text/css">
+.tabset-dropdown > .nav-tabs {
+  display: inline-table;
+  max-height: 500px;
+  min-height: 44px;
+  overflow-y: auto;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+}
+
+.tabset-dropdown > .nav-tabs > li.active:before, .tabset-dropdown > .nav-tabs.nav-tabs-open:before {
+  content: "\e259";
+  font-family: 'Glyphicons Halflings';
+  display: inline-block;
+  padding: 10px;
+  border-right: 1px solid #ddd;
+}
+
+.tabset-dropdown > .nav-tabs.nav-tabs-open > li.active:before {
+  content: "\e258";
+  font-family: 'Glyphicons Halflings';
+  border: none;
+}
+
+.tabset-dropdown > .nav-tabs > li.active {
+  display: block;
+}
+
+.tabset-dropdown > .nav-tabs > li > a,
+.tabset-dropdown > .nav-tabs > li > a:focus,
+.tabset-dropdown > .nav-tabs > li > a:hover {
+  border: none;
+  display: inline-block;
+  border-radius: 4px;
+  background-color: transparent;
+}
+
+.tabset-dropdown > .nav-tabs.nav-tabs-open > li {
+  display: block;
+  float: none;
+}
+
+.tabset-dropdown > .nav-tabs > li {
+  display: none;
+}
+</style>
+
+<!-- code folding -->
+
+
+
+<style type="text/css">
+
+#TOC {
+  margin: 25px 0px 20px 0px;
+}
+@media (max-width: 768px) {
+#TOC {
+  position: relative;
+  width: 100%;
+}
+}
+
+@media print {
+.toc-content {
+  /* see https://github.com/w3c/csswg-drafts/issues/4434 */
+  float: right;
+}
+}
+
+.toc-content {
+  padding-left: 30px;
+  padding-right: 40px;
+}
+
+div.main-container {
+  max-width: 1200px;
+}
+
+div.tocify {
+  width: 20%;
+  max-width: 260px;
+  max-height: 85%;
+}
+
+@media (min-width: 768px) and (max-width: 991px) {
+  div.tocify {
+    width: 25%;
+  }
+}
+
+@media (max-width: 767px) {
+  div.tocify {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+.tocify ul, .tocify li {
+  line-height: 20px;
+}
+
+.tocify-subheader .tocify-item {
+  font-size: 0.90em;
+}
+
+.tocify .list-group-item {
+  border-radius: 0px;
+}
+
+
+</style>
+
+
+
+</head>
+
+<body>
+
+
+<div class="container-fluid main-container">
+
+
+<!-- setup 3col/9col grid for toc_float and main content  -->
+<div class="row">
+<div class="col-xs-12 col-sm-4 col-md-3">
+<div id="TOC" class="tocify">
+</div>
+</div>
+
+<div class="toc-content col-xs-12 col-sm-8 col-md-9">
+
+
+
+
+<div class="navbar navbar-default  navbar-fixed-top" role="navigation">
+  <div class="container">
+    <div class="navbar-header">
+      <button type="button" class="navbar-toggle collapsed" data-toggle="collapse" data-bs-toggle="collapse" data-target="#navbar" data-bs-target="#navbar">
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+      <a class="navbar-brand" href="index.html">embedome</a>
+    </div>
+    <div id="navbar" class="navbar-collapse collapse">
+      <ul class="nav navbar-nav">
+        <li>
+  <a href="embedome.html">Get started</a>
+</li>
+<li>
+  <a href="index.html#installation">Install</a>
+</li>
+<li>
+  <a href="reference.html">Reference</a>
+</li>
+<li>
+  <a href="beta_benchmark.html">Beta diversity</a>
+</li>
+<li>
+  <a href="clustering.html">Clustering</a>
+</li>
+<li>
+  <a href="case_study.html">Case study</a>
+</li>
+      </ul>
+      <ul class="nav navbar-nav navbar-right">
+        <li>
+  <a href="https://github.com/Yixuan39/embedome">
+    <span class="fa fa-github fa-lg"></span>
+     
+  </a>
+</li>
+      </ul>
+    </div><!--/.nav-collapse -->
+  </div><!--/.container -->
+</div><!--/.navbar -->
+
+<div id="header">
+
+
+
+<h1 class="title toc-ignore">Beta diversity benchmark</h1>
+<h3 class="subtitle">Detection power and null calibration of
+sample_mmd() on remote homologs</h3>
+
+</div>
+
+
+<p><code>sample_mmd()</code> compares samples as abundance-weighted
+distributions over TM-Vec / TM-Vec 2 protein embeddings under a
+data-driven multi-scale Gaussian mixture kernel <span
+class="citation">(<a href="#ref-gretton2012mmd">Gretton et al. 2012</a>;
+<a href="#ref-muandet2017kme">Muandet et al. 2017</a>)</span>, requiring
+neither sequence alignments nor protein clustering. Because the Gaussian
+mixture kernel is positive definite and accumulates in blocked matrix
+products in linear memory, it induces a valid Euclidean RKHS distance
+directly usable in PCoA and PERMANOVA without solving <span
+class="math inline">\(\binom{N}{2}\)</span> optimal-transport linear
+programs <span class="citation">(<a href="#ref-peyre2019cot">Peyré and
+Cuturi 2019</a>)</span>. This page checks two properties on simulated
+metaproteomes where enriched functions are carried by divergent homologs
+(<code>&lt; 50%</code> sequence identity), comparing both the
+lightweight default <code>tmvec2</code> (~210 MB) and <code>tmvec</code>
+(~10.9 GB):</p>
+<ol style="list-style-type: decimal">
+<li><strong>Detection power</strong>: sensitivity across perturbation
+shares <span class="math inline">\(\rho\)</span> against protein
+Bray-Curtis, MMseqs2-cluster Bray-Curtis, and <code>embedome</code> bin
+Bray-Curtis;</li>
+<li><strong>Null calibration</strong>: empirical Type-I error rates for
+PERMANOVA and PERMDISP under unperturbed abundances and uninformative
+random embeddings.</li>
+</ol>
+<pre class="r"><code>library(embedome)
+library(ggplot2)
+library(vegan)</code></pre>
+<div id="simulation-setup" class="section level1">
+<h1>Simulation setup</h1>
+<p>Each replicate draws 20 samples (<code>10</code> Group A,
+<code>10</code> Group B, negative-binomial counts around depth <span
+class="math inline">\(2 \times 10^4\)</span>) over the prokaryotic CATH
+v4.3 FunFam domain catalog <span class="citation">(<a
+href="#ref-sillitoe2021cath">Sillitoe et al. 2021</a>; <a
+href="#ref-das2015funfam">Das et al. 2015</a>)</span>
+(<code>curated/simulation_cath.rds</code>, deduplicated below 50%
+sequence identity). Every sample shares the same log-normal baseline
+proteome (<span class="math inline">\(1 - \rho\)</span>); each Group-A
+sample places share <span class="math inline">\(\rho\)</span> on a
+<strong>distinct</strong> domain of one FunFam, and each Group-B sample
+places share <span class="math inline">\(\rho\)</span> on a
+<strong>distinct</strong> domain of a second FunFam with matched
+baseline abundances.</p>
+<pre class="r"><code>cath &lt;- readRDS(file.path(&quot;curated&quot;, &quot;simulation_cath.rds&quot;))
+proteins &lt;- cath$proteins
+proteins_tmvec2 &lt;- cath$proteins_tmvec2
+ann &lt;- cath$annotation
+id_col &lt;- if (&quot;domain&quot; %in% names(ann)) &quot;domain&quot; else &quot;protein&quot;
+ids_all &lt;- ann[[id_col]]
+fams_10 &lt;- names(which(table(ann$family) &gt;= 10L))
+
+sim_contrast &lt;- function(rho, seed) {
+    set.seed(seed)
+    chosen &lt;- sample(fams_10, 2L)
+    pair_doms &lt;- vapply(chosen, function(f) {
+        sample(ids_all[ann$family == f], 10L)
+    }, character(10L))
+    pi &lt;- setNames(rlnorm(length(ids_all), 0, 1.2), ids_all)
+    pi[pair_doms[, 2L]] &lt;- pi[pair_doms[, 1L]]
+    pi &lt;- pi / sum(pi)
+
+    n &lt;- 20L
+    s &lt;- rlnorm(n, 0, 0.25)
+    e &lt;- rlnorm(length(ids_all), 0, 0.5)
+    p &lt;- matrix((1 - rho) * pi, n, length(ids_all), byrow = TRUE,
+        dimnames = list(c(sprintf(&quot;A%02d&quot;, 1:10), sprintf(&quot;B%02d&quot;, 1:10)),
+            ids_all))
+    spiked &lt;- c(pair_doms[, 1L], pair_doms[, 2L])
+    p[cbind(seq_len(n), match(spiked, ids_all))] &lt;-
+        p[cbind(seq_len(n), match(spiked, ids_all))] + rho
+    mu &lt;- s * 2e4 * p
+    phi &lt;- (0.1 + 1 / mu) * rep(e, each = n)
+    cts &lt;- matrix(rnbinom(length(mu), mu = mu, size = 1 / phi), n,
+        dimnames = dimnames(p))
+    list(counts = cts, group = factor(rep(c(&quot;A&quot;, &quot;B&quot;), each = 10L)))
+}</code></pre>
+</div>
+<div id="power-across-perturbation-shares" class="section level1">
+<h1>1. Power across perturbation shares</h1>
+<pre class="r"><code>S_cath &lt;- protein_similarity(proteins,
+    n_cores = BiocParallel::multicoreWorkers(), progress = FALSE)
+set.seed(1)
+bins_cath &lt;- bin_proteins(S_cath)
+mm30_bins &lt;- list(
+    clusters = split(ids_all, ann$mmseqs30),
+    membership = setNames(ann$mmseqs30, ids_all)
+)
+
+rhos &lt;- c(0.005, 0.01, 0.02, 0.05)
+power_rows &lt;- do.call(rbind, lapply(rhos, function(rho) {
+    do.call(rbind, lapply(seq_len(30L), function(r) {
+        sim &lt;- sim_contrast(rho = rho, seed = 2000L + r)
+        rel &lt;- sim$counts / rowSums(sim$counts)
+        d_list &lt;- list(
+            `MMD (tmvec2)` = sample_mmd(sim$counts, proteins_tmvec2),
+            `MMD (tmvec)` = sample_mmd(sim$counts, proteins),
+            `Bray-Curtis (embedome bins)` = vegdist(
+                bin_glom(rel, bins_cath), &quot;bray&quot;),
+            `Bray-Curtis (MMseqs2 30%)` = vegdist(
+                bin_glom(rel, mm30_bins), &quot;bray&quot;),
+            `Bray-Curtis (protein)` = vegdist(rel, &quot;bray&quot;)
+        )
+        do.call(rbind, lapply(names(d_list), function(m) {
+            ad &lt;- adonis2(d_list[[m]] ~ sim$group, permutations = 199)
+            data.frame(rho = rho, method = m, p = ad$`Pr(&gt;F)`[1])
+        }))
+    }))
+}))
+
+agg_pow &lt;- aggregate(cbind(power = p &lt; 0.05) ~ rho + method,
+    data = power_rows, FUN = mean)
+m_levels &lt;- c(&quot;MMD (tmvec2)&quot;, &quot;MMD (tmvec)&quot;, &quot;Bray-Curtis (embedome bins)&quot;,
+    &quot;Bray-Curtis (MMseqs2 30%)&quot;, &quot;Bray-Curtis (protein)&quot;)
+agg_pow$method &lt;- factor(agg_pow$method, m_levels)
+
+ggplot(agg_pow, aes(rho * 100, power, colour = method)) +
+    geom_line(linewidth = 0.85) + geom_point(size = 2.2) +
+    scale_y_continuous(limits = c(0, 1)) +
+    labs(x = &quot;Enriched family share (%)&quot;, y = &quot;Power (p &lt; 0.05)&quot;,
+        colour = NULL) +
+    theme_minimal()</code></pre>
+<p><img src="beta_benchmark_files/figure-html/power-plot-1.png" alt="PERMANOVA detection power across perturbation shares rho" width="720" /></p>
+<p>Protein-level Bray-Curtis misses the shift because no enriched
+accession is shared across samples, and MMseqs2 30% loses remote
+homologs below 30% identity. <code>sample_mmd()</code> matches bin-level
+Bray-Curtis across perturbation shares directly from continuous
+embeddings, without needing sequence alignments or clustering.</p>
+</div>
+<div id="null-calibration" class="section level1">
+<h1>2. Null calibration</h1>
+<p>Across <span class="math inline">\(R = 100\)</span> independent null
+replicates under (i) no functional shift (<span
+class="math inline">\(\rho = 0\%\)</span>, true <code>tmvec2</code> and
+<code>tmvec</code> embeddings) and (ii) <span class="math inline">\(\rho
+= 5\%\)</span> sample-specific spikes with isotropic Gaussian noise
+embeddings, empirical false-positive rates for both PERMANOVA and
+PERMDISP remain at or near the nominal <span
+class="math inline">\(\alpha = 5\%\)</span> level:</p>
+<pre class="r"><code>run_null &lt;- function(rho, x_base, random_embed, label) {
+    p_mat &lt;- vapply(seq_len(100L), function(r) {
+        sim &lt;- sim_contrast(rho = rho, seed = 1000L + r)
+        x_use &lt;- x_base
+        if (random_embed) {
+            set.seed(5000L + r)
+            Z0 &lt;- matrix(rnorm(length(x_use) * 64L), length(x_use), 64L)
+            S4Vectors::mcols(x_use)$embedding &lt;- Z0 / sqrt(rowSums(Z0^2))
+        }
+        Dk &lt;- sample_mmd(sim$counts, x_use)
+        c(PERMANOVA = adonis2(Dk ~ sim$group, permutations = 199)$`Pr(&gt;F)`[1],
+          PERMDISP = permutest(betadisper(Dk, sim$group),
+              permutations = 199)$tab[1, &quot;Pr(&gt;F)&quot;])
+    }, numeric(2))
+    data.frame(
+        scenario = label,
+        PERMANOVA = sprintf(&quot;%.1f%% (%d/%d)&quot;,
+            100 * mean(p_mat[&quot;PERMANOVA&quot;, ] &lt; 0.05),
+            sum(p_mat[&quot;PERMANOVA&quot;, ] &lt; 0.05), ncol(p_mat)),
+        PERMDISP = sprintf(&quot;%.1f%% (%d/%d)&quot;,
+            100 * mean(p_mat[&quot;PERMDISP&quot;, ] &lt; 0.05),
+            sum(p_mat[&quot;PERMDISP&quot;, ] &lt; 0.05), ncol(p_mat)),
+        stringsAsFactors = FALSE
+    )
+}
+
+fpr_tab &lt;- rbind(
+    run_null(0, proteins_tmvec2, FALSE, &quot;Abundance null (rho = 0%, tmvec2)&quot;),
+    run_null(0, proteins, FALSE, &quot;Abundance null (rho = 0%, tmvec)&quot;),
+    run_null(0.05, proteins_tmvec2, TRUE, &quot;Random-embedding null (rho = 5%, noise)&quot;)
+)
+colnames(fpr_tab) &lt;- c(&quot;Null scenario&quot;, &quot;PERMANOVA FPR (nominal 5.0%)&quot;,
+    &quot;PERMDISP FPR (nominal 5.0%)&quot;)
+knitr::kable(fpr_tab, row.names = FALSE)</code></pre>
+<table style="width:100%;">
+<colgroup>
+<col width="41%" />
+<col width="29%" />
+<col width="28%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">Null scenario</th>
+<th align="left">PERMANOVA FPR (nominal 5.0%)</th>
+<th align="left">PERMDISP FPR (nominal 5.0%)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">Abundance null (rho = 0%, tmvec2)</td>
+<td align="left">2.0% (2/100)</td>
+<td align="left">6.0% (6/100)</td>
+</tr>
+<tr class="even">
+<td align="left">Abundance null (rho = 0%, tmvec)</td>
+<td align="left">3.0% (3/100)</td>
+<td align="left">4.0% (4/100)</td>
+</tr>
+<tr class="odd">
+<td align="left">Random-embedding null (rho = 5%, noise)</td>
+<td align="left">4.0% (4/100)</td>
+<td align="left">2.0% (2/100)</td>
+</tr>
+</tbody>
+</table>
+<pre class="r"><code>sessionInfo()
+#&gt; R version 4.5.2 (2025-10-31)
+#&gt; Platform: aarch64-apple-darwin20
+#&gt; Running under: macOS 27.2.1
+#&gt; 
+#&gt; Matrix products: default
+#&gt; BLAS:   /System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libBLAS.dylib 
+#&gt; LAPACK: /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.1
+#&gt; 
+#&gt; locale:
+#&gt; [1] C.UTF-8/C.UTF-8/C.UTF-8/C/C.UTF-8/C.UTF-8
+#&gt; 
+#&gt; time zone: America/New_York
+#&gt; tzcode source: internal
+#&gt; 
+#&gt; attached base packages:
+#&gt; [1] stats     graphics  grDevices utils     datasets  methods   base     
+#&gt; 
+#&gt; other attached packages:
+#&gt; [1] vegan_2.7-5     permute_0.9-10  ggplot2_4.0.3   embedome_0.99.0
+#&gt; 
+#&gt; loaded via a namespace (and not attached):
+#&gt;  [1] sass_0.4.10         generics_0.1.4      lattice_0.22-9     
+#&gt;  [4] digest_0.6.39       magrittr_2.0.5      evaluate_1.0.5     
+#&gt;  [7] grid_4.5.2          RColorBrewer_1.1-3  fastmap_1.2.0      
+#&gt; [10] jsonlite_2.0.0      Matrix_1.7-5        mgcv_1.9-4         
+#&gt; [13] scales_1.4.0        Biostrings_2.78.0   codetools_0.2-20   
+#&gt; [16] jquerylib_0.1.4     cli_3.6.6           rlang_1.3.0        
+#&gt; [19] crayon_1.5.3        XVector_0.50.0      splines_4.5.2      
+#&gt; [22] withr_3.0.3         cachem_1.1.0        yaml_2.3.12        
+#&gt; [25] otel_0.2.0          tools_4.5.2         parallel_4.5.2     
+#&gt; [28] BiocParallel_1.44.0 dplyr_1.2.1         BiocGenerics_0.56.0
+#&gt; [31] vctrs_0.7.3         R6_2.6.1            stats4_4.5.2       
+#&gt; [34] lifecycle_1.0.5     Seqinfo_1.0.0       S4Vectors_0.48.1   
+#&gt; [37] IRanges_2.44.0      MASS_7.3-65         cluster_2.1.8.2    
+#&gt; [40] pkgconfig_2.0.3     bslib_0.11.0        pillar_1.11.1      
+#&gt; [43] gtable_0.3.6        glue_1.8.1          xfun_0.58          
+#&gt; [46] tibble_3.3.1        tidyselect_1.2.1    knitr_1.51         
+#&gt; [49] farver_2.1.2        igraph_2.3.1        htmltools_0.5.9    
+#&gt; [52] nlme_3.1-169        labeling_0.4.3      rmarkdown_2.31     
+#&gt; [55] compiler_4.5.2      S7_0.2.2</code></pre>
+</div>
+<div id="references" class="section level1 unnumbered">
+<h1 class="unnumbered">References</h1>
+<div id="refs" class="references csl-bib-body hanging-indent">
+<div id="ref-das2015funfam" class="csl-entry">
+Das, Sayoni, David Lee, Ian Sillitoe, Natalie L. Dawson, Jonathan G.
+Lees, and Christine A. Orengo. 2015. <span>“Functional Classification of
+<span>CATH</span> Superfamilies: A Domain-Based Approach for Protein
+Function Annotation.”</span> <em>Bioinformatics</em> 31 (21): 3460–67.
+<a
+href="https://doi.org/10.1093/bioinformatics/btv398">https://doi.org/10.1093/bioinformatics/btv398</a>.
+</div>
+<div id="ref-gretton2012mmd" class="csl-entry">
+Gretton, Arthur, Karsten M. Borgwardt, Malte J. Rasch, Bernhard
+Schölkopf, and Alexander Smola. 2012. <span>“A Kernel Two-Sample
+Test.”</span> <em>Journal of Machine Learning Research</em> 13: 723–73.
+</div>
+<div id="ref-muandet2017kme" class="csl-entry">
+Muandet, Krikamol, Kenji Fukumizu, Bharath Sriperumbudur, and Bernhard
+Schölkopf. 2017. <span>“Kernel Mean Embedding of Distributions: A Review
+and Beyond.”</span> <em>Foundations and Trends in Machine Learning</em>
+10 (1–2): 1–141. <a
+href="https://doi.org/10.1561/2200000060">https://doi.org/10.1561/2200000060</a>.
+</div>
+<div id="ref-peyre2019cot" class="csl-entry">
+Peyré, Gabriel, and Marco Cuturi. 2019. <span>“Computational Optimal
+Transport.”</span> <em>Foundations and Trends in Machine Learning</em>
+11 (5–6): 355–607. <a
+href="https://doi.org/10.1561/2200000073">https://doi.org/10.1561/2200000073</a>.
+</div>
+<div id="ref-sillitoe2021cath" class="csl-entry">
+Sillitoe, Ian, Nicola Bordin, Natalie Dawson, et al. 2021.
+<span>“<span>CATH</span>: Increased Structural Coverage of Functional
+Space.”</span> <em>Nucleic Acids Research</em> 49 (D1): D266–73. <a
+href="https://doi.org/10.1093/nar/gkaa1079">https://doi.org/10.1093/nar/gkaa1079</a>.
+</div>
+</div>
+</div>
+
+
+
+</div>
+</div>
+
+</div>
+
+<script>
+
+// add bootstrap table styles to pandoc tables
+function bootstrapStylePandocTables() {
+  $('tr.odd').parent('tbody').parent('table').addClass('table table-condensed');
+}
+$(document).ready(function () {
+  bootstrapStylePandocTables();
+});
+
+
+</script>
+
+<!-- tabsets -->
+
+<script>
+$(document).ready(function () {
+  window.buildTabsets("TOC");
+});
+
+$(document).ready(function () {
+  $('.tabset-dropdown > .nav-tabs > li').click(function () {
+    $(this).parent().toggleClass('nav-tabs-open');
+  });
+});
+</script>
+
+<!-- code folding -->
+
+<script>
+$(document).ready(function ()  {
+
+    // temporarily add toc-ignore selector to headers for the consistency with Pandoc
+    $('.unlisted.unnumbered').addClass('toc-ignore')
+
+    // move toc-ignore selectors from section div to header
+    $('div.section.toc-ignore')
+        .removeClass('toc-ignore')
+        .children('h1,h2,h3,h4,h5').addClass('toc-ignore');
+
+    // establish options
+    var options = {
+      selectors: "h1,h2,h3",
+      theme: "bootstrap3",
+      context: '.toc-content',
+      hashGenerator: function (text) {
+        return text.replace(/[.\\/?&!#<>]/g, '').replace(/\s/g, '_');
+      },
+      ignoreSelector: ".toc-ignore",
+      scrollTo: 0
+    };
+    options.showAndHide = true;
+    options.smoothScroll = true;
+
+    // tocify
+    var toc = $("#TOC").tocify(options).data("toc-tocify");
+});
+</script>
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,161 @@
+---
+title: "Reference"
+bibliography: references.bib
+link-citations: true
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+    collapse = TRUE, comment = "#>", fig.width = 6.5, fig.height = 4,
+    message = FALSE, warning = FALSE
+)
+```
+
+This page summarises what each `embedome` function computes. Full argument
+details are in the R help pages (`?sample_mmd`, `?protein_similarity`, ...).
+
+| Step | Function | Input | Output |
+|---|---|---|---|
+| Representations | `embed_proteins()` | sequences / FASTA | `proteins` (`AAStringSet` with `$embedding`) |
+| Sample distance | `sample_mmd()` | `counts`, `proteins` | `dist` or sample-by-sample matrix |
+| Similarity graph | `protein_similarity()` | `proteins` | sparse `dsCMatrix` `S` |
+| Protein bins | `bin_proteins()` | `S` | `bins` (`clusters`, `membership`, `representatives`, `resolution`, `graph`) |
+| Aggregation | `bin_glom()` | `counts`, `bins` | `samples × bins` counts |
+| QC & visualization | `plot_embedding_qc()`, `plot_tsne()`, `plot_bin_similarity()`, `plot_pcoa()` | `proteins`, `bins`, `S`, `D` | `ggplot` objects |
+
+```{r libs}
+library(embedome)
+library(ggplot2)
+data(simulate_cog, package = "embedome")
+proteins <- simulate_cog$proteins
+annotation <- simulate_cog$annotation
+role <- setNames(annotation$role, annotation$protein)
+```
+
+# Protein representations {#protein-representations}
+
+`embed_proteins()` embeds sequences via a pinned Python environment managed
+automatically by `basilisk` (no manual Python, conda or git setup).
+`known_models()` provides two complementary representation families:
+
+- **Structure-calibrated models** (`tmvec2` default, `tmvec`, `tmvec2s`): row
+  cosine similarity predicts structural TM-score [@zhang2004tmscore], suited to
+  both `sample_mmd()` and fold-gated `protein_similarity()`. `tmvec2` runs
+  TM-Vec 2 [@keluskar2026tmvec2] over Lobster-24M (~210 MB); `tmvec` runs the
+  high-capacity TM-Vec head [@hamamsy2024tmvec] over ProtT5-XL
+  [@elnaggar2022prottrans] (~10.9 GB); `tmvec2s` is a standalone 2-layer BiLSTM
+  student (~10 MB, no PLM backbone).
+- **Sequence evolutionary models** (`esm2-8m`, `esm2-150m`, `esm2-650m`):
+  mean-pooled ESM-2 protein language models [@lin2023esm2] across three
+  parameter scales (`8M` / ~30 MB, `150M` / ~580 MB, `650M` / ~2.5 GB). Paired
+  with `sample_mmd()`, they provide a **tree-free evolutionary beta-diversity
+  measure** across whole metaproteomes — playing the role of
+  Generalized/Weighted UniFrac [@lozupone2007unifrac; @chen2012gunifrac] when
+  detected proteins span thousands of unrelated families with no shared
+  phylogenetic tree.
+
+External embeddings can also be supplied via `S4Vectors::mcols(x)$embedding <- Z`.
+
+```{r embed, eval = FALSE}
+proteins <- embed_proteins("proteins.fasta")                  # default: "tmvec2"
+proteins_hq <- embed_proteins("proteins.fasta", "tmvec")      # ProtT5-XL (~10.9 GB)
+proteins_fast <- embed_proteins("proteins.fasta", "tmvec2s")  # ~10 MB BiLSTM
+proteins_seq <- embed_proteins("proteins.fasta", "esm2-8m")   # sequence pLM
+```
+
+```{r models}
+m <- known_models()
+data.frame(
+    model = names(m),
+    head = vapply(m, `[[`, "", "head"),
+    backbone = vapply(m, `[[`, "", "backbone"),
+    trained_to = vapply(m, function(s) s$training_max_length, 0),
+    row.names = NULL
+)
+```
+
+# Sample distance: `sample_mmd()` {#sample-level-distance-mmd}
+
+`sample_mmd(counts, proteins)` represents each sample as a Hellinger-weighted
+distribution ($w_i \propto p_i^{0.5}$, controlled by `alpha`) over unit-norm
+protein embeddings and computes the maximum mean discrepancy [@gretton2012mmd;
+@muandet2017kme]:
+
+$$
+\mathrm{MMD}^2(P,Q) =
+\sum_{i,j} w_i w_j\, k(z_i, z_j)
+- 2 \sum_{i,j} w_i u_j\, k(z_i, z_j)
++ \sum_{i,j} u_i u_j\, k(z_i, z_j),
+$$
+
+with a multi-scale Gaussian mixture kernel over $M$ bandwidths
+$\sigma_1, \dots, \sigma_M$:
+
+$$
+k(z_i, z_j)
+= \frac{1}{M} \sum_{m=1}^{M}
+  \exp\!\left(-\frac{\lVert z_i - z_j \rVert_2^2}{2\sigma_m^2}\right)
+= \frac{1}{M} \sum_{m=1}^{M}
+  \exp\!\left(-\frac{1 - \langle z_i, z_j \rangle}{\sigma_m^2}\right).
+$$
+
+By default ($M = 3$, `sigma = NULL`), $\sigma_1, \sigma_2, \sigma_3$ are set to
+the $1\%$, $10\%$ and $50\%$ quantiles of positive pairwise Euclidean distances
+$\lVert z_i - z_j \rVert_2 = \sqrt{2(1 - \langle z_i, z_j \rangle)}$ and stored
+in `attr(D, "sigma")`. Kernel products are accumulated in 2,048-protein blocks
+so memory stays linear in catalog size.
+
+```{r mmd-toy}
+D <- sample_mmd(simulate_cog$counts, proteins)
+attr(D, "sigma")
+```
+
+# Similarity graph and Leiden bins {#protein-similarity-graph}
+
+`protein_similarity()` builds a sparse `dsCMatrix` in three stages:
+
+1. **Fold & length screen** (`min_sim = 0.5`, `min_length_ratio = 0.5`): skips
+   ~95% of non-homologous pairs in linear memory before alignment.
+2. **Local alignment gate** (`max_evalue = 0.01`, or `Inf` for alignment-free
+   fast mode): verifies homology via BLOSUM62 Smith-Waterman E-values
+   [@smith1981local; @karlin1990evalue].
+3. **Topological overlap** (`k_snn = Inf` default; finite integer such as `20L`
+   for alignment-free fast mode) [@ravasz2002tom]: weights surviving edges by
+   $W_{ij} = \mathrm{TOM}(i, j)\, s_{ij}$ over verified neighbourhoods so large
+   families stay intact while sparse bridges between paralogous subfamilies are
+   down-weighted.
+
+`bin_proteins(S, resolution = 0.05)` partitions `S` with Leiden optimising the
+Constant Potts Model (CPM) [@traag2019leiden]: two sub-communities share a bin
+only when their mean inter-group similarity in `S` (counting missing edges as
+`0`) exceeds `resolution`. `bin_glom(counts, bins)` sums counts within bins for
+downstream differential abundance testing.
+
+```{r similarity-bins}
+S <- protein_similarity(proteins, progress = FALSE)
+set.seed(1)
+bins <- bin_proteins(S)
+bins$graph
+proteins[bins$representatives["bin1"]] # medoid sequence of bin1
+bin_counts <- bin_glom(simulate_cog$counts, bins)
+```
+
+# QC and visualization {#qc-and-visualization}
+
+```{r qc-all, fig.height = 3.8}
+plot_embedding_qc(proteins, group = ifelse(role == "background",
+    "background", "enriched COG"))
+set.seed(1)
+plot_tsne(proteins, color = role)
+plot_pcoa(D, color = simulate_cog$samples$group)
+```
+
+`plot_bin_similarity(bins, bin, S)` draws the intra-bin edge matrix ordered by
+average-linkage clustering from the medoid, with the `hclust` dendrogram on top
+and light-grey cells marking pairs without a direct edge:
+
+```{r bin-sim, fig.width = 6.6, fig.height = 5.8}
+plot_bin_similarity(bins, "bin1", S)
+```
+
+# References {-}

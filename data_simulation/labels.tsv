@@ -1,0 +1,121 @@
+protein	role	enriched_in	cog	cog_name	gene	category	category_name	length	organism	mmseqs30
+UXE58635.1	GrpE	A01	COG0576	Molecular chaperone GrpE (heat shock protein HSP-70)	GrpE	O	Posttranslational modification, protein turnover, chaperones	211	Woronichinia naegeliana WA131	UXE58635.1
+CDZ16608.1	GrpE	A02	COG0576	Molecular chaperone GrpE (heat shock protein HSP-70)	GrpE	O	Posttranslational modification, protein turnover, chaperones	218	Candidatus Evansia muelleri	CDZ16608.1
+WP_306719158.1	GrpE	A03	COG0576	Molecular chaperone GrpE (heat shock protein HSP-70)	GrpE	O	Posttranslational modification, protein turnover, chaperones	219	Kineothrix sp. MB12-C1	WP_306719158.1
+WP_231158789.1	GrpE	A04	COG0576	Molecular chaperone GrpE (heat shock protein HSP-70)	GrpE	O	Posttranslational modification, protein turnover, chaperones	186	Candidatus Gromoviella agglomerans	WP_231158789.1
+WP_196817319.1	GrpE	A05	COG0576	Molecular chaperone GrpE (heat shock protein HSP-70)	GrpE	O	Posttranslational modification, protein turnover, chaperones	217	Candidatus Nitrosocosmicus oleophilus	WP_196817319.1
+WP_103425579.1	GrpE	A06	COG0576	Molecular chaperone GrpE (heat shock protein HSP-70)	GrpE	O	Posttranslational modification, protein turnover, chaperones	227	Salinigranum rubrum	WP_103425579.1
+WP_210757851.1	GrpE	A07	COG0576	Molecular chaperone GrpE (heat shock protein HSP-70)	GrpE	O	Posttranslational modification, protein turnover, chaperones	193	Croceimicrobium hydrocarbonivorans	WP_210757851.1
+QXD24127.1	GrpE	A08	COG0576	Molecular chaperone GrpE (heat shock protein HSP-70)	GrpE	O	Posttranslational modification, protein turnover, chaperones	221	Opitutae bacterium ISCC 51	QXD24127.1
+WP_015245349.1	GrpE	A09	COG0576	Molecular chaperone GrpE (heat shock protein HSP-70)	GrpE	O	Posttranslational modification, protein turnover, chaperones	232	Singulisphaera acidiphila	WP_015245349.1
+WP_009958761.1	GrpE	A10	COG0576	Molecular chaperone GrpE (heat shock protein HSP-70)	GrpE	O	Posttranslational modification, protein turnover, chaperones	248	Verrucomicrobium spinosum	WP_009958761.1
+WP_005575875.1	TpiA	B01	COG0149	Triosephosphate isomerase	TpiA	G	Carbohydrate transport and metabolism	214	Natronobacterium gregoryi	WP_005575875.1
+WP_057889276.1	TpiA	B02	COG0149	Triosephosphate isomerase	TpiA	G	Carbohydrate transport and metabolism	251	Paucilactobacillus oligofermentans	WP_057889276.1
+AKM79807.1	TpiA	B03	COG0149	Triosephosphate isomerase	TpiA	G	Carbohydrate transport and metabolism	264	Candidatus Beckwithbacteria bacterium GW2011_GWC1_49_16	AKM79807.1
+WP_187440010.1	TpiA	B04	COG0149	Triosephosphate isomerase	TpiA	G	Carbohydrate transport and metabolism	232	Candidatus Cytomitobacter primus	WP_187440010.1
+WP_244411736.1	TpiA	B05	COG0149	Triosephosphate isomerase	TpiA	G	Carbohydrate transport and metabolism	282	Raoultibacter timonensis	WP_244411736.1
+WP_260117057.1	TpiA	B06	COG0149	Triosephosphate isomerase	TpiA	G	Carbohydrate transport and metabolism	225	Nicoliella spurrieriana	WP_260117057.1
+WP_002566082.1	TpiA	B07	COG0149	Triosephosphate isomerase	TpiA	G	Carbohydrate transport and metabolism	279	Enterocloster bolteae	WP_002566082.1
+WP_104936000.1	TpiA	B08	COG0149	Triosephosphate isomerase	TpiA	G	Carbohydrate transport and metabolism	228	Desulfobulbus oralis	WP_104936000.1
+WP_187440122.1	TpiA	B09	COG0149	Triosephosphate isomerase	TpiA	G	Carbohydrate transport and metabolism	300	Candidatus Nesciobacter abundans	WP_187440122.1
+BCX04193.1	TpiA	B10	COG0149	Triosephosphate isomerase	TpiA	G	Carbohydrate transport and metabolism	225	Candidatus Roseilinea sp.	BCX04193.1
+WP_006520956.1	background		COG1319	Aldehyde, CO, or xanthine dehydrogenase, FAD-binding subunit	CutB	C	Energy production and conversion	328	Desulfoscipio gibsoniae	WP_006520956.1
+WP_190603505.1	background		COG1505	Prolyl endopeptidase PreP, S9A serine peptidase family	PreP	E	Amino acid transport and metabolism	689	Richelia sinica	WP_190603505.1
+WP_234874604.1	background		COG5827	Stage III sporulation protein SpoIIIAF, component of the engulfment complex	SpoIIIAF	D	Cell cycle control, cell division, chromosome partitioning	162	Terrisporobacter	WP_234874604.1
+WP_259313103.1	background		COG2141	Flavin-dependent oxidoreductase, luciferase family (includes alkanesulfonate monooxygenase SsuD and methylene tetrahydromethanopterin reductase)	SsuD	HR	Coenzyme transport and metabolism	338	Capillimicrobium parvum	WP_259313103.1
+WP_015179540.1	background		COG0406	Broad specificity phosphatase PhoE	PhoE	G	Carbohydrate transport and metabolism	230	Oscillatoria nigro-viridis	WP_015179540.1
+WP_049992750.1	background		COG1351	Thymidylate synthase ThyX, FAD-dependent family	ThyX	F	Nucleotide transport and metabolism	247	Halapricum salinum	WP_049992750.1
+WP_077291685.1	background		COG0604	NADPH:quinone reductase or related Zn-dependent oxidoreductase	Qor	CR	Energy production and conversion	334	Roseibium aggregatum	WP_077291685.1
+WP_005607049.1	background		COG0047	Phosphoribosylformylglycinamidine (FGAM) synthase, glutamine amidotransferase domain	PurL2	F	Nucleotide transport and metabolism	222	Tritonibacter mobilis	WP_005607049.1
+WP_194451978.1	background		COG0673	Predicted dehydrogenase	MviM	R	General function prediction only	418	Paludibaculum fermentans	WP_194451978.1
+WP_012798408.1	background		COG4464	Tyrosine-protein phosphatase YwqE	YwqE	T	Signal transduction mechanisms	208	Slackia heliotrinireducens	WP_012798408.1
+WP_147667266.1	background		COG1063	Threonine dehydrogenase or related Zn-dependent dehydrogenase	Tdh	ER	Amino acid transport and metabolism	417	Veillonellaceae bacterium	WP_147667266.1
+WP_004696535.1	background		COG0549	Carbamate kinase	ArcC	E	Amino acid transport and metabolism	311	Veillonella	WP_004696535.1
+WP_012466659.1	background		COG2156	K+-transporting ATPase, KdpC subunit	KdpC	P	Inorganic ion transport and metabolism	195	Chlorobium limicola	WP_012466659.1
+WP_316358990.1	background		COG0156	7-keto-8-aminopelargonate synthetase or related enzyme	BioF	H	Coenzyme transport and metabolism	386	Candidatus Neptunochlamydia sp. REUL1	WP_316358990.1
+AHF92265.1	background		COG0591	Na+/proline symporter	PutP	E	Amino acid transport and metabolism	519	Opitutaceae bacterium TAV5	AHF92265.1
+WP_015894865.1	background		COG1668	ABC-type Na+ efflux pump, permease component NatB	NatB	CP	Energy production and conversion	429	Gemmatimonas aurantiaca	WP_015894865.1
+WP_281481733.1	background		COG2172	Anti-sigma regulatory factor (Ser/Thr protein kinase)	RsbW	T	Signal transduction mechanisms	138	Halotia branconii	WP_281481733.1
+AOL30870.1	background		COG1070	Sugar (pentulose or hexulose) kinase	XylB	G	Carbohydrate transport and metabolism	485	Alkalicoccobacillus gibsonii	AOL30870.1
+WP_129891620.1	background		COG2030	Acyl-CoA dehydratase PaaZ	MaoC	I	Lipid transport and metabolism	150	Ktedonosporobacter rubrisoli	WP_129891620.1
+AHY14475.1	background		COG0820	Adenine C2-methylase RlmN of 23S rRNA A2503 and tRNA A37	RlmN	J	Translation, ribosomal structure and biogenesis	388	Citrobacter freundii CFNIH1	AHY14475.1
+WIM04764.1	background		COG4771	Outer membrane receptor for ferrienterochelin and colicins	FepA	P	Inorganic ion transport and metabolism	690	Candidatus Nitricoxidivorans perseverans	WIM04764.1
+WP_095012364.1	background		COG3908	Uncharacterized conserved protein, DUF2093 domain		S	Function unknown	66	Tsuneonella mangrovi	WP_095012364.1
+WP_014490317.1	background		COG2130	NADPH-dependent curcumin reductase CurA	CurA	QR	Secondary metabolites biosynthesis, transport and catabolism	333	Bradyrhizobium japonicum	WP_014490317.1
+WP_069051471.1	background		COG2124	Cytochrome P450	CypX	QV	Secondary metabolites biosynthesis, transport and catabolism	407	Blastomonas sp. RAC04	WP_069051471.1
+WP_015853722.1	background		COG3716	Phosphotransferase system, mannose/fructose/N-acetylgalactosamine-specific IID component	ManZ	G	Carbohydrate transport and metabolism	279	Musicola	WP_015853722.1
+WP_021753842.1	background		COG1587	Uroporphyrinogen-III synthase	HemD	H	Coenzyme transport and metabolism	260	Leifsonia xyli	WP_021753842.1
+WP_021434148.1	background		COG1960	Acyl-CoA dehydrogenase related to the alkylation response protein AidB	CaiA	I	Lipid transport and metabolism	377	Paraclostridium bifermentans	WP_021434148.1
+WP_163423385.1	background		COG2318	Bacillithiol/mycothiol S-transferase BstA/DinB, DinB/YfiT family (unrelated to E. coli DinB)	DinB	Q	Secondary metabolites biosynthesis, transport and catabolism	178	Flagellimonas sp. CMM7	WP_163423385.1
+WP_283818567.1	background		COG1842	Phage shock protein A involved in membrane remodeling, PspA/Vipp1/IM30 family	PspA	MV	Cell wall/membrane/envelope biogenesis	283	Jatrophihabitans telluris	WP_283818567.1
+WP_013862352.1	background		COG2151	Metal-sulfur cluster biosynthetic enzyme, includes PaaD subunit of phenylacetate degradation complex	PaaD	O	Posttranslational modification, protein turnover, chaperones	127	Microlunatus phosphovorus	WP_013862352.1
+WP_011409965.1	background		COG3023	N-acetyl-anhydromuramyl-L-alanine amidase AmpD	AmpD	M	Cell wall/membrane/envelope biogenesis	258	Sodalis glossinidius	WP_011409965.1
+WP_095522704.1	background		COG1132	ABC-type multidrug and LPS transport system, ATPase and permease component MsbA	MdlB	MV	Cell wall/membrane/envelope biogenesis	599	Pseudofrankia inefficax	WP_095522704.1
+WP_065083667.1	background		COG0089	Ribosomal protein L23	RplW	J	Translation, ribosomal structure and biogenesis	98	Methylosinus	WP_065083667.1
+WP_015120795.1	background		COG2814	Predicted arabinose efflux permease AraJ, MFS family	AraJ	G	Carbohydrate transport and metabolism	420	Rivularia sp. PCC 7116	WP_015120795.1
+WP_013294726.1	background		COG0381	UDP-N-acetylglucosamine 2-epimerase	WecB	M	Cell wall/membrane/envelope biogenesis	376	Gallionella capsiferriformans	WP_013294726.1
+WP_219847589.1	background		COG2896	GTP 3',8-cyclase (molybdenum cofactor biosynthesis protein MoaA)	MoaA	H	Coenzyme transport and metabolism	338	Bacillaceae	WP_219847589.1
+WP_010915251.1	background		COG0558	Phosphatidylglycerophosphate synthase	PgsA	I	Lipid transport and metabolism	185	Mesorhizobium	WP_010915251.1
+WP_015102025.1	background		COG0496	Broad specificity polyphosphatase and 5'/3'-nucleotidase SurE	SurE	L	Replication, recombination and repair	245	Saccharothrix espanaensis	WP_015102025.1
+WP_014888401.1	background		COG0813	Purine-nucleoside phosphorylase	DeoD	F	Nucleotide transport and metabolism	239	secondary endosymbiont of Ctenarytaina eucalypti	WP_014888401.1
+WP_012377129.1	background		COG1028	NAD(P)-dependent dehydrogenase, short-chain alcohol dehydrogenase family	FabG	I	Lipid transport and metabolism	257	Opitutus terrae	WP_012377129.1
+WP_096465244.1	background		COG0264	Translation elongation factor EF-Ts	Tsf	J	Translation, ribosomal structure and biogenesis	294	Aneurinibacillus soli	WP_096465244.1
+WP_127475733.1	background		COG0351	Hydroxymethylpyrimidine/phosphomethylpyrimidine kinase	ThiD	H	Coenzyme transport and metabolism	266	Sulfurivermis fontis	WP_127475733.1
+WP_012657491.1	background		COG6050	ESX-1 (type VII) secretion system protein EccE	EccE	U	Intracellular trafficking, secretion, and vesicular transport	134	Macrococcus caseolyticus	WP_012657491.1
+WP_050778278.1	background		COG5818	Stage II sporulation protein SpoIIGA (protease, processing of pro-sigma-E to active sigma-E)	SpoIIGA	DKO	Cell cycle control, cell division, chromosome partitioning	276	Marvinbryantia formatexigens	WP_050778278.1
+WEL23853.1	background		COG1409	3',5'-cyclic AMP phosphodiesterase CpdA	CpdA	T	Signal transduction mechanisms	259	Candidatus Nanohalobia archaeon BNXNv	WEL23853.1
+WP_146330828.1	background		COG4319	SnoaL-fold ligand-binding domain	YybH	T	Signal transduction mechanisms	136	Noviherbaspirillum sp. UKPF54	WP_146330828.1
+WP_015071910.1	background		COG2197	DNA-binding response regulator, NarL/FixJ family, contains REC and HTH domains	CitB	TK	Signal transduction mechanisms	214	Acidipropionibacterium acidipropionici	WP_015071910.1
+WP_006846457.1	background		COG0019	Diaminopimelate decarboxylase	LysA	E	Amino acid transport and metabolism	385	Segatella copri	WP_006846457.1
+WP_162077745.1	background		COG0560	Phosphoserine phosphatase	SerB	E	Amino acid transport and metabolism	282	Sinimarinibacterium sp. NLF-5-8	WP_162077745.1
+WP_207237982.1	background		COG0454	N-acetyltransferase, GNAT superfamily (includes histone acetyltransferase HPA2)	PhnO	KR	Transcription	154	Sedimentibacter sp. zth1	WP_207237982.1
+WP_096459962.1	background		COG4970	Type IV pilus assembly protein FimT or FimU	FimT	NW	Cell motility	225	Sulfurifustis variabilis	WP_096459962.1
+WP_047197074.1	background		COG4789	Type III secretion system gate protein YscV/InvA/EscV/HrcV, SctV family	SctV	U	Intracellular trafficking, secretion, and vesicular transport	691	Schlegelella brevitalea	WP_047197074.1
+WP_010905123.1	background		COG0531	Serine and glutamate transporter AimA/YbeC, amino acid:H+ symporter family	PotE	E	Amino acid transport and metabolism	469	Lactococcus	WP_010905123.1
+WP_096355025.1	background		COG0235	5-methylthioribulose/5-deoxyribulose/Fuculose 1-phosphate aldolase (methionine salvage, sugar degradation)	AraD	EG	Amino acid transport and metabolism	254	Variibacter gotjawalensis	WP_096355025.1
+WP_010914333.1	background		COG1116	ABC-type nitrate/sulfonate/bicarbonate transport system, ATPase component	TauB	P	Inorganic ion transport and metabolism	276	Mesorhizobium	WP_010914333.1
+WP_176008920.1	background		COG1108	ABC-type Mn2+/Zn2+ transport system, permease component	ZnuB	P	Inorganic ion transport and metabolism	291	Paenalkalicoccus suaedae	WP_176008920.1
+WP_231851367.1	background		COG0778	Nitroreductase	NfnB	C	Energy production and conversion	189	Microlunatus phosphovorus	WP_231851367.1
+WP_013586723.1	background		COG0614	ABC-type Fe3+-hydroxamate transport system, periplasmic component	FepB	P	Inorganic ion transport and metabolism	345	Microbacterium testaceum	WP_013586723.1
+WP_015214394.1	background		COG0363	6-phosphogluconolactonase/Glucosamine-6-phosphate isomerase/deaminase	NagB	G	Carbohydrate transport and metabolism	240	Anabaena	WP_015214394.1
+WP_154899276.1	background		COG0608	ssDNA-specific exonuclease RecJ, DHH superfamily, may be involved in archaeal DNA replication intiation	RecJ	L	Replication, recombination and repair	587	Gimesia maris	WP_154899276.1
+WP_013380077.1	background		COG0543	NAD(P)H-flavin reductase	Mcr1	HC	Coenzyme transport and metabolism	263	Eubacterium	WP_013380077.1
+WP_162901661.1	background		COG0583	DNA-binding transcriptional regulator, LysR family	LysR	K	Transcription	305	Breoghania sp. L-A4	WP_162901661.1
+WP_002719559.1	background		COG1120	ABC-type cobalamin/Fe3+-siderophores transport system, ATPase component	FepC	PH	Inorganic ion transport and metabolism	250	Cereibacter sphaeroides	WP_002719559.1
+WP_144068226.1	background		COG3333	TctA family transporter		R	General function prediction only	495	Ferrovibrio terrae	WP_144068226.1
+WP_025304179.1	background		COG0191	Fructose/tagatose bisphosphate aldolase	Fba	G	Carbohydrate transport and metabolism	359	Serratia	WP_025304179.1
+WP_254265151.1	background		COG3308	Uncharacterized membrane protein, DUF2069 domain		S	Function unknown	135	Gilvimarinus sp. DA14	WP_254265151.1
+WP_012844321.1	background		COG0581	ABC-type phosphate transport system, permease component	PstA	P	Inorganic ion transport and metabolism	297	Rhodothermus marinus	WP_012844321.1
+WP_005687260.1	background		COG1968	Undecaprenyl pyrophosphate phosphatase	UppP	I	Lipid transport and metabolism	272	Lacticaseibacillus rhamnosus	WP_005687260.1
+WP_012446721.1	background		COG0860	N-acetylmuramoyl-L-alanine amidase	AmiC	M	Cell wall/membrane/envelope biogenesis	267	Natranaerobius thermophilus	WP_012446721.1
+WP_079706728.1	background		COG1653	ABC-type glycerol-3-phosphate transport system, periplasmic component	UgpB	G	Carbohydrate transport and metabolism	437	Plantibacter	WP_079706728.1
+WP_067225332.1	background		COG1172	Ribose/xylose/arabinose/galactoside ABC-type transport system, permease component	AraH	G	Carbohydrate transport and metabolism	325	Microterricola viridarii	WP_067225332.1
+WP_069390645.1	background		COG1960	Acyl-CoA dehydrogenase related to the alkylation response protein AidB	CaiA	I	Lipid transport and metabolism	402	Mycolicibacillus koreensis	WP_021434148.1
+WP_012548109.1	background		COG0444	ABC-type dipeptide/oligopeptide/nickel transport system, ATPase component	DppD	EP	Amino acid transport and metabolism	329	Dictyoglomus thermophilum	WP_012548109.1
+WIG57579.1	background		COG2971	BadF-type ATPase, related to human N-acetylglucosamine kinase	BadF	G	Carbohydrate transport and metabolism	339	Ktedonobacterales bacterium	WIG57579.1
+WP_001007465.1	background		COG0141	Histidinol dehydrogenase	HisD	E	Amino acid transport and metabolism	427	Leptospira	WP_001007465.1
+WP_015814310.1	background		COG2723	Beta-glucosidase/6-phospho-beta-glucosidase/beta-galactosidase	BglB	G	Carbohydrate transport and metabolism	467	Dyadobacter fermentans	WP_015814310.1
+WP_132029104.1	background		COG2026	mRNA-degrading endonuclease RelE, toxin component of the RelBE toxin-antitoxin system	RelE	V	Defense mechanisms	82	Tissierellales	WP_132029104.1
+WP_223362606.1	background		COG1971	Putative Mn2+ efflux pump MntP	MntP	P	Inorganic ion transport and metabolism	175	Sporolactobacillus terrae	WP_223362606.1
+WP_004935122.1	background		COG1278	Cold shock protein, CspA family	CspC	K	Transcription	70	Enterobacterales	WP_004935122.1
+WP_111369917.1	background		COG2076	Multidrug transporter EmrE and related cation transporters	EmrE	V	Defense mechanisms	108	Arcticibacterium luteifluviistationis	WP_111369917.1
+WP_085910654.1	background		COG0412	Dienelactone hydrolase	DLH	Q	Secondary metabolites biosynthesis, transport and catabolism	244	Pseudonocardia	WP_085910654.1
+WP_000773586.1	background		COG1194	Adenine-specific DNA glycosylase, acts on AG and A-oxoG pairs	MutY	L	Replication, recombination and repair	375	Leptospira interrogans	WP_000773586.1
+AUL99259.1	background		COG0670	Integral membrane protein YbhL, putative Ca2+ regulator, Bax inhibitor (BI-1)/TMBIM family	YbhL	P	Inorganic ion transport and metabolism	221	Rhodocyclaceae bacterium	AUL99259.1
+WP_283666093.1	background		COG0005	Purine nucleoside phosphorylase	XapA	F	Nucleotide transport and metabolism	263	Crossiella sp. CA-258035	WP_283666093.1
+WP_001191205.1	background		COG0628	Predicted PurR-regulated permease PerM	PerM	R	General function prediction only	338	Acinetobacter baumannii	WP_001191205.1
+WP_143381762.1	background		COG1540	5-oxoprolinase subunit A	PxpA	E	Amino acid transport and metabolism	245	Formosa sediminum	WP_143381762.1
+WP_047029899.1	background		COG1826	Twin-arginine protein secretion pathway components TatA, TatB, TatE	TatA	U	Intracellular trafficking, secretion, and vesicular transport	76	Hoeflea sp. IMCC20628	WP_047029899.1
+WP_008281202.1	background		COG0200	Ribosomal protein L15	RplO	J	Translation, ribosomal structure and biogenesis	157	Roseovarius	WP_008281202.1
+WP_015632594.1	background		COG5749	Chlorophyllide a oxygenase/letal leaf spot protein	PobA	H	Coenzyme transport and metabolism	331	Mycobacterium avium	WP_015632594.1
+WP_159129632.1	background		COG0324	tRNA A37 N6-isopentenylltransferase MiaA	MiaA	J	Translation, ribosomal structure and biogenesis	316	Rossellomorea marisflavi	WP_159129632.1
+WP_046020708.1	background		COG1253	Mg2+ efflux pump MpfA, contains CBS pair and CorC-HlyC domains, TlyC/UPF0053 family	MpfA	PT	Inorganic ion transport and metabolism	408	Magnetospira sp. QH-2	WP_046020708.1
+WP_236953641.1	background		COG5018	3'-5' exonuclease KapD, inhibitor of KinA-controlled sporulation	KapD	T	Signal transduction mechanisms	195	Jeotgalibacillus malaysiensis	WP_236953641.1
+WP_050346652.1	background		COG0030	rRNA adenine N6-methylase, includes 16S rRNA A1518 and A1519 N6-dimethyltransferase  RsmA/KsgA/DIM  and 23S rRNA A2058 N6-methylase ErmO/TlrD (may also have DNA glycosylase/AP lyase activity)	RsmA	J	Translation, ribosomal structure and biogenesis	292	Arsenicicoccus sp. oral taxon 190	WP_050346652.1
+WP_013120971.1	background		COG0845	Multidrug efflux pump subunit AcrA (membrane-fusion protein)	AcrA	MV	Cell wall/membrane/envelope biogenesis	327	Thermincola potens	WP_013120971.1
+WP_022094448.1	background		COG0640	DNA-binding transcriptional regulator, ArsR family	ArsR	K	Transcription	92	Collinsella	WP_022094448.1
+WP_147190948.1	background		COG1646	Glycerol-1-phosphate heptaprenyltransferase	PcrB	I	Lipid transport and metabolism	251	Panacibacter ginsenosidivorans	WP_147190948.1
+WAS06381.1	background		COG4328	Predicted nuclease (RNAse H fold)		R	General function prediction only	243	Gloeomargaritales cyanobacterium VI4D9	WAS06381.1
+WP_002517889.1	background		COG1523	Pullulanase/glycogen debranching enzyme	PulA	G	Carbohydrate transport and metabolism	706	Cutibacterium acnes	WP_002517889.1
+WP_130593660.1	background		COG2949	Uncharacterized periplasmic protein SanA, affects membrane permeability for vancomycin	SanA	M	Cell wall/membrane/envelope biogenesis	250	Jinshanibacter zhutongyuii	WP_130593660.1
+WP_048540673.1	background		COG0024	Methionine aminopeptidase	Map	J	Translation, ribosomal structure and biogenesis	251	Mammaliicoccus	WP_048540673.1

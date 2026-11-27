@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+
+
+
+<title>embedome</title>
+
+<script src="site_libs/header-attrs-2.31/header-attrs.js"></script>
+<script src="site_libs/jquery-3.6.0/jquery-3.6.0.min.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link href="site_libs/bootstrap-3.3.5/css/cosmo.min.css" rel="stylesheet" />
+<script src="site_libs/bootstrap-3.3.5/js/bootstrap.min.js"></script>
+<script src="site_libs/bootstrap-3.3.5/shim/html5shiv.min.js"></script>
+<script src="site_libs/bootstrap-3.3.5/shim/respond.min.js"></script>
+<style>h1 {font-size: 34px;}
+       h1.title {font-size: 38px;}
+       h2 {font-size: 30px;}
+       h3 {font-size: 24px;}
+       h4 {font-size: 18px;}
+       h5 {font-size: 16px;}
+       h6 {font-size: 12px;}
+       code {color: inherit; background-color: rgba(0, 0, 0, 0.04);}
+       pre:not([class]) { background-color: white }</style>
+<script src="site_libs/jqueryui-1.13.2/jquery-ui.min.js"></script>
+<link href="site_libs/tocify-1.9.1/jquery.tocify.css" rel="stylesheet" />
+<script src="site_libs/tocify-1.9.1/jquery.tocify.js"></script>
+<script src="site_libs/navigation-1.1/tabsets.js"></script>
+<link href="site_libs/highlightjs-9.12.0/textmate.css" rel="stylesheet" />
+<script src="site_libs/highlightjs-9.12.0/highlight.js"></script>
+<link href="site_libs/font-awesome-6.5.2/css/all.min.css" rel="stylesheet" />
+<link href="site_libs/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet" />
+
+<style type="text/css">
+  code{white-space: pre-wrap;}
+  span.smallcaps{font-variant: small-caps;}
+  span.underline{text-decoration: underline;}
+  div.column{display: inline-block; vertical-align: top; width: 50%;}
+  div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+  ul.task-list{list-style: none;}
+    </style>
+
+<style type="text/css">code{white-space: pre;}</style>
+<script type="text/javascript">
+if (window.hljs) {
+  hljs.configure({languages: []});
+  hljs.initHighlightingOnLoad();
+  if (document.readyState && document.readyState === "complete") {
+    window.setTimeout(function() { hljs.initHighlighting(); }, 0);
+  }
+}
+</script>
+
+
+
+
+
+
+
+
+
+<style type = "text/css">
+.main-container {
+  max-width: 940px;
+  margin-left: auto;
+  margin-right: auto;
+}
+img {
+  max-width:100%;
+}
+.tabbed-pane {
+  padding-top: 12px;
+}
+.html-widget {
+  margin-bottom: 20px;
+}
+button.code-folding-btn:focus {
+  outline: none;
+}
+summary {
+  display: list-item;
+}
+details > summary > p:only-child {
+  display: inline;
+}
+pre code {
+  padding: 0;
+}
+</style>
+
+
+<style type="text/css">
+.dropdown-submenu {
+  position: relative;
+}
+.dropdown-submenu>.dropdown-menu {
+  top: 0;
+  left: 100%;
+  margin-top: -6px;
+  margin-left: -1px;
+  border-radius: 0 6px 6px 6px;
+}
+.dropdown-submenu:hover>.dropdown-menu {
+  display: block;
+}
+.dropdown-submenu>a:after {
+  display: block;
+  content: " ";
+  float: right;
+  width: 0;
+  height: 0;
+  border-color: transparent;
+  border-style: solid;
+  border-width: 5px 0 5px 5px;
+  border-left-color: #cccccc;
+  margin-top: 5px;
+  margin-right: -10px;
+}
+.dropdown-submenu:hover>a:after {
+  border-left-color: #adb5bd;
+}
+.dropdown-submenu.pull-left {
+  float: none;
+}
+.dropdown-submenu.pull-left>.dropdown-menu {
+  left: -100%;
+  margin-left: 10px;
+  border-radius: 6px 0 6px 6px;
+}
+</style>
+
+<script type="text/javascript">
+// manage active state of menu based on current page
+$(document).ready(function () {
+  // active menu anchor
+  href = window.location.pathname
+  href = href.substr(href.lastIndexOf('/') + 1)
+  if (href === "")
+    href = "index.html";
+  var menuAnchor = $('a[href="' + href + '"]');
+
+  // mark the anchor link active (and if it's in a dropdown, also mark that active)
+  var dropdown = menuAnchor.closest('li.dropdown');
+  if (window.bootstrap) { // Bootstrap 4+
+    menuAnchor.addClass('active');
+    dropdown.find('> .dropdown-toggle').addClass('active');
+  } else { // Bootstrap 3
+    menuAnchor.parent().addClass('active');
+    dropdown.addClass('active');
+  }
+
+  // Navbar adjustments
+  var navHeight = $(".navbar").first().height() + 15;
+  var style = document.createElement('style');
+  var pt = "padding-top: " + navHeight + "px; ";
+  var mt = "margin-top: -" + navHeight + "px; ";
+  var css = "";
+  // offset scroll position for anchor links (for fixed navbar)
+  for (var i = 1; i <= 6; i++) {
+    css += ".section h" + i + "{ " + pt + mt + "}\n";
+  }
+  style.innerHTML = "body {" + pt + "padding-bottom: 40px; }\n" + css;
+  document.head.appendChild(style);
+});
+</script>
+
+<!-- tabsets -->
+
+<style type="text/css">
+.tabset-dropdown > .nav-tabs {
+  display: inline-table;
+  max-height: 500px;
+  min-height: 44px;
+  overflow-y: auto;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+}
+
+.tabset-dropdown > .nav-tabs > li.active:before, .tabset-dropdown > .nav-tabs.nav-tabs-open:before {
+  content: "\e259";
+  font-family: 'Glyphicons Halflings';
+  display: inline-block;
+  padding: 10px;
+  border-right: 1px solid #ddd;
+}
+
+.tabset-dropdown > .nav-tabs.nav-tabs-open > li.active:before {
+  content: "\e258";
+  font-family: 'Glyphicons Halflings';
+  border: none;
+}
+
+.tabset-dropdown > .nav-tabs > li.active {
+  display: block;
+}
+
+.tabset-dropdown > .nav-tabs > li > a,
+.tabset-dropdown > .nav-tabs > li > a:focus,
+.tabset-dropdown > .nav-tabs > li > a:hover {
+  border: none;
+  display: inline-block;
+  border-radius: 4px;
+  background-color: transparent;
+}
+
+.tabset-dropdown > .nav-tabs.nav-tabs-open > li {
+  display: block;
+  float: none;
+}
+
+.tabset-dropdown > .nav-tabs > li {
+  display: none;
+}
+</style>
+
+<!-- code folding -->
+
+
+
+<style type="text/css">
+
+#TOC {
+  margin: 25px 0px 20px 0px;
+}
+@media (max-width: 768px) {
+#TOC {
+  position: relative;
+  width: 100%;
+}
+}
+
+@media print {
+.toc-content {
+  /* see https://github.com/w3c/csswg-drafts/issues/4434 */
+  float: right;
+}
+}
+
+.toc-content {
+  padding-left: 30px;
+  padding-right: 40px;
+}
+
+div.main-container {
+  max-width: 1200px;
+}
+
+div.tocify {
+  width: 20%;
+  max-width: 260px;
+  max-height: 85%;
+}
+
+@media (min-width: 768px) and (max-width: 991px) {
+  div.tocify {
+    width: 25%;
+  }
+}
+
+@media (max-width: 767px) {
+  div.tocify {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+.tocify ul, .tocify li {
+  line-height: 20px;
+}
+
+.tocify-subheader .tocify-item {
+  font-size: 0.90em;
+}
+
+.tocify .list-group-item {
+  border-radius: 0px;
+}
+
+
+</style>
+
+
+
+</head>
+
+<body>
+
+
+<div class="container-fluid main-container">
+
+
+<!-- setup 3col/9col grid for toc_float and main content  -->
+<div class="row">
+<div class="col-xs-12 col-sm-4 col-md-3">
+<div id="TOC" class="tocify">
+</div>
+</div>
+
+<div class="toc-content col-xs-12 col-sm-8 col-md-9">
+
+
+
+
+<div class="navbar navbar-default  navbar-fixed-top" role="navigation">
+  <div class="container">
+    <div class="navbar-header">
+      <button type="button" class="navbar-toggle collapsed" data-toggle="collapse" data-bs-toggle="collapse" data-target="#navbar" data-bs-target="#navbar">
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+      <a class="navbar-brand" href="index.html">embedome</a>
+    </div>
+    <div id="navbar" class="navbar-collapse collapse">
+      <ul class="nav navbar-nav">
+        <li>
+  <a href="embedome.html">Get started</a>
+</li>
+<li>
+  <a href="index.html#installation">Install</a>
+</li>
+<li>
+  <a href="reference.html">Reference</a>
+</li>
+<li>
+  <a href="beta_benchmark.html">Beta diversity</a>
+</li>
+<li>
+  <a href="clustering.html">Clustering</a>
+</li>
+<li>
+  <a href="case_study.html">Case study</a>
+</li>
+      </ul>
+      <ul class="nav navbar-nav navbar-right">
+        <li>
+  <a href="https://github.com/Yixuan39/embedome">
+    <span class="fa fa-github fa-lg"></span>
+     
+  </a>
+</li>
+      </ul>
+    </div><!--/.nav-collapse -->
+  </div><!--/.container -->
+</div><!--/.navbar -->
+
+<div id="header">
+
+
+
+<h1 class="title toc-ignore">embedome</h1>
+<h3 class="subtitle">Comparing proteins and metaproteomes in protein
+embedding space</h3>
+
+</div>
+
+
+<p>Identity-based measures compare proteins only by accession.
+Protein-level Bray-Curtis, for example, treats two different accessions
+as unrelated even when they share fold and function. Two metaproteomes
+can therefore hold different accessions yet carry similar structural or
+functional protein repertoires.</p>
+<p><code>embedome</code> embeds protein catalogs in pretrained sequence
+or structural representation space for two independent tasks:</p>
+<p><strong>A. Comparing samples.</strong> Each sample is represented as
+a power-weighted distribution of its proteins in representation space
+(Hellinger-weighted by default, <code>alpha = 0.5</code>).
+<code>sample_mmd()</code> compares those distributions by maximum mean
+discrepancy (MMD) under a data-driven multi-scale Gaussian kernel —
+using either <strong>ESM-2</strong> sequence embeddings
+(<code>"esm2-8m"</code>, <code>"esm2-150m"</code>,
+<code>"esm2-650m"</code>, providing a tree-free metaproteomic
+counterpart to Generalized/Weighted UniFrac across unrelated gene
+families) or <strong>TM-Vec 2 / TM-Vec</strong> structure-calibrated
+embeddings (<code>"tmvec2"</code> default, ~210 MB; high-capacity
+<code>"tmvec"</code> over ProtT5-XL; and the ~10 MB BiLSTM student
+<code>"tmvec2s"</code>, capturing fold-level conservation even when
+sequences diverge below <code>&lt;25%</code> identity).</p>
+<p><strong>B. Grouping proteins.</strong>
+<code>protein_similarity()</code> reuses structure-calibrated embeddings
+(<code>tmvec2</code>, <code>tmvec</code>, or <code>tmvec2s</code>, whose
+pairwise cosine similarity predicts structural TM-score) to screen
+candidate pairs for shared global fold (<code>min_sim = 0.5</code>) and
+compatible sequence length (<code>min_length_ratio = 0.5</code>) —
+skipping ~95% of all-pairs alignments and blocking multi-domain fusion
+chaining — verifies homology by local alignment E-value
+(<code>max_evalue = 0.01</code>, or <code>Inf</code> for fast
+alignment-free mode), and weights surviving edges by topological overlap
+times similarity. <code>bin_proteins()</code> partitions the sparse
+graph with the Leiden algorithm, and <code>bin_glom()</code> sums
+protein counts within each bin for differential abundance testing.</p>
+<div id="documentation" class="section level1">
+<h1>Documentation</h1>
+<p><strong><a href="embedome.html">Get started</a></strong>: the package
+vignette on a symmetric two-COG remote-homology dataset
+(<code>GrpE</code> vs <code>TpiA</code>, <code>&lt;30%</code> sequence
+identity): embeddings, protein bins, beta diversity and
+<code>limma-voom</code> differential abundance.</p>
+<p><strong><a href="reference.html">Reference</a></strong>: mathematical
+definitions and usage of every <code>embedome</code> function, including
+<code>embed_proteins()</code>, <code>sample_mmd()</code>,
+<code>protein_similarity()</code>, <code>bin_proteins()</code>,
+<code>bin_glom()</code>, and the four QC plots
+(<code>plot_embedding_qc()</code>, <code>plot_tsne()</code>,
+<code>plot_bin_similarity()</code>, <code>plot_pcoa()</code>).</p>
+<p><strong><a href="beta_benchmark.html">Beta diversity</a></strong>:
+statistical power across perturbation shares and Type-I error
+calibration of <code>sample_mmd()</code> against protein-level,
+MMseqs2-cluster and bin-level Bray-Curtis on <code>&lt;50%</code>-id
+CATH FunFams.</p>
+<p><strong><a href="clustering.html">Clustering</a></strong>:
+<code>embedome</code> Leiden bins compared against MMseqs2 30% clusters,
+pure E-value graphs, and alignment-free TM-Vec graphs under identical
+Leiden parameters across <strong>NCBI COG 2024</strong>, <strong>CATH
+v4.3 FunFams</strong>, and <strong>UniProtKB/Swiss-Prot Experimental
+EC4</strong> (<code>ECO:0000269</code>).</p>
+<p><strong><a href="case_study.html">Case study</a></strong>: a mouse
+gut metaproteomics analysis across six dietary protein sources and a
+paired 20% yeast vs 20% casein comparison: beta diversity, catalog QC,
+protein bins, and bin-level differential abundance with
+<code>limma-voom</code>.</p>
+</div>
+<div id="installation" class="section level1">
+<h1>Installation</h1>
+<p><code>embedome</code> is an R package (R &gt;= 4.5). Install the
+Bioconductor dependencies and then the development version from
+GitHub:</p>
+<pre class="r"><code>if (!requireNamespace(&quot;BiocManager&quot;, quietly = TRUE))
+    install.packages(&quot;BiocManager&quot;)
+BiocManager::install(c(&quot;basilisk&quot;, &quot;BiocFileCache&quot;, &quot;BiocParallel&quot;,
+    &quot;Biostrings&quot;, &quot;igraph&quot;, &quot;limma&quot;, &quot;pwalign&quot;, &quot;S4Vectors&quot;))
+if (!requireNamespace(&quot;remotes&quot;, quietly = TRUE))
+    install.packages(&quot;remotes&quot;)
+remotes::install_github(&quot;Yixuan39/embedome&quot;, dependencies = TRUE)</code></pre>
+<p><code>embed_proteins()</code> runs its models in a version-pinned
+Python environment that <code>embedome</code> creates and manages itself
+through <code>basilisk</code>. Python, conda and git do not need to be
+installed, on Windows, macOS or Linux: the first call downloads a
+standalone Python and the pinned packages (up to a few GB, once). Model
+weights are downloaded on first use.</p>
+<pre class="r"><code>library(embedome)
+proteins &lt;- embed_proteins(&quot;proteins.fasta&quot;) # default model: &quot;tmvec2&quot;
+
+D &lt;- sample_mmd(counts, proteins)            # samples x samples dist
+vegan::adonis2(D ~ group, data = metadata)
+plot_pcoa(D, color = metadata$group)
+
+S &lt;- protein_similarity(proteins)            # sparse similarity graph
+set.seed(1)                                  # Leiden is randomised
+bins &lt;- bin_proteins(S)                      # protein bins
+bin_counts &lt;- bin_glom(counts, bins)         # samples x bins counts</code></pre>
+</div>
+<div id="source" class="section level1">
+<h1>Source</h1>
+<p>Package source, issues and the package vignette: <a
+href="https://github.com/Yixuan39/embedome">github.com/Yixuan39/embedome</a>.
+MIT licence.</p>
+</div>
+
+
+
+</div>
+</div>
+
+</div>
+
+<script>
+
+// add bootstrap table styles to pandoc tables
+function bootstrapStylePandocTables() {
+  $('tr.odd').parent('tbody').parent('table').addClass('table table-condensed');
+}
+$(document).ready(function () {
+  bootstrapStylePandocTables();
+});
+
+
+</script>
+
+<!-- tabsets -->
+
+<script>
+$(document).ready(function () {
+  window.buildTabsets("TOC");
+});
+
+$(document).ready(function () {
+  $('.tabset-dropdown > .nav-tabs > li').click(function () {
+    $(this).parent().toggleClass('nav-tabs-open');
+  });
+});
+</script>
+
+<!-- code folding -->
+
+<script>
+$(document).ready(function ()  {
+
+    // temporarily add toc-ignore selector to headers for the consistency with Pandoc
+    $('.unlisted.unnumbered').addClass('toc-ignore')
+
+    // move toc-ignore selectors from section div to header
+    $('div.section.toc-ignore')
+        .removeClass('toc-ignore')
+        .children('h1,h2,h3,h4,h5').addClass('toc-ignore');
+
+    // establish options
+    var options = {
+      selectors: "h1,h2,h3",
+      theme: "bootstrap3",
+      context: '.toc-content',
+      hashGenerator: function (text) {
+        return text.replace(/[.\\/?&!#<>]/g, '').replace(/\s/g, '_');
+      },
+      ignoreSelector: ".toc-ignore",
+      scrollTo: 0
+    };
+    options.showAndHide = true;
+    options.smoothScroll = true;
+
+    // tocify
+    var toc = $("#TOC").tocify(options).data("toc-tocify");
+});
+</script>
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,265 @@
+---
+title: "Case study"
+subtitle: "Mouse gut metaproteomes across a dietary-protein series"
+bibliography: references.bib
+link-citations: true
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+    collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
+    message = FALSE, warning = FALSE
+)
+```
+
+This page runs the `embedome` workflow on a published metaproteome: beta
+diversity with `sample_mmd()`, catalog quality control, homology-verified
+protein bins, and bin-level differential abundance with `limma-voom`
+[@law2014voom; @ritchie2015limma].
+
+```{r libs}
+library(embedome)
+library(ggplot2)
+library(patchwork)
+library(vegan)
+library(limma)
+```
+
+# Study and data
+
+Blakeley-Ruiz *et al.* [@blakeleyruiz2025diet] fed twelve mice (four cages of
+three; males in C1/C3 and females in C2/C4 from two rooms with distinct starting
+microbiomes) a series of defined diets for one week each and measured faecal
+metaproteomes by spectral counting (PRIDE PXD041586). Microbial genes were
+dereplicated at 90% identity and every reported protein carries at least one
+unique peptide, so relatedness beyond accession identity is largely remote
+homology.
+
+- **Beta diversity** compares the six dietary protein sources (soy, casein,
+  rice, yeast, pea and egg) across all post-baseline samples.
+- **Protein bins and differential abundance** compare **20% yeast (Yeast)
+  against 20% casein (Casein)** in the 11 mice sampled on both.
+
+**Data.** [`curated/diet_series.rds`](https://github.com/Yixuan39/embedome/raw/gh-pages/curated/diet_series.rds)
+(built by `data-raw/diet_series.R` from Supplementary Data Sets 1 and 6 with
+`embed_proteins()`).
+
+```{r data}
+d <- readRDS(file.path("curated", "diet_series.rds"))
+proteins <- d$proteins
+counts   <- d$counts
+samples  <- d$samples
+ann      <- d$annotation
+c(samples = nrow(counts), proteins = ncol(counts))
+```
+
+# Beta diversity across protein sources
+
+Excluding the `T0` chow baseline leaves 99 samples across six dietary protein
+sources (soy, casein, rice, yeast, pea, egg) at 20% or 40% dietary protein:
+
+```{r beta-distances}
+md <- droplevels(subset(samples, !is.na(protein_source)))
+cts_beta <- counts[rownames(md), ]
+cts_beta <- cts_beta[, colSums(cts_beta) > 0]
+
+D <- list(
+    `Bray-Curtis (protein)` = vegdist(cts_beta / rowSums(cts_beta), "bray"),
+    MMD = sample_mmd(cts_beta, proteins)
+)
+```
+
+PERMANOVA [@anderson2001permanova] tests dietary protein source (`protein_source`)
+after dose, starting-microbiome cage and feeding week, and PERMDISP
+[@anderson2006permdisp] checks dispersion homogeneity across diets (999
+within-mouse permutations):
+
+```{r permanova}
+perm <- permute::how(blocks = md$subject, nperm = 999)
+beta_tab <- t(vapply(D, function(Dk) {
+    set.seed(1)
+    ad <- as.data.frame(adonis2(Dk ~ dose + cage + week + protein_source,
+        data = md, by = "terms", permutations = perm))
+    set.seed(1)
+    pd <- permutest(betadisper(Dk, md$protein_source),
+        permutations = perm)$tab[1, "Pr(>F)"]
+    c(`Diet R2` = ad["protein_source", "R2"],
+      `Diet F`  = ad["protein_source", "F"],
+      `Diet p`  = ad["protein_source", "Pr(>F)"],
+      `Cage R2` = ad["cage", "R2"],
+      `PERMDISP p` = pd)
+}, numeric(5)))
+knitr::kable(beta_tab, digits = 3)
+```
+
+```{r pcoa, fig.width = 10, fig.height = 4.2, fig.alt = "PCoA under protein-level Bray-Curtis and MMD, coloured by diet and shaped by cage"}
+(plot_pcoa(D[["Bray-Curtis (protein)"]], color = md$protein_source, shape = md$cage) +
+    ggtitle("Bray-Curtis (protein)")) +
+(plot_pcoa(D$MMD, color = md$protein_source, shape = md$cage) +
+    ggtitle("MMD")) +
+    plot_layout(guides = "collect")
+```
+
+MMD assigns substantially more variation to dietary protein source (`Diet R² =`
+`r sprintf("%.3f", beta_tab["MMD", "Diet R2"])` vs
+`r sprintf("%.3f", beta_tab["Bray-Curtis (protein)", "Diet R2"])`), cuts
+starting-microbiome `Cage R²` from
+`r sprintf("%.3f", beta_tab["Bray-Curtis (protein)", "Cage R2"])` to
+`r sprintf("%.3f", beta_tab["MMD", "Cage R2"])`, and maintains homogeneous
+within-diet spread (`PERMDISP p =`
+`r sprintf("%.3f", beta_tab["MMD", "PERMDISP p"])` vs
+`r sprintf("%.3f", beta_tab["Bray-Curtis (protein)", "PERMDISP p"])`):
+starting microbiomes carry distinct strain/species homologs of the same
+functional families, which Bray-Curtis treats as unrelated and MMD recognises
+as close. Note that MMD's PCoA coordinates (`~ ±0.03`) are numerically smaller
+than Bray-Curtis (`~ ±0.4`) because MMD measures Euclidean distances between
+kernel mean embeddings $\lVert \mu_P - \mu_Q \rVert_{\mathcal{H}}$ averaged over
+thousands of proteins sharing the core bacterial fold repertoire, whereas PCoA
+variance shares and PERMANOVA $R^2$, $F$, and $p$ are invariant to distance
+scale.
+
+# Yeast vs Casein: catalog QC and protein bins
+
+Subsetting to the 11 mice sampled on both 20% casein and 20% yeast:
+
+```{r contrast}
+yc <- samples$diet %in% c("20CAS", "20YST")
+yc <- yc & samples$subject %in% names(which(table(samples$subject[yc]) == 2))
+samples_yc <- droplevels(samples[yc, ])
+samples_yc$diet <- factor(ifelse(samples_yc$diet == "20YST", "Yeast", "Casein"),
+    c("Casein", "Yeast"))
+
+counts_yc <- counts[yc, ]
+counts_yc <- counts_yc[, colSums(counts_yc) > 0]
+proteins_yc <- proteins[colnames(counts_yc)]
+ann_yc <- ann[colnames(counts_yc), ]
+c(samples = nrow(counts_yc), proteins = ncol(counts_yc))
+```
+
+`plot_tsne()` maps the protein representations coloured by broad function, and
+`plot_embedding_qc()` checks each protein's nearest-neighbour similarity against
+the `min_sim = 0.5` fold boundary by KO status:
+
+```{r qc-plots, fig.width = 7.5, fig.height = 4.2, fig.alt = "t-SNE and nearest-neighbour QC of Yeast-Casein metaproteome"}
+set.seed(1)
+plot_tsne(proteins_yc, color = setNames(ann_yc$broad_function, ann_yc$protein))
+
+ko_status <- setNames(ifelse(is.na(ann_yc$ko), "no KO", "KO assigned"),
+    ann_yc$protein)
+plot_embedding_qc(proteins_yc, min_sim = 0.5, group = ko_status)
+```
+
+`protein_similarity()` builds the sparse homology-verified SNN graph and
+`bin_proteins()` partitions it with Leiden, returning `clusters`, `membership`,
+and medoid `representatives`:
+
+```{r bins}
+S <- protein_similarity(proteins_yc, n_cores = BiocParallel::multicoreWorkers(),
+    progress = FALSE)
+set.seed(1)
+bins <- bin_proteins(S)
+bins$graph
+sizes <- lengths(bins$clusters)
+table(cut(sizes, c(0, 1, 2, 5, 10, 50, Inf),
+    labels = c("1", "2", "3-5", "6-10", "11-50", ">50")))
+```
+
+# Differential abundance with `limma-voom`
+
+`bin_glom()` sums raw spectral counts within each bin. Using full-table library
+sizes (`rowSums(bin_counts)`), we test bins present in $\ge 10\%$ of samples
+with a paired model (`~ subject + diet`) via `limma::voom()` and
+`limma::eBayes()` [@law2014voom; @ritchie2015limma]:
+
+```{r da}
+bin_counts <- bin_glom(counts_yc, bins)
+lib_sizes <- rowSums(bin_counts)
+seen <- colMeans(bin_counts > 0) >= 0.1
+design <- model.matrix(~ subject + diet, data = samples_yc)
+
+v <- voom(t(bin_counts[, seen]), design, lib.size = lib_sizes, plot = FALSE)
+tt <- topTable(eBayes(lmFit(v, design)), coef = "dietYeast",
+    number = Inf, sort.by = "none")
+res <- data.frame(LFC = tt$logFC, AveExpr = tt$AveExpr,
+    p = tt$P.Value, q = tt$adj.P.Val, row.names = rownames(tt))
+c(tested = nrow(res),
+  up_yeast = sum(res$q < 0.05 & res$LFC > 0),
+  up_casein = sum(res$q < 0.05 & res$LFC < 0))
+```
+
+```{r ma-plot, fig.width = 6, fig.height = 3.8, fig.alt = "MA plot of bin-level differential abundance, Yeast vs Casein"}
+ggplot(res, aes(AveExpr, LFC, colour = q < 0.05)) +
+    geom_point(size = 0.8) +
+    labs(x = "Average log2-CPM", y = "log2 fold change (Yeast vs Casein)",
+        colour = "q < 0.05") +
+    theme_minimal()
+```
+
+```{r summarise}
+summarise_labels <- function(v) {
+    n <- length(v)
+    v <- v[!is.na(v)]
+    if (!length(v)) return("-")
+    tab <- sort(table(v), decreasing = TRUE)
+    top <- sprintf("%s (%d/%d)", strtrim(names(tab)[1], 40), tab[[1]], n)
+    if (length(tab) == 1L) top else sprintf("mixed, %d: %s", length(tab), top)
+}
+bin_table <- function(ids) {
+    data.frame(
+        bin = ids, proteins = sizes[ids],
+        taxon = vapply(bins$clusters[ids],
+            function(m) summarise_labels(ann_yc[m, "taxon"]), ""),
+        `function` = vapply(bins$clusters[ids],
+            function(m) summarise_labels(ann_yc[m, "consensus_annotation"]), ""),
+        KO = vapply(bins$clusters[ids],
+            function(m) summarise_labels(ann_yc[m, "ko"]), ""),
+        LFC = round(res[ids, "LFC"], 2),
+        q = formatC(res[ids, "q"], format = "e", digits = 1),
+        check.names = FALSE, row.names = NULL
+    )
+}
+sig <- rownames(res)[res$q < 0.05]
+sig <- sig[order(res[sig, "p"])]
+up_yeast <- sig[res[sig, "LFC"] > 0]
+up_casein <- sig[res[sig, "LFC"] < 0]
+gh92 <- names(which.max(table(bins$membership[grepl("GH92", ann_yc$cazy)])))
+```
+
+Top bins enriched on **yeast** and on **casein**:
+
+```{r tables}
+knitr::kable(bin_table(head(up_yeast, 8)), caption = "Higher on Yeast")
+knitr::kable(bin_table(head(up_casein, 8)), caption = "Higher on Casein")
+```
+
+`r gh92` (ranked #`r match(gh92, up_yeast)` on Yeast) groups 12 GH92
+$\alpha$-mannosidases responding to yeast cell-wall mannan
+[@blakeleyruiz2025diet], none carrying a KO assignment. Because `proteins_yc`
+is an `AAStringSet` named by protein ID, a bin's medoid representative sequence
+or full member sequences can be extracted directly from `bins$representatives`
+and `bins$clusters` (for example, to export to FASTA with
+`Biostrings::writeXStringSet()`):
+
+```{r rep-seqs}
+proteins_yc[bins$representatives[gh92]]
+```
+
+# Inspecting bin structure
+
+`plot_bin_similarity()` combines the pairwise edge heatmap with the
+average-linkage dendrogram above it (marking missing edges in light grey) so
+tightly connected families, peripheral outliers, or merged sub-clades are
+immediately visible:
+
+```{r bin-plots, fig.width = 7.0, fig.height = 5.8, fig.alt = "Pairwise similarity and dendrogram in top Yeast and Casein bins"}
+pick <- function(ids) ids[sizes[ids] >= 4 & sizes[ids] <= 20][1]
+shown <- c(Yeast = pick(up_yeast), Casein = pick(up_casein))
+plot_bin_similarity(bins, shown[["Yeast"]], S)
+plot_bin_similarity(bins, shown[["Casein"]], S)
+```
+
+```{r session}
+sessionInfo()
+```
+
+# References {-}

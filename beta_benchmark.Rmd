@@ -1,0 +1,186 @@
+---
+title: "Beta diversity benchmark"
+subtitle: "Detection power and null calibration of sample_mmd() on remote homologs"
+bibliography: references.bib
+link-citations: true
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+    collapse = TRUE, comment = "#>", fig.width = 7.5, fig.height = 3.8,
+    message = FALSE, warning = FALSE
+)
+```
+
+`sample_mmd()` compares samples as abundance-weighted distributions over TM-Vec
+/ TM-Vec 2 protein embeddings under a data-driven multi-scale Gaussian mixture
+kernel [@gretton2012mmd; @muandet2017kme], requiring neither sequence alignments
+nor protein clustering. Because the Gaussian mixture kernel is positive definite
+and accumulates in blocked matrix products in linear memory, it induces a valid
+Euclidean RKHS distance directly usable in PCoA and PERMANOVA without solving
+$\binom{N}{2}$ optimal-transport linear programs [@peyre2019cot]. This page
+checks two properties on simulated metaproteomes where enriched functions are
+carried by divergent homologs (`< 50%` sequence identity), comparing both the
+lightweight default `tmvec2` (~210 MB) and `tmvec` (~10.9 GB):
+
+1. **Detection power**: sensitivity across perturbation shares $\rho$ against
+   protein Bray-Curtis, MMseqs2-cluster Bray-Curtis, and `embedome` bin
+   Bray-Curtis;
+2. **Null calibration**: empirical Type-I error rates for PERMANOVA and
+   PERMDISP under unperturbed abundances and uninformative random embeddings.
+
+```{r libs}
+library(embedome)
+library(ggplot2)
+library(vegan)
+```
+
+# Simulation setup
+
+Each replicate draws 20 samples (`10` Group A, `10` Group B, negative-binomial
+counts around depth $2 \times 10^4$) over the prokaryotic CATH v4.3 FunFam
+domain catalog [@sillitoe2021cath; @das2015funfam] (`curated/simulation_cath.rds`,
+deduplicated below 50% sequence identity). Every sample shares the same
+log-normal baseline proteome ($1 - \rho$); each Group-A sample places share
+$\rho$ on a **distinct** domain of one FunFam, and each Group-B sample places
+share $\rho$ on a **distinct** domain of a second FunFam with matched baseline
+abundances.
+
+```{r setup-sim}
+cath <- readRDS(file.path("curated", "simulation_cath.rds"))
+proteins <- cath$proteins
+proteins_tmvec2 <- cath$proteins_tmvec2
+ann <- cath$annotation
+id_col <- if ("domain" %in% names(ann)) "domain" else "protein"
+ids_all <- ann[[id_col]]
+fams_10 <- names(which(table(ann$family) >= 10L))
+
+sim_contrast <- function(rho, seed) {
+    set.seed(seed)
+    chosen <- sample(fams_10, 2L)
+    pair_doms <- vapply(chosen, function(f) {
+        sample(ids_all[ann$family == f], 10L)
+    }, character(10L))
+    pi <- setNames(rlnorm(length(ids_all), 0, 1.2), ids_all)
+    pi[pair_doms[, 2L]] <- pi[pair_doms[, 1L]]
+    pi <- pi / sum(pi)
+
+    n <- 20L
+    s <- rlnorm(n, 0, 0.25)
+    e <- rlnorm(length(ids_all), 0, 0.5)
+    p <- matrix((1 - rho) * pi, n, length(ids_all), byrow = TRUE,
+        dimnames = list(c(sprintf("A%02d", 1:10), sprintf("B%02d", 1:10)),
+            ids_all))
+    spiked <- c(pair_doms[, 1L], pair_doms[, 2L])
+    p[cbind(seq_len(n), match(spiked, ids_all))] <-
+        p[cbind(seq_len(n), match(spiked, ids_all))] + rho
+    mu <- s * 2e4 * p
+    phi <- (0.1 + 1 / mu) * rep(e, each = n)
+    cts <- matrix(rnbinom(length(mu), mu = mu, size = 1 / phi), n,
+        dimnames = dimnames(p))
+    list(counts = cts, group = factor(rep(c("A", "B"), each = 10L)))
+}
+```
+
+# 1. Power across perturbation shares
+
+```{r power-plot, fig.alt = "PERMANOVA detection power across perturbation shares rho"}
+S_cath <- protein_similarity(proteins,
+    n_cores = BiocParallel::multicoreWorkers(), progress = FALSE)
+set.seed(1)
+bins_cath <- bin_proteins(S_cath)
+mm30_bins <- list(
+    clusters = split(ids_all, ann$mmseqs30),
+    membership = setNames(ann$mmseqs30, ids_all)
+)
+
+rhos <- c(0.005, 0.01, 0.02, 0.05)
+power_rows <- do.call(rbind, lapply(rhos, function(rho) {
+    do.call(rbind, lapply(seq_len(30L), function(r) {
+        sim <- sim_contrast(rho = rho, seed = 2000L + r)
+        rel <- sim$counts / rowSums(sim$counts)
+        d_list <- list(
+            `MMD (tmvec2)` = sample_mmd(sim$counts, proteins_tmvec2),
+            `MMD (tmvec)` = sample_mmd(sim$counts, proteins),
+            `Bray-Curtis (embedome bins)` = vegdist(
+                bin_glom(rel, bins_cath), "bray"),
+            `Bray-Curtis (MMseqs2 30%)` = vegdist(
+                bin_glom(rel, mm30_bins), "bray"),
+            `Bray-Curtis (protein)` = vegdist(rel, "bray")
+        )
+        do.call(rbind, lapply(names(d_list), function(m) {
+            ad <- adonis2(d_list[[m]] ~ sim$group, permutations = 199)
+            data.frame(rho = rho, method = m, p = ad$`Pr(>F)`[1])
+        }))
+    }))
+}))
+
+agg_pow <- aggregate(cbind(power = p < 0.05) ~ rho + method,
+    data = power_rows, FUN = mean)
+m_levels <- c("MMD (tmvec2)", "MMD (tmvec)", "Bray-Curtis (embedome bins)",
+    "Bray-Curtis (MMseqs2 30%)", "Bray-Curtis (protein)")
+agg_pow$method <- factor(agg_pow$method, m_levels)
+
+ggplot(agg_pow, aes(rho * 100, power, colour = method)) +
+    geom_line(linewidth = 0.85) + geom_point(size = 2.2) +
+    scale_y_continuous(limits = c(0, 1)) +
+    labs(x = "Enriched family share (%)", y = "Power (p < 0.05)",
+        colour = NULL) +
+    theme_minimal()
+```
+
+Protein-level Bray-Curtis misses the shift because no enriched accession is
+shared across samples, and MMseqs2 30% loses remote homologs below 30% identity.
+`sample_mmd()` matches bin-level Bray-Curtis across perturbation shares directly
+from continuous embeddings, without needing sequence alignments or clustering.
+
+# 2. Null calibration
+
+Across $R = 100$ independent null replicates under (i) no functional shift
+($\rho = 0\%$, true `tmvec2` and `tmvec` embeddings) and (ii) $\rho = 5\%$
+sample-specific spikes with isotropic Gaussian noise embeddings, empirical
+false-positive rates for both PERMANOVA and PERMDISP remain at or near the
+nominal $\alpha = 5\%$ level:
+
+```{r null-check}
+run_null <- function(rho, x_base, random_embed, label) {
+    p_mat <- vapply(seq_len(100L), function(r) {
+        sim <- sim_contrast(rho = rho, seed = 1000L + r)
+        x_use <- x_base
+        if (random_embed) {
+            set.seed(5000L + r)
+            Z0 <- matrix(rnorm(length(x_use) * 64L), length(x_use), 64L)
+            S4Vectors::mcols(x_use)$embedding <- Z0 / sqrt(rowSums(Z0^2))
+        }
+        Dk <- sample_mmd(sim$counts, x_use)
+        c(PERMANOVA = adonis2(Dk ~ sim$group, permutations = 199)$`Pr(>F)`[1],
+          PERMDISP = permutest(betadisper(Dk, sim$group),
+              permutations = 199)$tab[1, "Pr(>F)"])
+    }, numeric(2))
+    data.frame(
+        scenario = label,
+        PERMANOVA = sprintf("%.1f%% (%d/%d)",
+            100 * mean(p_mat["PERMANOVA", ] < 0.05),
+            sum(p_mat["PERMANOVA", ] < 0.05), ncol(p_mat)),
+        PERMDISP = sprintf("%.1f%% (%d/%d)",
+            100 * mean(p_mat["PERMDISP", ] < 0.05),
+            sum(p_mat["PERMDISP", ] < 0.05), ncol(p_mat)),
+        stringsAsFactors = FALSE
+    )
+}
+
+fpr_tab <- rbind(
+    run_null(0, proteins_tmvec2, FALSE, "Abundance null (rho = 0%, tmvec2)"),
+    run_null(0, proteins, FALSE, "Abundance null (rho = 0%, tmvec)"),
+    run_null(0.05, proteins_tmvec2, TRUE, "Random-embedding null (rho = 5%, noise)")
+)
+colnames(fpr_tab) <- c("Null scenario", "PERMANOVA FPR (nominal 5.0%)",
+    "PERMDISP FPR (nominal 5.0%)")
+knitr::kable(fpr_tab, row.names = FALSE)
+```
+
+```{r session}
+sessionInfo()
+```
+
+# References {-}

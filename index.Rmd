@@ -1,0 +1,102 @@
+---
+title: "embedome"
+subtitle: "Comparing proteins and metaproteomes in protein embedding space"
+---
+
+Identity-based measures compare proteins only by accession. Protein-level
+Bray-Curtis, for example, treats two different accessions as unrelated even
+when they share fold and function. Two metaproteomes can therefore hold
+different accessions yet carry similar structural or functional protein
+repertoires.
+
+`embedome` embeds protein catalogs in pretrained sequence or structural
+representation space for two independent tasks:
+
+**A. Comparing samples.** Each sample is represented as a power-weighted
+distribution of its proteins in representation space (Hellinger-weighted by
+default, `alpha = 0.5`). `sample_mmd()` compares those distributions by maximum
+mean discrepancy (MMD) under a data-driven multi-scale Gaussian kernel — using
+either **ESM-2** sequence embeddings (`"esm2-8m"`, `"esm2-150m"`, `"esm2-650m"`,
+providing a tree-free metaproteomic counterpart to Generalized/Weighted UniFrac
+across unrelated gene families) or **TM-Vec 2 / TM-Vec** structure-calibrated
+embeddings (`"tmvec2"` default, ~210 MB; high-capacity `"tmvec"` over
+ProtT5-XL; and the ~10 MB BiLSTM student `"tmvec2s"`, capturing fold-level
+conservation even when sequences diverge below `<25%` identity).
+
+**B. Grouping proteins.** `protein_similarity()` reuses structure-calibrated
+embeddings (`tmvec2`, `tmvec`, or `tmvec2s`, whose pairwise cosine similarity
+predicts structural TM-score) to screen candidate pairs for shared global fold (`min_sim = 0.5`) and compatible sequence length
+(`min_length_ratio = 0.5`) — skipping ~95% of all-pairs alignments and blocking
+multi-domain fusion chaining — verifies homology by local alignment E-value
+(`max_evalue = 0.01`, or `Inf` for fast alignment-free mode), and weights
+surviving edges by topological overlap times similarity. `bin_proteins()`
+partitions the sparse graph with the Leiden algorithm, and `bin_glom()` sums
+protein counts within each bin for differential abundance testing.
+
+# Documentation
+
+**[Get started](embedome.html)**: the package vignette on a symmetric two-COG
+remote-homology dataset (`GrpE` vs `TpiA`, `<30%` sequence identity):
+embeddings, protein bins, beta diversity and `limma-voom` differential
+abundance.
+
+**[Reference](reference.html)**: mathematical definitions and usage of every
+`embedome` function, including `embed_proteins()`, `sample_mmd()`,
+`protein_similarity()`, `bin_proteins()`, `bin_glom()`, and the four QC plots
+(`plot_embedding_qc()`, `plot_tsne()`, `plot_bin_similarity()`, `plot_pcoa()`).
+
+**[Beta diversity](beta_benchmark.html)**: statistical power across
+perturbation shares and Type-I error calibration of `sample_mmd()` against
+protein-level, MMseqs2-cluster and bin-level Bray-Curtis on `<50%`-id CATH
+FunFams.
+
+**[Clustering](clustering.html)**: `embedome` Leiden bins compared against
+MMseqs2 30% clusters, pure E-value graphs, and alignment-free TM-Vec graphs
+under identical Leiden parameters across **NCBI COG 2024**, **CATH v4.3
+FunFams**, and **UniProtKB/Swiss-Prot Experimental EC4** (`ECO:0000269`).
+
+**[Case study](case_study.html)**: a mouse gut metaproteomics analysis across
+six dietary protein sources and a paired 20% yeast vs 20% casein comparison:
+beta diversity, catalog QC, protein bins, and bin-level differential abundance
+with `limma-voom`.
+
+# Installation {#installation}
+
+`embedome` is an R package (R >= 4.5). Install the Bioconductor dependencies
+and then the development version from GitHub:
+
+```r
+if (!requireNamespace("BiocManager", quietly = TRUE))
+    install.packages("BiocManager")
+BiocManager::install(c("basilisk", "BiocFileCache", "BiocParallel",
+    "Biostrings", "igraph", "limma", "pwalign", "S4Vectors"))
+if (!requireNamespace("remotes", quietly = TRUE))
+    install.packages("remotes")
+remotes::install_github("Yixuan39/embedome", dependencies = TRUE)
+```
+
+`embed_proteins()` runs its models in a version-pinned Python environment
+that `embedome` creates and manages itself through `basilisk`. Python, conda
+and git do not need to be installed, on Windows, macOS or Linux: the first
+call downloads a standalone Python and the pinned packages (up to a few GB,
+once). Model weights are downloaded on first use.
+
+```r
+library(embedome)
+proteins <- embed_proteins("proteins.fasta") # default model: "tmvec2"
+
+D <- sample_mmd(counts, proteins)            # samples x samples dist
+vegan::adonis2(D ~ group, data = metadata)
+plot_pcoa(D, color = metadata$group)
+
+S <- protein_similarity(proteins)            # sparse similarity graph
+set.seed(1)                                  # Leiden is randomised
+bins <- bin_proteins(S)                      # protein bins
+bin_counts <- bin_glom(counts, bins)         # samples x bins counts
+```
+
+# Source
+
+Package source, issues and the package vignette:
+[github.com/Yixuan39/embedome](https://github.com/Yixuan39/embedome). MIT
+licence.
