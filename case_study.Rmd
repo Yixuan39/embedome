@@ -15,7 +15,7 @@ knitr::opts_chunk$set(
 This page runs the `embedome` workflow on a published metaproteome: beta
 diversity with `sample_mmd()`, catalog quality control, homology-verified
 protein bins, and bin-level differential abundance with `limma-voom`
-[@law2014voom; @ritchie2015limma; @hinzke2026metaproteomics].
+[@law2014voom; @ritchie2015limma].
 
 ```{r libs}
 library(embedome)
@@ -169,14 +169,10 @@ table(cut(sizes, c(0, 1, 2, 5, 10, 50, Inf),
 
 # Differential abundance with `limma-voom`
 
-`bin_glom()` sums raw spectral counts within each bin. Benchmarking across >110
-statistical pipelines on defined metaproteomes recommends `limma-voom` with
-empirical-Bayes moderation for spectral-count datasets (whereas continuous
-intensity/LFQ datasets should use `limma` without `voom` on log-intensities, and
-CLR transformations reduced sensitivity) [@law2014voom; @ritchie2015limma;
-@hinzke2026metaproteomics]. Using full-table library sizes
-(`rowSums(bin_counts)`), we test bins present in $\ge 10\%$ of samples with a
-paired model (`~ subject + diet`):
+`bin_glom()` sums raw spectral counts within each bin. Using full-table library
+sizes (`rowSums(bin_counts)`), we test bins present in $\ge 10\%$ of samples
+with a paired model (`~ subject + diet`) via `limma::voom()` and
+`limma::eBayes()` [@law2014voom; @ritchie2015limma]:
 
 ```{r da}
 bin_counts <- bin_glom(counts_yc, bins)

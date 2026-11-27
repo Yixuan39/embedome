@@ -389,8 +389,7 @@ metaproteome: beta diversity with <code>sample_mmd()</code>, catalog
 quality control, homology-verified protein bins, and bin-level
 differential abundance with <code>limma-voom</code> <span
 class="citation">(<a href="#ref-law2014voom">Law et al. 2014</a>; <a
-href="#ref-ritchie2015limma">Ritchie et al. 2015</a>; <a
-href="#ref-hinzke2026metaproteomics">Hinzke et al. 2026</a>)</span>.</p>
+href="#ref-ritchie2015limma">Ritchie et al. 2015</a>)</span>.</p>
 <pre class="r"><code>library(embedome)
 library(ggplot2)
 library(patchwork)
@@ -571,17 +570,12 @@ table(cut(sizes, c(0, 1, 2, 5, 10, 50, Inf),
 <div id="differential-abundance-with-limma-voom" class="section level1">
 <h1>Differential abundance with <code>limma-voom</code></h1>
 <p><code>bin_glom()</code> sums raw spectral counts within each bin.
-Benchmarking across &gt;110 statistical pipelines on defined
-metaproteomes recommends <code>limma-voom</code> with empirical-Bayes
-moderation for spectral-count datasets (whereas continuous intensity/LFQ
-datasets should use <code>limma</code> without <code>voom</code> on
-log-intensities, and CLR transformations reduced sensitivity) <span
-class="citation">(<a href="#ref-law2014voom">Law et al. 2014</a>; <a
-href="#ref-ritchie2015limma">Ritchie et al. 2015</a>; <a
-href="#ref-hinzke2026metaproteomics">Hinzke et al. 2026</a>)</span>.
 Using full-table library sizes (<code>rowSums(bin_counts)</code>), we
 test bins present in <span class="math inline">\(\ge 10\%\)</span> of
-samples with a paired model (<code>~ subject + diet</code>):</p>
+samples with a paired model (<code>~ subject + diet</code>) via
+<code>limma::voom()</code> and <code>limma::eBayes()</code> <span
+class="citation">(<a href="#ref-law2014voom">Law et al. 2014</a>; <a
+href="#ref-ritchie2015limma">Ritchie et al. 2015</a>)</span>:</p>
 <pre class="r"><code>bin_counts &lt;- bin_glom(counts_yc, bins)
 lib_sizes &lt;- rowSums(bin_counts)
 seen &lt;- colMeans(bin_counts &gt; 0) &gt;= 0.1
@@ -925,13 +919,6 @@ al. 2025. <span>“Dietary Protein Source Alters Gut Microbiota
 Composition and Function.”</span> <em>The ISME Journal</em> 19 (1):
 wraf048. <a
 href="https://doi.org/10.1093/ismejo/wraf048">https://doi.org/10.1093/ismejo/wraf048</a>.
-</div>
-<div id="ref-hinzke2026metaproteomics" class="csl-entry">
-Hinzke, Tjorven, Benoit J. Kunath, J. Alfredo Blakeley-Ruiz, et al.
-2026. <span>“Comprehensive Evaluation of Statistical Approaches for
-Differential Metaproteomics.”</span> <em>bioRxiv</em>, ahead of print.
-<a
-href="https://doi.org/10.64898/2025.12.10.693402">https://doi.org/10.64898/2025.12.10.693402</a>.
 </div>
 <div id="ref-law2014voom" class="csl-entry">
 Law, Charity W., Yunshun Chen, Wei Shi, and Gordon K. Smyth. 2014.
