@@ -443,21 +443,27 @@ bin_proteins <- function(S, resolution = 0.05) {
     )
 }
 
-#' Sum protein counts within bins
+#' Aggregate protein abundances within bins
 #'
 #' Collapses a sample-by-protein table (or a protein-by-sample
-#' `SummarizedExperiment`) to bin level by summing each bin's members, as
-#' `tax_glom()` in phyloseq does for taxa, so totals per sample are unchanged.
-#' Use the raw counts for count-based differential abundance.
+#' `SummarizedExperiment`) to bin level by summing each bin's members on the
+#' linear scale, as `tax_glom()` in phyloseq does for taxa, so observed sample
+#' totals are unchanged. Pass either raw spectral/PSM counts (for count-based
+#' `limma::voom()`) or linear precursor/LFQ intensities (before sample-scale
+#' normalisation, setting undetected `0`s to `NA`, and `log2` transformation
+#' for `limma::eBayes(..., trend = TRUE)`). Never pass already log-transformed
+#' values. Missing entries (`NA`) are ignored when summing detected members of
+#' a bin, while sample-bin cells with no non-`NA` member remain `NA`.
 #'
-#' @param counts Numeric matrix or sparse `Matrix` (samples in rows, proteins
-#'   in columns named as in `bins`), or a `SummarizedExperiment` (proteins in
-#'   rows, samples in columns).
+#' @param counts Non-negative numeric matrix or sparse `Matrix` (samples in
+#'   rows, proteins in columns named as in `bins`), or a `SummarizedExperiment`
+#'   (proteins in rows, samples in columns), holding raw counts or linear
+#'   intensities.
 #' @param bins Result of [bin_proteins()].
-#' @return Samples-by-bins matrix (sparse if `counts` is), or a bin-by-sample
-#'   `SummarizedExperiment` preserving `colData` and storing `representative`
-#'   and `n_proteins` in `rowData`, with the bins that hold at least one
-#'   protein of `counts` in `bins` order.
+#' @return Samples-by-bins matrix (sparse if `counts` is sparse and has no
+#'   `NA`s), or a bin-by-sample `SummarizedExperiment` preserving `colData` and
+#'   storing `representative` and `n_proteins` in `rowData`, with the bins that
+#'   hold at least one protein of `counts` in `bins` order.
 #' @examples
 #' x <- Biostrings::AAStringSet(c(p1 = "MKVLAA", p2 = "MKVLAG", p3 = "WWPPGG"))
 #' S4Vectors::mcols(x)$embedding <- rbind(c(1, 0), c(0.95, 0.05), c(0, 1))
@@ -473,15 +479,27 @@ bin_glom <- function(counts, bins) {
     if (inherits(counts, "SummarizedExperiment")) {
         return(.bin_glom_se(counts, bins))
     }
-    if (inherits(counts, "sparseMatrix")) {
+    is_sp <- inherits(counts, "sparseMatrix")
+    if (is_sp) {
         if (!inherits(counts, "dMatrix")) {
             stop("`counts` must be numeric.", call. = FALSE)
         }
+        vals <- counts@x
     } else {
         counts <- as.matrix(counts)
         if (!is.numeric(counts)) {
             stop("`counts` must be numeric.", call. = FALSE)
         }
+        vals <- counts
+    }
+    if (any(is.infinite(vals) | is.nan(vals))) {
+        stop("`counts` must not contain Inf or NaN.", call. = FALSE)
+    }
+    if (any(vals < 0, na.rm = TRUE)) {
+        stop(
+            "`counts` must be non-negative (pass raw counts or linear ",
+            "intensities, not log-transformed values).", call. = FALSE
+        )
     }
     ids <- colnames(counts)
     .check_ids(ids, "Protein")
@@ -498,6 +516,15 @@ bin_glom <- function(counts, bins) {
         dims = c(length(ids), nlevels(bin)),
         dimnames = list(ids, levels(bin))
     )
+    if (anyNA(vals)) {
+        dense <- as.matrix(counts)
+        obs <- !is.na(dense)
+        dense[!obs] <- 0
+        out <- as.matrix(dense %*% A)
+        n_obs <- as.matrix((obs * 1) %*% A)
+        out[n_obs == 0] <- NA_real_
+        return(out)
+    }
     out <- counts %*% A
-    if (inherits(counts, "sparseMatrix")) out else as.matrix(out)
+    if (is_sp) out else as.matrix(out)
 }

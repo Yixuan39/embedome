@@ -14,8 +14,9 @@ gives an \code{AAStringSet} with the embeddings in \code{mcols()}.
 candidate fold matches, length compatibility, optional alignment E-value
 verification and shared-nearest-neighbour topological overlap.
 \code{\link[=bin_proteins]{bin_proteins()}} groups proteins into structural bins by Leiden clustering
-of it; \code{\link[=bin_glom]{bin_glom()}} sums a count table or \code{SummarizedExperiment} to those
-bins. \code{\link[=plot_embedding_qc]{plot_embedding_qc()}} summarises nearest-neighbour similarities across
+of it; \code{\link[=bin_glom]{bin_glom()}} sums a count or linear intensity table (or
+\code{SummarizedExperiment}) to those bins. \code{\link[=plot_embedding_qc]{plot_embedding_qc()}} summarises
+nearest-neighbour similarities across
 a catalog, \code{\link[=plot_tsne]{plot_tsne()}} maps the embeddings, \code{\link[=plot_bin_similarity]{plot_bin_similarity()}} shows
 the pairwise similarities inside one bin, and \code{\link[=plot_pcoa]{plot_pcoa()}} plots principal
 coordinates of sample distances.

@@ -7,8 +7,9 @@
 #' candidate fold matches, length compatibility, optional alignment E-value
 #' verification and shared-nearest-neighbour topological overlap.
 #' [bin_proteins()] groups proteins into structural bins by Leiden clustering
-#' of it; [bin_glom()] sums a count table or `SummarizedExperiment` to those
-#' bins. [plot_embedding_qc()] summarises nearest-neighbour similarities across
+#' of it; [bin_glom()] sums a count or linear intensity table (or
+#' `SummarizedExperiment`) to those bins. [plot_embedding_qc()] summarises
+#' nearest-neighbour similarities across
 #' a catalog, [plot_tsne()] maps the embeddings, [plot_bin_similarity()] shows
 #' the pairwise similarities inside one bin, and [plot_pcoa()] plots principal
 #' coordinates of sample distances.

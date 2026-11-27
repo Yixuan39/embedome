@@ -337,6 +337,20 @@ test_that("bin_glom sums members and conserves totals", {
     expect_error(bin_glom(counts, list(clusters = 1)), "bin_proteins")
     lsparse <- Matrix::Matrix(counts > 0, sparse = TRUE)
     expect_error(bin_glom(lsparse, out), "numeric")
+    expect_error(bin_glom(counts - 100, out), "non-negative")
+    bad_inf <- counts
+    bad_inf[1, 1] <- Inf
+    expect_error(bin_glom(bad_inf, out), "Inf or NaN")
+
+    # LFQ intensity matrices with NA for undetected proteins sum observed
+    # members linearly while keeping wholly undetected sample-bin cells as NA
+    lfq <- counts * 1e6
+    lfq[1, out$clusters$bin1[-1]] <- NA_real_
+    lfq[2, out$clusters$bin1] <- NA_real_
+    agg_lfq <- bin_glom(lfq, out)
+    expect_equal(agg_lfq[1, "bin1"], lfq[1, out$clusters$bin1[1]])
+    expect_true(is.na(agg_lfq[2, "bin1"]))
+    expect_equal(rowSums(agg_lfq, na.rm = TRUE), rowSums(lfq, na.rm = TRUE))
 
     if (requireNamespace("SummarizedExperiment", quietly = TRUE)) {
         se <- SummarizedExperiment::SummarizedExperiment(

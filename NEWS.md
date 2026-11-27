@@ -13,6 +13,7 @@
   samples over 120 NCBI COG 2024 proteins with precomputed TM-Vec embeddings,
   symmetrically contrasting GrpE (`COG0576`, group A) and TpiA (`COG0149`,
   group B) across 20 distinct 30%-identity sequence clusters. Covers
-  embeddings, catalog QC, protein bins, beta diversity and `limma-voom`
-  differential abundance. `inst/extdata` ships the dataset's FASTA and an
+  embeddings, catalog QC, protein bins, beta diversity and `limma`
+  differential abundance across spectral counts (`limma-voom`) and LFQ
+  intensities (`limma-trend`). `inst/extdata` ships the dataset's FASTA and an
   example of each input file (FASTA, counts, sample metadata).

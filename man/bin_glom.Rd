@@ -2,28 +2,34 @@
 % Please edit documentation in R/binning.R
 \name{bin_glom}
 \alias{bin_glom}
-\title{Sum protein counts within bins}
+\title{Aggregate protein abundances within bins}
 \usage{
 bin_glom(counts, bins)
 }
 \arguments{
-\item{counts}{Numeric matrix or sparse \code{Matrix} (samples in rows, proteins
-in columns named as in \code{bins}), or a \code{SummarizedExperiment} (proteins in
-rows, samples in columns).}
+\item{counts}{Non-negative numeric matrix or sparse \code{Matrix} (samples in
+rows, proteins in columns named as in \code{bins}), or a \code{SummarizedExperiment}
+(proteins in rows, samples in columns), holding raw counts or linear
+intensities.}
 
 \item{bins}{Result of \code{\link[=bin_proteins]{bin_proteins()}}.}
 }
 \value{
-Samples-by-bins matrix (sparse if \code{counts} is), or a bin-by-sample
-\code{SummarizedExperiment} preserving \code{colData} and storing \code{representative}
-and \code{n_proteins} in \code{rowData}, with the bins that hold at least one
-protein of \code{counts} in \code{bins} order.
+Samples-by-bins matrix (sparse if \code{counts} is sparse and has no
+\code{NA}s), or a bin-by-sample \code{SummarizedExperiment} preserving \code{colData} and
+storing \code{representative} and \code{n_proteins} in \code{rowData}, with the bins that
+hold at least one protein of \code{counts} in \code{bins} order.
 }
 \description{
 Collapses a sample-by-protein table (or a protein-by-sample
-\code{SummarizedExperiment}) to bin level by summing each bin's members, as
-\code{tax_glom()} in phyloseq does for taxa, so totals per sample are unchanged.
-Use the raw counts for count-based differential abundance.
+\code{SummarizedExperiment}) to bin level by summing each bin's members on the
+linear scale, as \code{tax_glom()} in phyloseq does for taxa, so observed sample
+totals are unchanged. Pass either raw spectral/PSM counts (for count-based
+\code{limma::voom()}) or linear precursor/LFQ intensities (before sample-scale
+normalisation, setting undetected \code{0}s to \code{NA}, and \code{log2} transformation
+for \code{limma::eBayes(..., trend = TRUE)}). Never pass already log-transformed
+values. Missing entries (\code{NA}) are ignored when summing detected members of
+a bin, while sample-bin cells with no non-\code{NA} member remain \code{NA}.
 }
 \examples{
 x <- Biostrings::AAStringSet(c(p1 = "MKVLAA", p2 = "MKVLAG", p3 = "WWPPGG"))

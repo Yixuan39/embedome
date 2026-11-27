@@ -38,9 +38,10 @@ The embeddings serve two tasks that do not depend on each other:
   maximum mean discrepancy (MMD) between power-weighted distributions over the
   embeddings. This needs no alignments and no bins.
 
-`bin_glom()` then sums a count table (or `SummarizedExperiment`) within bins so
-count-aware differential abundance models such as `limma::voom()` can test
-functional bins instead of single accessions.
+`bin_glom()` then aggregates a count or linear intensity table (or
+`SummarizedExperiment`) within bins so `limma` can test functional bins instead
+of single accessions (`limma-voom` for spectral counts; `limma-trend` for LFQ
+intensities).
 
 ## Symmetric simulated data
 
@@ -253,15 +254,24 @@ ggplot(pcoa_df, aes(PCo1, PCo2, colour = label)) +
     theme_minimal()
 ```
 
-# Differential abundance with `limma-voom`
+# Differential abundance with `limma`
 
-`bin_glom()` sums raw spectral/PSM counts within each bin while preserving
-sample library sizes. Using `limma::voom()` precision weights and
-`limma::eBayes()` empirical-Bayes moderation (Law et al. 2014; Ritchie et al.
-2015), with `lib.size = rowSums(m)` computed before prevalence filtering, avoids
-`+1` pseudocount distortions across sparse bins (for continuous intensity/AUC
-tables, apply `limma::lmFit()` and `eBayes(trend = TRUE)` on log-transformed
-bin intensities without `voom()`):
+`bin_glom()` sums non-negative abundances on the linear scale, supporting both
+spectral-count and precursor/LFQ-intensity workflows in `limma` (Ritchie et al.
+2015) with modality-matched zero handling and empirical-Bayes variance
+moderation:
+
+- **Spectral / PSM counts (`limma-voom`)**: retain zeros (`0`), compute
+  full-table library sizes (`rowSums(bin_counts)`) before prevalence filtering,
+  and pass precision weights from `limma::voom()` (Law et al. 2014) to
+  `lmFit()` and `eBayes()`.
+- **LFQ / precursor intensities (`limma-trend`)**: sum linear intensities first
+  with `bin_glom()` (never sum `log2` values), normalise sample scales, set
+  undetected zeros (`0`) to `NA` rather than adding pseudocounts or calling
+  `voom()`, and fit `lmFit()` + `eBayes(..., trend = TRUE)` on `log2`
+  intensities.
+
+## Spectral counts (`limma-voom`)
 
 ```{r da}
 bin_counts <- bin_glom(counts, bins)
@@ -305,6 +315,71 @@ c(
     smallest_q = round(min(tt_prot$adj.P.Val), 3)
 )
 ```
+
+## LFQ intensities (`limma-trend`)
+
+In label-free intensity (LFQ / DIA) experiments, detected features span orders
+of magnitude (`1e6`--`1e9`) while undetected proteins are `0` or `NA`. Adding
+`+1` creates an artificial bimodal gap, and `voom()`'s count-based weights do
+not apply. Instead, aggregate linear intensities with `bin_glom()`, normalise
+sample totals, convert `0` to `NA` to test conditional fold changes among
+detected samples (paired with presence/absence tests when a bin is wholly
+absent from one arm), and enable `trend = TRUE` in `eBayes()`:
+
+```{r da-lfq}
+set.seed(2)
+grpe_ids <- annotation$protein[annotation$role == "GrpE"]
+tpia_ids <- annotation$protein[annotation$role == "TpiA"]
+bg_ids <- annotation$protein[annotation$role == "background"]
+
+# Each sample carries its own <30%-id GrpE and TpiA homolog on a linear LFQ
+# scale (~1e7); GrpE is 4x higher in Group A and TpiA is 4x higher in Group B
+lfq <- matrix(0, nrow(counts), ncol(counts), dimnames = dimnames(counts))
+lfq[, bg_ids] <- exp(rnorm(nrow(lfq) * length(bg_ids), log(1e7), 0.35))
+for (i in seq_len(nrow(lfq))) {
+    g_id <- grpe_ids[(i - 1L) %% length(grpe_ids) + 1L]
+    t_id <- tpia_ids[(i - 1L) %% length(tpia_ids) + 1L]
+    fc_a <- if (samples$group[i] == "A") 4 else 1
+    fc_b <- if (samples$group[i] == "B") 4 else 1
+    lfq[i, g_id] <- fc_a * exp(rnorm(1, log(1e7), 0.35))
+    lfq[i, t_id] <- fc_b * exp(rnorm(1, log(1e7), 0.35))
+}
+
+run_lfq_limma <- function(m) {
+    rel <- m / rowSums(m, na.rm = TRUE)
+    rel[rel == 0] <- NA_real_
+    grp <- factor(samples$group, c("B", "A"))
+    keep <- colSums(!is.na(rel[grp == "A", , drop = FALSE])) >= 3L &
+        colSums(!is.na(rel[grp == "B", , drop = FALSE])) >= 3L
+    y <- log2(t(rel[, keep, drop = FALSE]))
+    des <- model.matrix(~ grp)
+    tt <- topTable(
+        eBayes(lmFit(y, des), trend = TRUE),
+        coef = "grpA", number = Inf, sort.by = "P"
+    )
+    data.frame(
+        feature = rownames(tt), LFC = tt$logFC, p = tt$P.Value, q = tt$adj.P.Val
+    )
+}
+
+res_lfq_bins <- run_lfq_limma(bin_glom(lfq, bins))
+res_lfq_prot <- run_lfq_limma(lfq)
+knitr::kable(
+    transform(
+        res_lfq_bins[res_lfq_bins$q < 0.05, ],
+        LFC = round(LFC, 2),
+        p = formatC(p, format = "e", digits = 2),
+        q = formatC(q, format = "e", digits = 2)
+    ),
+    row.names = FALSE
+)
+c(protein_lfq_hits = sum(res_lfq_prot$q < 0.05))
+```
+
+Each single homolog appears in only one Group-A and one Group-B sample, leaving
+per-protein `limma-trend` untestable (`0` hits), whereas bin-level
+`limma-trend` recovers both `r grpe_bin` (`log2FC ~ +2`) and `r tpia_bin`
+(`log2FC ~ -2`) at `q < 0.05` with zero false positives.
 
 # Choosing parameters and cost
 

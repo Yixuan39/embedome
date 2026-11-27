@@ -10,7 +10,8 @@ protein embeddings and compares samples with maximum mean discrepancy (MMD),
 giving a beta-diversity metric sensitive to structural and evolutionary
 relatedness rather than exact accession identity alone. The same embeddings
 group proteins into homology-verified structural bins via Leiden clustering for
-count aggregation and differential abundance testing.
+abundance aggregation (`bin_glom()`) and `limma` differential abundance testing
+(`limma-voom` for spectral counts; `limma-trend` for LFQ intensities).
 
 Structure-calibrated models (`tmvec2` default, ~210 MB; `tmvec` over ProtT5-XL;
 and the ~10 MB BiLSTM student `tmvec2s`) predict structural TM-score via cosine
@@ -33,10 +34,11 @@ Group-B sample puts `5%` on its own `<30%`-identity `TpiA` (`COG0149`) homolog:
 | Bray-Curtis (protein) | 0.044 | 0.767 |
 | Bray-Curtis (bins) | 0.249 | 0.001 |
 
-Accession-level Bray-Curtis and per-protein `limma-voom` (`0` hits at `q < 0.05`)
-miss the shift because every enriched homolog appears in only one sample; MMD,
-bin-level Bray-Curtis, and `bin_glom()` + `limma-voom` recover both `GrpE` and
-`TpiA` cleanly (`q < 0.05`, zero false positives). See **[Get started](https://yixuan39.github.io/embedome/embedome.html)**
+Accession-level Bray-Curtis and per-protein `limma` (`0` hits at `q < 0.05`)
+miss the shift because every enriched homolog is sparse across samples; MMD,
+bin-level Bray-Curtis, and `bin_glom()` + `limma` (`limma-voom` on counts,
+`limma-trend` on LFQ intensities) recover both `GrpE` and `TpiA` cleanly
+(`q < 0.05`, zero false positives). See **[Get started](https://yixuan39.github.io/embedome/embedome.html)**
 and the **[documentation and benchmark site](https://yixuan39.github.io/embedome/)**
 for function reference, MMD power/null benchmarks, COG/CATH/EC4 clustering
 benchmarks, and a mouse gut metaproteomics case study.
