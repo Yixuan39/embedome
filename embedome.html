@@ -14,7 +14,7 @@
 
 <title>Structure-aware beta diversity and protein bins with embedome</title>
 
-<script src="site_libs/header-attrs-2.32/header-attrs.js"></script>
+<script src="site_libs/header-attrs-2.31/header-attrs.js"></script>
 <script src="site_libs/jquery-3.6.0/jquery-3.6.0.min.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link href="site_libs/bootstrap-3.3.5/css/cosmo.min.css" rel="stylesheet" />
@@ -38,6 +38,7 @@
 <script src="site_libs/highlightjs-9.12.0/highlight.js"></script>
 <link href="site_libs/font-awesome-6.5.2/css/all.min.css" rel="stylesheet" />
 <link href="site_libs/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet" />
+<link rel="icon" type="image/png" href="favicon.png" />
 
 <style type="text/css">
   code{white-space: pre-wrap;}
@@ -385,10 +386,11 @@ a sample-by-sample distance, the maximum mean discrepancy (MMD) between
 power-weighted distributions over the embeddings. This needs no
 alignments and no bins.</li>
 </ul>
-<p><code>bin_glom()</code> then sums a count table (or
-<code>SummarizedExperiment</code>) within bins so count-aware
-differential abundance models such as <code>limma::voom()</code> can
-test functional bins instead of single accessions.</p>
+<p><code>bin_glom()</code> then aggregates a count or linear intensity
+table (or <code>SummarizedExperiment</code>) within bins so
+<code>limma</code> can test functional bins instead of single accessions
+(<code>limma-voom</code> for spectral counts; <code>limma-trend</code>
+for LFQ intensities).</p>
 <div id="symmetric-simulated-data" class="section level2">
 <h2>Symmetric simulated data</h2>
 <p><code>simulate_cog</code> is a symmetric two-group simulated
@@ -717,17 +719,29 @@ ggplot(pcoa_df, aes(PCo1, PCo2, colour = label)) +
 <p><img src="embedome_files/figure-html/pcoa-1.png" alt="" width="864" /></p>
 </div>
 </div>
-<div id="differential-abundance-with-limma-voom" class="section level1">
-<h1>Differential abundance with <code>limma-voom</code></h1>
-<p><code>bin_glom()</code> sums raw spectral/PSM counts within each bin
-while preserving sample library sizes. Using <code>limma::voom()</code>
-precision weights and <code>limma::eBayes()</code> empirical-Bayes
-moderation (Law et al. 2014; Ritchie et al. 2015), with
-<code>lib.size = rowSums(m)</code> computed before prevalence filtering,
-avoids <code>+1</code> pseudocount distortions across sparse bins (for
-continuous intensity/AUC tables, apply <code>limma::lmFit()</code> and
-<code>eBayes(trend = TRUE)</code> on log-transformed bin intensities
-without <code>voom()</code>):</p>
+<div id="differential-abundance-with-limma" class="section level1">
+<h1>Differential abundance with <code>limma</code></h1>
+<p><code>bin_glom()</code> sums non-negative abundances on the linear
+scale, supporting both spectral-count and precursor/LFQ-intensity
+workflows in <code>limma</code> (Ritchie et al. 2015) with
+modality-matched zero handling and empirical-Bayes variance
+moderation:</p>
+<ul>
+<li><strong>Spectral / PSM counts (<code>limma-voom</code>)</strong>:
+retain zeros (<code>0</code>), compute full-table library sizes
+(<code>rowSums(bin_counts)</code>) before prevalence filtering, and pass
+precision weights from <code>limma::voom()</code> (Law et al. 2014) to
+<code>lmFit()</code> and <code>eBayes()</code>.</li>
+<li><strong>LFQ / precursor intensities
+(<code>limma-trend</code>)</strong>: sum linear intensities first with
+<code>bin_glom()</code> (never sum <code>log2</code> values), normalise
+sample scales, set undetected zeros (<code>0</code>) to <code>NA</code>
+rather than adding pseudocounts or calling <code>voom()</code>, and fit
+<code>lmFit()</code> + <code>eBayes(..., trend = TRUE)</code> on
+<code>log2</code> intensities.</li>
+</ul>
+<div id="spectral-counts-limma-voom" class="section level2">
+<h2>Spectral counts (<code>limma-voom</code>)</h2>
 <pre class="r"><code>bin_counts &lt;- bin_glom(counts, bins)
 
 run_voom &lt;- function(m) {
@@ -791,6 +805,99 @@ c(
 )
 #&gt; proteins_q_below_0.05            smallest_q 
 #&gt;                 0.000                 0.884</code></pre>
+</div>
+<div id="lfq-intensities-limma-trend" class="section level2">
+<h2>LFQ intensities (<code>limma-trend</code>)</h2>
+<p>In label-free intensity (LFQ / DIA) experiments, detected features
+span orders of magnitude (<code>1e6</code>–<code>1e9</code>) while
+undetected proteins are <code>0</code> or <code>NA</code>. Adding
+<code>+1</code> creates an artificial bimodal gap, and
+<code>voom()</code>’s count-based weights do not apply. Instead,
+aggregate linear intensities with <code>bin_glom()</code>, normalise
+sample totals, convert <code>0</code> to <code>NA</code> to test
+conditional fold changes among detected samples (paired with
+presence/absence tests when a bin is wholly absent from one arm), and
+enable <code>trend = TRUE</code> in <code>eBayes()</code>:</p>
+<pre class="r"><code>set.seed(2)
+grpe_ids &lt;- annotation$protein[annotation$role == &quot;GrpE&quot;]
+tpia_ids &lt;- annotation$protein[annotation$role == &quot;TpiA&quot;]
+bg_ids &lt;- annotation$protein[annotation$role == &quot;background&quot;]
+
+# Each sample carries its own &lt;30%-id GrpE and TpiA homolog on a linear LFQ
+# scale (~1e7); GrpE is 4x higher in Group A and TpiA is 4x higher in Group B
+lfq &lt;- matrix(0, nrow(counts), ncol(counts), dimnames = dimnames(counts))
+lfq[, bg_ids] &lt;- exp(rnorm(nrow(lfq) * length(bg_ids), log(1e7), 0.35))
+for (i in seq_len(nrow(lfq))) {
+    g_id &lt;- grpe_ids[(i - 1L) %% length(grpe_ids) + 1L]
+    t_id &lt;- tpia_ids[(i - 1L) %% length(tpia_ids) + 1L]
+    fc_a &lt;- if (samples$group[i] == &quot;A&quot;) 4 else 1
+    fc_b &lt;- if (samples$group[i] == &quot;B&quot;) 4 else 1
+    lfq[i, g_id] &lt;- fc_a * exp(rnorm(1, log(1e7), 0.35))
+    lfq[i, t_id] &lt;- fc_b * exp(rnorm(1, log(1e7), 0.35))
+}
+
+run_lfq_limma &lt;- function(m) {
+    rel &lt;- m / rowSums(m, na.rm = TRUE)
+    rel[rel == 0] &lt;- NA_real_
+    grp &lt;- factor(samples$group, c(&quot;B&quot;, &quot;A&quot;))
+    keep &lt;- colSums(!is.na(rel[grp == &quot;A&quot;, , drop = FALSE])) &gt;= 3L &amp;
+        colSums(!is.na(rel[grp == &quot;B&quot;, , drop = FALSE])) &gt;= 3L
+    y &lt;- log2(t(rel[, keep, drop = FALSE]))
+    des &lt;- model.matrix(~ grp)
+    tt &lt;- topTable(
+        eBayes(lmFit(y, des), trend = TRUE),
+        coef = &quot;grpA&quot;, number = Inf, sort.by = &quot;P&quot;
+    )
+    data.frame(
+        feature = rownames(tt), LFC = tt$logFC, p = tt$P.Value, q = tt$adj.P.Val
+    )
+}
+
+res_lfq_bins &lt;- run_lfq_limma(bin_glom(lfq, bins))
+res_lfq_prot &lt;- run_lfq_limma(lfq)
+knitr::kable(
+    transform(
+        res_lfq_bins[res_lfq_bins$q &lt; 0.05, ],
+        LFC = round(LFC, 2),
+        p = formatC(p, format = &quot;e&quot;, digits = 2),
+        q = formatC(q, format = &quot;e&quot;, digits = 2)
+    ),
+    row.names = FALSE
+)</code></pre>
+<table>
+<thead>
+<tr class="header">
+<th align="left">feature</th>
+<th align="right">LFC</th>
+<th align="left">p</th>
+<th align="left">q</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">bin2</td>
+<td align="right">-2.09</td>
+<td align="left">1.12e-17</td>
+<td align="left">1.07e-15</td>
+</tr>
+<tr class="even">
+<td align="left">bin1</td>
+<td align="right">1.71</td>
+<td align="left">4.26e-13</td>
+<td align="left">2.05e-11</td>
+</tr>
+</tbody>
+</table>
+<pre class="r"><code>c(protein_lfq_hits = sum(res_lfq_prot$q &lt; 0.05))
+#&gt; protein_lfq_hits 
+#&gt;                0</code></pre>
+<p>Each single homolog appears in only one Group-A and one Group-B
+sample, leaving per-protein <code>limma-trend</code> untestable
+(<code>0</code> hits), whereas bin-level <code>limma-trend</code>
+recovers both bin1 (<code>log2FC ~ +2</code>) and bin2
+(<code>log2FC ~ -2</code>) at <code>q &lt; 0.05</code> with zero false
+positives.</p>
+</div>
 </div>
 <div id="choosing-parameters-and-cost" class="section level1">
 <h1>Choosing parameters and cost</h1>
@@ -876,51 +983,48 @@ class="uri">https://doi.org/10.1038/s41598-019-41695-z</a>.</li>
 <div id="session-information" class="section level1">
 <h1>Session information</h1>
 <pre class="r"><code>sessionInfo()
-#&gt; R version 4.6.2 (2026-10-29)
-#&gt; Platform: x86_64-pc-linux-gnu
-#&gt; Running under: Ubuntu 26.04.1 LTS
+#&gt; R version 4.5.2 (2025-10-31)
+#&gt; Platform: aarch64-apple-darwin20
+#&gt; Running under: macOS 27.2.1
 #&gt; 
 #&gt; Matrix products: default
-#&gt; BLAS:   /usr/lib/x86_64-linux-gnu/openblas-pthread/libblas.so.3 
-#&gt; LAPACK: /usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblasp-r0.3.32.so;  LAPACK version 3.12.0
+#&gt; BLAS:   /System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libBLAS.dylib 
+#&gt; LAPACK: /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.1
 #&gt; 
 #&gt; locale:
-#&gt;  [1] LC_CTYPE=C.UTF-8       LC_NUMERIC=C           LC_TIME=C.UTF-8       
-#&gt;  [4] LC_COLLATE=C.UTF-8     LC_MONETARY=C.UTF-8    LC_MESSAGES=C.UTF-8   
-#&gt;  [7] LC_PAPER=C.UTF-8       LC_NAME=C              LC_ADDRESS=C          
-#&gt; [10] LC_TELEPHONE=C         LC_MEASUREMENT=C.UTF-8 LC_IDENTIFICATION=C   
+#&gt; [1] C.UTF-8/C.UTF-8/C.UTF-8/C/C.UTF-8/C.UTF-8
 #&gt; 
-#&gt; time zone: UTC
-#&gt; tzcode source: system (glibc)
+#&gt; time zone: America/New_York
+#&gt; tzcode source: internal
 #&gt; 
 #&gt; attached base packages:
 #&gt; [1] stats     graphics  grDevices utils     datasets  methods   base     
 #&gt; 
 #&gt; other attached packages:
-#&gt; [1] limma_3.68.5    ggplot2_4.0.4   vegan_2.7-8     permute_0.10-1 
+#&gt; [1] limma_3.66.0    ggplot2_4.0.3   vegan_2.7-5     permute_0.9-10 
 #&gt; [5] embedome_0.99.0
 #&gt; 
 #&gt; loaded via a namespace (and not attached):
-#&gt;  [1] sass_0.5.0          generics_0.1.4      lattice_0.23-1     
+#&gt;  [1] sass_0.4.10         generics_0.1.4      lattice_0.22-9     
 #&gt;  [4] digest_0.6.39       magrittr_2.0.5      evaluate_1.0.5     
-#&gt;  [7] grid_4.6.2          RColorBrewer_1.1-3  fastmap_1.2.0      
-#&gt; [10] jsonlite_2.0.0      Matrix_1.7-6        mgcv_1.9-4         
-#&gt; [13] viridisLite_0.4.3   scales_1.4.0        Biostrings_2.80.2  
+#&gt;  [7] grid_4.5.2          RColorBrewer_1.1-3  fastmap_1.2.0      
+#&gt; [10] jsonlite_2.0.0      Matrix_1.7-5        mgcv_1.9-4         
+#&gt; [13] viridisLite_0.4.3   scales_1.4.0        Biostrings_2.78.0  
 #&gt; [16] codetools_0.2-20    jquerylib_0.1.4     cli_3.6.6          
-#&gt; [19] rlang_1.3.0         crayon_1.5.3        XVector_0.52.0     
-#&gt; [22] splines_4.6.2       withr_3.0.3         cachem_1.1.0       
-#&gt; [25] yaml_2.3.12         otel_0.3.0          tools_4.6.2        
-#&gt; [28] parallel_4.6.2      BiocParallel_1.46.0 dplyr_1.2.1        
-#&gt; [31] BiocGenerics_0.58.1 vctrs_0.7.3         R6_2.6.1           
-#&gt; [34] stats4_4.6.2        lifecycle_1.0.5     pwalign_1.8.0      
-#&gt; [37] Seqinfo_1.2.0       S4Vectors_0.50.3    IRanges_2.46.0     
-#&gt; [40] MASS_7.3-66         cluster_2.1.8.3     pkgconfig_2.0.3    
-#&gt; [43] bslib_0.12.0        pillar_1.11.1       gtable_0.3.6       
-#&gt; [46] glue_1.8.1          statmod_1.5.2       xfun_0.62          
-#&gt; [49] tibble_3.3.1        tidyselect_1.2.1    knitr_1.52         
-#&gt; [52] farver_2.1.2        igraph_2.3.4        htmltools_0.5.9    
-#&gt; [55] nlme_3.1-171        labeling_0.4.3      rmarkdown_2.32     
-#&gt; [58] compiler_4.6.2      S7_1.0.0</code></pre>
+#&gt; [19] rlang_1.3.0         crayon_1.5.3        XVector_0.50.0     
+#&gt; [22] splines_4.5.2       withr_3.0.3         cachem_1.1.0       
+#&gt; [25] yaml_2.3.12         otel_0.2.0          tools_4.5.2        
+#&gt; [28] parallel_4.5.2      BiocParallel_1.44.0 dplyr_1.2.1        
+#&gt; [31] BiocGenerics_0.56.0 vctrs_0.7.3         R6_2.6.1           
+#&gt; [34] stats4_4.5.2        lifecycle_1.0.5     pwalign_1.6.0      
+#&gt; [37] Seqinfo_1.0.0       S4Vectors_0.48.1    IRanges_2.44.0     
+#&gt; [40] MASS_7.3-65         cluster_2.1.8.2     pkgconfig_2.0.3    
+#&gt; [43] bslib_0.11.0        pillar_1.11.1       gtable_0.3.6       
+#&gt; [46] glue_1.8.1          statmod_1.5.2       xfun_0.58          
+#&gt; [49] tibble_3.3.1        tidyselect_1.2.1    knitr_1.51         
+#&gt; [52] farver_2.1.2        igraph_2.3.1        htmltools_0.5.9    
+#&gt; [55] nlme_3.1-169        labeling_0.4.3      rmarkdown_2.31     
+#&gt; [58] compiler_4.5.2      S7_0.2.2</code></pre>
 </div>
 
 

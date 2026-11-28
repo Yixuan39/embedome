@@ -3,6 +3,9 @@ title: "Case study"
 subtitle: "Mouse gut metaproteomes across a dietary-protein series"
 bibliography: references.bib
 link-citations: true
+output:
+  html_document:
+    code_folding: show
 ---
 
 ```{r setup, include = FALSE}
@@ -14,8 +17,8 @@ knitr::opts_chunk$set(
 
 This page runs the `embedome` workflow on a published metaproteome: beta
 diversity with `sample_mmd()`, catalog quality control, homology-verified
-protein bins, and bin-level differential abundance with `limma-voom`
-[@law2014voom; @ritchie2015limma].
+protein bins, and bin-level differential abundance with `limma` (`limma-voom`
+for spectral counts) [@law2014voom; @ritchie2015limma].
 
 ```{r libs}
 library(embedome)
@@ -167,12 +170,17 @@ table(cut(sizes, c(0, 1, 2, 5, 10, 50, Inf),
     labels = c("1", "2", "3-5", "6-10", "11-50", ">50")))
 ```
 
-# Differential abundance with `limma-voom`
+# Differential abundance with `limma` (`limma-voom`)
 
-`bin_glom()` sums raw spectral counts within each bin. Using full-table library
-sizes (`rowSums(bin_counts)`), we test bins present in $\ge 10\%$ of samples
-with a paired model (`~ subject + diet`) via `limma::voom()` and
-`limma::eBayes()` [@law2014voom; @ritchie2015limma]:
+Because this study quantifies proteins by discrete spectral counting, `bin_glom()`
+sums raw PSM counts within each bin and `limma::voom()` + `limma::eBayes()`
+[@law2014voom; @ritchie2015limma] retain zeros with count-based precision
+weights (for continuous LFQ or DIA precursor intensities, sum linear intensities
+with `bin_glom()`, normalise sample scales, set `0` to `NA`, and apply
+`limma::eBayes(..., trend = TRUE)` on `log2` intensities; see
+[Get started](embedome.html)). Using full-table library sizes
+(`rowSums(bin_counts)`), we test bins present in $\ge 10\%$ of samples with a
+paired model (`~ subject + diet`):
 
 ```{r da}
 bin_counts <- bin_glom(counts_yc, bins)
@@ -199,7 +207,7 @@ ggplot(res[order(res$q < 0.05), ], aes(AveExpr, LFC, colour = q < 0.05)) +
     theme_minimal()
 ```
 
-```{r summarise}
+```{r summarise, class.source = "fold-hide"}
 summarise_labels <- function(v) {
     n <- length(v)
     v <- v[!is.na(v)]
@@ -231,7 +239,7 @@ gh92 <- names(which.max(table(bins$membership[grepl("GH92", ann_yc$cazy)])))
 
 Top bins enriched on **yeast** and on **casein**:
 
-```{r tables}
+```{r tables, class.source = "fold-hide"}
 knitr::kable(bin_table(head(up_yeast, 8)), caption = "Higher on Yeast")
 knitr::kable(bin_table(head(up_casein, 8)), caption = "Higher on Casein")
 ```
@@ -262,7 +270,7 @@ plot_bin_similarity(bins, shown[["Yeast"]], S)
 plot_bin_similarity(bins, shown[["Casein"]], S)
 ```
 
-```{r session}
+```{r session, class.source = "fold-hide"}
 sessionInfo()
 ```
 

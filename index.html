@@ -37,6 +37,7 @@
 <script src="site_libs/highlightjs-9.12.0/highlight.js"></script>
 <link href="site_libs/font-awesome-6.5.2/css/all.min.css" rel="stylesheet" />
 <link href="site_libs/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet" />
+<link rel="icon" type="image/png" href="favicon.png" />
 
 <style type="text/css">
   code{white-space: pre-wrap;}
@@ -362,6 +363,7 @@ embedding space</h3>
 </div>
 
 
+<p><img src="logo.png" align="right" height="150" alt="embedome hex logo" style="margin: 0 0 16px 24px;" /></p>
 <p>Identity-based measures compare proteins only by accession.
 Protein-level Bray-Curtis, for example, treats two different accessions
 as unrelated even when they share fold and function. Two metaproteomes
@@ -394,15 +396,19 @@ chaining — verifies homology by local alignment E-value
 (<code>max_evalue = 0.01</code>, or <code>Inf</code> for fast
 alignment-free mode), and weights surviving edges by topological overlap
 times similarity. <code>bin_proteins()</code> partitions the sparse
-graph with the Leiden algorithm, and <code>bin_glom()</code> sums
-protein counts within each bin for differential abundance testing.</p>
+graph with the Leiden algorithm, and <code>bin_glom()</code> sums raw
+counts or linear LFQ intensities within each bin for <code>limma</code>
+differential abundance testing (<code>limma-voom</code> on spectral
+counts; <code>limma-trend</code> on LFQ).</p>
 <div id="documentation" class="section level1">
 <h1>Documentation</h1>
 <p><strong><a href="embedome.html">Get started</a></strong>: the package
 vignette on a symmetric two-COG remote-homology dataset
 (<code>GrpE</code> vs <code>TpiA</code>, <code>&lt;30%</code> sequence
 identity): embeddings, protein bins, beta diversity and
-<code>limma-voom</code> differential abundance.</p>
+<code>limma</code> differential abundance across spectral counts
+(<code>limma-voom</code>) and LFQ intensities
+(<code>limma-trend</code>).</p>
 <p><strong><a href="reference.html">Reference</a></strong>: mathematical
 definitions and usage of every <code>embedome</code> function, including
 <code>embed_proteins()</code>, <code>sample_mmd()</code>,
@@ -425,7 +431,7 @@ EC4</strong> (<code>ECO:0000269</code>).</p>
 gut metaproteomics analysis across six dietary protein sources and a
 paired 20% yeast vs 20% casein comparison: beta diversity, catalog QC,
 protein bins, and bin-level differential abundance with
-<code>limma-voom</code>.</p>
+<code>limma</code> (<code>limma-voom</code>).</p>
 </div>
 <div id="installation" class="section level1">
 <h1>Installation</h1>

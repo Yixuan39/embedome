@@ -1,4 +1,4 @@
-# embedome site
+# embedome site <img src="logo.png" align="right" height="120" alt="embedome hex logo" />
 
 The `gh-pages` branch holds the [embedome](https://github.com/Yixuan39/embedome)
 documentation and benchmark site, served at <https://yixuan39.github.io/embedome/>.

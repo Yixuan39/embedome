@@ -310,6 +310,7 @@ div.tocify {
 
 
 
+<link rel="icon" type="image/png" href="favicon.png" />
 </head>
 
 <body>
@@ -434,7 +435,7 @@ computes. Full argument details are in the R help pages
 <td><code>bin_glom()</code></td>
 <td><code>counts</code> (or <code>SummarizedExperiment</code>),
 <code>bins</code></td>
-<td><code>samples × bins</code> counts (or
+<td><code>samples × bins</code> counts / linear intensities (or
 <code>SummarizedExperiment</code>)</td>
 </tr>
 <tr class="even">
@@ -619,7 +620,9 @@ bridges between paralogous subfamilies are down-weighted.</li>
 class="nocase">Traag et al.</span> 2019</a>)</span>: two sub-communities
 share a bin only when their mean inter-group similarity in
 <code>S</code> (counting missing edges as <code>0</code>) exceeds
-<code>resolution</code>. <code>bin_glom(counts, bins)</code> sums counts
+<code>resolution</code>. <code>bin_glom(counts, bins)</code> sums raw
+spectral counts (for <code>limma-voom</code>) or linear LFQ intensities
+(<code>NA</code>-safe, for <code>log2</code> + <code>limma-trend</code>)
 within bins for downstream differential abundance testing.</p>
 <pre class="r"><code>S &lt;- protein_similarity(proteins, progress = FALSE)
 set.seed(1)

@@ -20,7 +20,7 @@ details are in the R help pages (`?sample_mmd`, `?protein_similarity`, ...).
 | Sample distance | `sample_mmd()` | `counts` (or `SummarizedExperiment`), `proteins` | `dist` or sample-by-sample matrix |
 | Similarity graph | `protein_similarity()` | `proteins` | sparse `dsCMatrix` `S` |
 | Protein bins | `bin_proteins()` | `S` | `bins` (`clusters`, `membership`, `representatives`, `resolution`, `graph`) |
-| Aggregation | `bin_glom()` | `counts` (or `SummarizedExperiment`), `bins` | `samples × bins` counts (or `SummarizedExperiment`) |
+| Aggregation | `bin_glom()` | `counts` (or `SummarizedExperiment`), `bins` | `samples × bins` counts / linear intensities (or `SummarizedExperiment`) |
 | QC & visualization | `plot_embedding_qc()`, `plot_tsne()`, `plot_bin_similarity()`, `plot_pcoa()` | `proteins`, `bins`, `S`, `D` | `ggplot` objects |
 
 ```{r libs}
@@ -128,8 +128,9 @@ attr(D, "sigma")
 `bin_proteins(S, resolution = 0.05)` partitions `S` with Leiden optimising the
 Constant Potts Model (CPM) [@traag2019leiden]: two sub-communities share a bin
 only when their mean inter-group similarity in `S` (counting missing edges as
-`0`) exceeds `resolution`. `bin_glom(counts, bins)` sums counts within bins for
-downstream differential abundance testing.
+`0`) exceeds `resolution`. `bin_glom(counts, bins)` sums raw spectral counts
+(for `limma-voom`) or linear LFQ intensities (`NA`-safe, for `log2` +
+`limma-trend`) within bins for downstream differential abundance testing.
 
 ```{r similarity-bins}
 S <- protein_similarity(proteins, progress = FALSE)

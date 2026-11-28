@@ -27,3 +27,5 @@ output:
     toc_float: true
     df_print: kable
     fig_caption: false
+    includes:
+      in_header: _header.html

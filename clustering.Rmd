@@ -3,6 +3,9 @@ title: "Clustering benchmark"
 subtitle: "Remote homology, paralogous superfamilies and multi-domain chaining"
 bibliography: references.bib
 link-citations: true
+output:
+  html_document:
+    code_folding: hide
 ---
 
 ```{r setup, include = FALSE}
@@ -15,7 +18,8 @@ knitr::opts_chunk$set(
 For sample-level beta diversity, `sample_mmd()` works directly on continuous
 protein embeddings without clustering or sequence alignment (see
 [Beta diversity](beta_benchmark.html)). When discrete protein bins are needed
-for count aggregation and differential abundance (`bin_glom()` + `limma-voom`),
+for abundance aggregation and differential abundance (`bin_glom()` + `limma`:
+`limma-voom` for spectral counts, `limma-trend` for LFQ intensities),
 why combine TM-Vec representations with alignment and topological overlap
 instead of clustering by sequence identity or local alignment `E-value` alone?
 

@@ -3,6 +3,8 @@ title: "embedome"
 subtitle: "Comparing proteins and metaproteomes in protein embedding space"
 ---
 
+<img src="logo.png" align="right" height="150" alt="embedome hex logo" style="margin: 0 0 16px 24px;" />
+
 Identity-based measures compare proteins only by accession. Protein-level
 Bray-Curtis, for example, treats two different accessions as unrelated even
 when they share fold and function. Two metaproteomes can therefore hold
@@ -31,14 +33,15 @@ multi-domain fusion chaining — verifies homology by local alignment E-value
 (`max_evalue = 0.01`, or `Inf` for fast alignment-free mode), and weights
 surviving edges by topological overlap times similarity. `bin_proteins()`
 partitions the sparse graph with the Leiden algorithm, and `bin_glom()` sums
-protein counts within each bin for differential abundance testing.
+raw counts or linear LFQ intensities within each bin for `limma` differential
+abundance testing (`limma-voom` on spectral counts; `limma-trend` on LFQ).
 
 # Documentation
 
 **[Get started](embedome.html)**: the package vignette on a symmetric two-COG
 remote-homology dataset (`GrpE` vs `TpiA`, `<30%` sequence identity):
-embeddings, protein bins, beta diversity and `limma-voom` differential
-abundance.
+embeddings, protein bins, beta diversity and `limma` differential abundance
+across spectral counts (`limma-voom`) and LFQ intensities (`limma-trend`).
 
 **[Reference](reference.html)**: mathematical definitions and usage of every
 `embedome` function, including `embed_proteins()`, `sample_mmd()`,
@@ -58,7 +61,7 @@ FunFams**, and **UniProtKB/Swiss-Prot Experimental EC4** (`ECO:0000269`).
 **[Case study](case_study.html)**: a mouse gut metaproteomics analysis across
 six dietary protein sources and a paired 20% yeast vs 20% casein comparison:
 beta diversity, catalog QC, protein bins, and bin-level differential abundance
-with `limma-voom`.
+with `limma` (`limma-voom`).
 
 # Installation {#installation}
 

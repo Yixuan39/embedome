@@ -3,6 +3,9 @@ title: "Beta diversity benchmark"
 subtitle: "Detection power and null calibration of sample_mmd() on remote homologs"
 bibliography: references.bib
 link-citations: true
+output:
+  html_document:
+    code_folding: hide
 ---
 
 ```{r setup, include = FALSE}
