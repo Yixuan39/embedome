@@ -13,8 +13,7 @@ vignette: >
 
 ```{r setup, include = FALSE}
 knitr::opts_chunk$set(
-    collapse = TRUE, comment = "#>", message = FALSE, warning = FALSE,
-    crop = NULL
+    collapse = TRUE, comment = "#>", crop = NULL
 )
 ```
 
@@ -26,8 +25,8 @@ and function. Proteins of one function in different organisms are often too
 far apart in sequence for sequence clustering to join them. `embedome` compares
 proteins by their representations from TM-Vec 2 / TM-Vec: the TM-score measures
 structural similarity between two proteins from 0 to 1 (above ~0.5 they
-generally share a fold), and TM-Vec is trained so that the cosine similarity of
-two embeddings predicts their TM-score directly from sequence.
+generally share a fold), and TM-Vec 2 is trained so that the cosine similarity
+of two embeddings predicts their TM-score directly from sequence.
 
 The embeddings serve two tasks that do not depend on each other:
 
@@ -47,10 +46,10 @@ intensities).
 
 `simulate_cog` is a symmetric two-group simulated metaproteome built from the
 NCBI COG 2024 release (Galperin et al. 2025) so that ground truth is known
-without richness or dispersion confounding. Twenty samples — ten in group A and
-ten in group B — share the same 100 background proteins drawn at random from
-other COGs (`95%` of expected abundance). What differs is which functional
-family makes up the remaining `5%`:
+with symmetric expected richness and abundance structure. Twenty samples — ten
+in group A and ten in group B — share the same 100 background proteins drawn at
+random from other COGs (`95%` of expected abundance). What differs is which
+functional family makes up the remaining `5%`:
 
 - each **group-A** sample carries its own **GrpE** protein (`COG0576`, HSP-70
   nucleotide exchange factor), drawn from ten *different* 30%-identity MMseqs2
@@ -59,11 +58,11 @@ family makes up the remaining `5%`:
   triosephosphate isomerase), also drawn from ten *different* 30%-identity
   MMseqs2 clusters.
 
-Every sample therefore has identical richness (100 shared background proteins
-plus 1 sample-private homolog at 5% abundance), and no protein or 30%-identity
-sequence cluster appears in more than one treatment sample. Accession-level
-methods see 20 unrelated singletons; structure-aware methods recognise two
-distinct 10-member functional families.
+Both groups therefore share the same expected richness (100 shared background
+proteins plus 1 sample-private homolog at 5% expected abundance), and no
+protein or 30%-identity sequence cluster appears in more than one treatment
+sample. Accession-level methods see 20 unrelated singletons; structure-aware
+methods recognise two distinct 10-member functional families.
 
 | Design | Value |
 | --- | --- |
@@ -81,7 +80,7 @@ if (!requireNamespace("BiocManager", quietly = TRUE)) {
 BiocManager::install("embedome", dependencies = TRUE)
 ```
 
-```{r libs}
+```{r libs, message = FALSE}
 library(embedome)
 library(vegan)
 library(ggplot2)
@@ -91,21 +90,23 @@ data(simulate_cog, package = "embedome")
 
 # Inputs
 
-A real analysis starts from three files, which `simulate_cog` holds as R
-objects; `sample_mmd()` and `bin_glom()` also accept a `SummarizedExperiment`
-directly.
+A real analysis starts from a protein FASTA file, an abundance matrix, and
+sample metadata (`sample_mmd()` and `bin_glom()` also accept a
+`SummarizedExperiment` directly).
 
 ## Proteins and their embeddings
 
-`embed_proteins()` reads a FASTA file (one record per protein, ID taken from
-the first whitespace-delimited token of the header) and returns an
-`AAStringSet` with unit-norm embeddings in `mcols(proteins)$embedding`.
-`known_models()` lists two representation families:
+`read_fasta()` validates an amino-acid FASTA file (taking IDs from the first
+whitespace-delimited header token, uppercasing sequences, stripping terminal
+stops, and rejecting gaps or model-incompatible letters), and
+`embed_proteins()` returns an `AAStringSet` with unit-norm embeddings in
+`mcols(proteins)$embedding`. `known_models()` lists two representation
+families:
 
 - **Structure-calibrated models** (`"tmvec2"` default over Lobster-24M,
-  ~210 MB; high-capacity `"tmvec"` over ProtT5-XL; and `"tmvec2s"`, a
-  standalone ~10 MB BiLSTM student), whose cosine similarity predicts
-  structural TM-score for both `sample_mmd()` and `protein_similarity()`;
+  ~210 MB; high-capacity `"tmvec"` over ProtT5-XL, ~10.9 GB), whose cosine
+  similarity predicts structural TM-score for both `sample_mmd()` and
+  `protein_similarity()`;
 - **Sequence evolutionary models** (`"esm2-8m"`, `"esm2-150m"`, `"esm2-650m"`),
   mean-pooled ESM-2 protein language models that give `sample_mmd()` a
   tree-free evolutionary beta-diversity metric across whole metaproteomes
@@ -113,11 +114,17 @@ the first whitespace-delimited token of the header) and returns an
   phylogenetic tree).
 
 ```{r embed}
+fasta <- system.file("extdata", "simulate_cog.fasta", package = "embedome")
+seqs <- read_fasta(fasta)
+length(seqs)
+head(names(seqs), 3)
+
 # not run: downloads the Python environment and weights (~210 MB) on first use
-# proteins <- embed_proteins("path/to/proteins.fasta") # model = "tmvec2"
+# proteins <- embed_proteins(fasta) # default model = "tmvec2"
 proteins <- simulate_cog$proteins
 proteins
 dim(S4Vectors::mcols(proteins)$embedding)
+S4Vectors::metadata(proteins)$model
 ```
 
 `plot_embedding_qc()` inspects each protein's nearest-neighbour cosine
@@ -135,10 +142,6 @@ plot_embedding_qc(proteins, min_sim = 0.5, group = grp_label)
 ## Counts, sample metadata and ground-truth annotation
 
 ```{r inputs}
-# counts <- as.matrix(read.delim(
-#     "path/to/counts.tsv", row.names = 1, check.names = FALSE
-# ))
-# samples <- read.delim("path/to/samples.tsv")
 counts <- simulate_cog$counts
 samples <- simulate_cog$samples
 counts[1:3, 1:4]
@@ -151,11 +154,11 @@ table(annotation$role)
 `protein_similarity()` builds the sparse graph that `bin_proteins()` clusters.
 It screens candidate pairs for shared fold (`min_sim = 0.5`) and compatible
 length (`min_length_ratio = 0.5`), aligns only those candidates locally
-(`max_evalue = 0.01`), and weights passing edges by shared-nearest-neighbour
-topological overlap times predicted TM-score. `bin_proteins()` partitions the
-graph with Leiden (set a seed for exact reproducibility):
+(`max_evalue = 0.01`), and weights passing edges by topological overlap times
+predicted TM-score. `bin_proteins()` partitions the graph with Leiden (set a
+seed for exact reproducibility):
 
-```{r bins}
+```{r bins, message = FALSE}
 S <- protein_similarity(proteins, progress = FALSE)
 set.seed(1)
 bins <- bin_proteins(S)
@@ -194,8 +197,8 @@ plot_bin_similarity(bins, grpe_bin, S)
 # Beta diversity
 
 Three sample distances are compared on the same count table: `sample_mmd()`
-(default `alpha = 0.5` Hellinger weighting, three-scale Gaussian kernel),
-protein-level Bray-Curtis, and bin-level Bray-Curtis:
+(default `alpha = 0.5` square-root power weighting, three-scale Gaussian
+kernel), protein-level Bray-Curtis, and bin-level Bray-Curtis:
 
 ```{r distances}
 relative <- counts / rowSums(counts)
@@ -206,28 +209,27 @@ D <- list(
 )
 ```
 
-## PERMANOVA and PERMDISP
-
-Because both groups enrich 10 sequence-disjoint homologs at the same 5% share,
-richness and sparsity are identical across groups (`PERMDISP p >= 0.60` on
-proteins and bins; `MMD` reflects only the slight difference in intra-family
-structural tightness between TIM-barrel `TpiA` and `GrpE`):
+## PERMANOVA
 
 ```{r permanova}
 beta_stats <- t(vapply(D, function(d) {
     set.seed(1)
     ad <- adonis2(d ~ group, data = samples)
-    set.seed(1)
-    pd <- permutest(betadisper(d, samples$group))$tab[1, "Pr(>F)"]
-    c(R2 = ad$R2[1], PERMANOVA_p = ad$`Pr(>F)`[1], PERMDISP_p = pd)
-}, numeric(3)))
+    c(R2 = ad$R2[1], p = ad$`Pr(>F)`[1])
+}, numeric(2)))
 knitr::kable(beta_stats, digits = 3)
 ```
 
-Protein-level Bray-Curtis misses the functional contrast completely (`p > 0.4`),
+Protein-level Bray-Curtis misses the functional contrast completely
+($R^2 =$ `r sprintf("%.3f", beta_stats["Bray-Curtis (protein)", "R2"])`,
+$p =$ `r sprintf("%.3f", beta_stats["Bray-Curtis (protein)", "p"])`),
 treating all 20 spiked homologs as unrelated singletons. Both `sample_mmd()`
-(without alignments or clustering) and `Bray-Curtis (bins)` separate the two
-groups cleanly (`p = 0.001`).
+($R^2 =$ `r sprintf("%.3f", beta_stats["MMD", "R2"])`,
+$p =$ `r sprintf("%.3f", beta_stats["MMD", "p"])`, without alignments or
+clustering) and `Bray-Curtis (bins)`
+($R^2 =$ `r sprintf("%.3f", beta_stats["Bray-Curtis (bins)", "R2"])`,
+$p =$ `r sprintf("%.3f", beta_stats["Bray-Curtis (bins)", "p"])`)
+separate the two groups cleanly.
 
 ## Principal coordinates
 
@@ -384,25 +386,29 @@ per-protein `limma-trend` untestable (`0` hits), whereas bin-level
 # Choosing parameters and cost
 
 - **`min_sim`** (default 0.5), **`min_length_ratio`** (default 0.5),
-  **`max_evalue`** (default 0.01) and **`k_snn`** (default `Inf`) shape the
-  graph in `protein_similarity()`. `min_sim = 0.5` keeps candidate pairs at or
-  above TM-score's same-fold boundary, skipping ~95% of alignments on typical
+  **`max_evalue`** (default 0.01), **`k_snn`** (default `Inf`), and
+  **`BPPARAM`** (default `BiocParallel::SerialParam()`) configure
+  `protein_similarity()`. `min_sim = 0.5` keeps candidate pairs at or above
+  TM-score's same-fold boundary, skipping ~95% of alignments on typical
   metaproteomes; finite `k_snn` (such as `20L`) caps neighbourhoods on large
   catalogs to prevent superfamily chaining while aligning candidates lazily in
   descending cosine order; `max_evalue = Inf` (e.g. with `min_sim = 0.65` and
-  `k_snn = 20L`) skips sequence alignment altogether.
+  `k_snn = 20L`) skips sequence alignment altogether. Pass
+  `BPPARAM = BiocParallel::MulticoreParam(4)` (macOS/Linux) or
+  `BiocParallel::SnowParam(4)` (Windows) to parallelise alignments.
 - **`resolution`** (default 0.05) of `bin_proteins()` controls bin granularity
   under Leiden CPM: two groups share a bin only if their mean edge weight,
   counting non-edges as 0, exceeds `resolution`.
 - **`alpha`** (default 0.5) and **`sigma`** of `sample_mmd()` control sample
-  weights and kernel bandwidths. `alpha = 0.5` uses Hellinger weights, `1` raw
-  relative abundances, and `0` presence/absence. `sigma = NULL` averages three
-  Gaussian kernels at the 1%, 10% and 50% quantiles of positive pairwise
-  Euclidean distances, returned as `attr(, "sigma")`.
-- **Cost.** Both `sample_mmd()` and `protein_similarity()`'s candidate screen
-  and `plot_embedding_qc()` operate in 2,048-protein blocks with linear memory.
-  Always pass the proteins detected in your study rather than an unfiltered
-  search database.
+  weights and kernel bandwidths. `alpha = 0.5` uses square-root power weights,
+  `1` raw relative abundances, and `0` presence/absence. `sigma = NULL`
+  averages three Gaussian kernels at the 1%, 10% and 50% quantiles of positive
+  pairwise Euclidean distances among unique embeddings, returned as
+  `attr(, "sigma")`.
+- **Cost.** `sample_mmd()`, `protein_similarity()`, and `plot_embedding_qc()`
+  operate in 2,048-protein blocks without materialising full protein-by-protein
+  dense matrices. Always pass the proteins detected in your study rather than
+  an unfiltered search database.
 
 # References
 

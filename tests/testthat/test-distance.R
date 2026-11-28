@@ -151,14 +151,28 @@ test_that("MMD treats identical proteins as one", {
     expect_gt(D[1, 3], 0.1)
 })
 
-test_that("duplicate embeddings do not zero out the 1% bandwidth quantile", {
-    dup_Z <- rbind(Z[1:5, ], Z[1:5, ])
-    rownames(dup_Z) <- paste0("d", 1:10)
-    cc <- matrix(rpois(40, 10) + 1L, 4, 10,
-        dimnames = list(paste0("s", 1:4), rownames(dup_Z)))
+test_that("duplicate embeddings do not collapse automatic bandwidths", {
+    set.seed(1)
+    v <- rnorm(512)
+    dup_Z <- rbind(
+        matrix(rep(v, 20), 20, 512, byrow = TRUE),
+        3 * v, # scaled copy that differs in float64 normalisation
+        rnorm(512)
+    )
+    rownames(dup_Z) <- paste0("d", seq_len(nrow(dup_Z)))
+    cc <- rbind(
+        s1 = c(100, rep(0, 20), 5),
+        s2 = c(0, 100, rep(0, 19), 5),
+        s3 = c(rep(0, 20), 100, 5),
+        s4 = rep(1, 22)
+    )
+    colnames(cc) <- rownames(dup_Z)
     D <- sample_mmd(cc, as_proteins(dup_Z))
-    expect_true(all(attr(D, "sigma") > 0))
-    expect_true(all(is.finite(D)))
+    expect_true(all(attr(D, "sigma") > 0.1))
+    M <- as.matrix(D)
+    expect_equal(M["s1", "s2"], 0, tolerance = 1e-12)
+    expect_equal(M["s1", "s3"], 0, tolerance = 1e-12)
+    expect_gt(M["s1", "s4"], 0)
 })
 
 test_that("missing or unnamed proteins fail loudly", {
@@ -259,14 +273,19 @@ test_that("sample_mmd can return a labelled distance table", {
     expect_error(sample_mmd(counts, x, as_table = NA), "`as_table`")
 })
 
-test_that("sample_mmd accepts a SummarizedExperiment", {
+test_that("sample_mmd accepts a SummarizedExperiment and assay.type", {
     skip_if_not_installed("SummarizedExperiment")
     se <- SummarizedExperiment::SummarizedExperiment(
+        assays = list(log_dummy = t(counts) - 5, counts = t(counts))
+    )
+    expect_equal(sample_mmd(se, x, assay.type = "counts"), sample_mmd(counts, x))
+
+    se1 <- SummarizedExperiment::SummarizedExperiment(
         assays = list(counts = t(counts))
     )
-    expect_equal(sample_mmd(se, x), sample_mmd(counts, x))
+    expect_equal(sample_mmd(se1, x), sample_mmd(counts, x))
 
-    SummarizedExperiment::rowData(se)$embedding <-
-        S4Vectors::mcols(x[rownames(se)])$embedding
-    expect_equal(sample_mmd(se), sample_mmd(counts, x))
+    emb_rev <- S4Vectors::mcols(x[rev(rownames(se1))])$embedding
+    SummarizedExperiment::rowData(se1)$embedding <- emb_rev
+    expect_equal(sample_mmd(se1), sample_mmd(counts, x))
 })

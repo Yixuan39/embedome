@@ -32,7 +32,7 @@ embedome_env <- basilisk::BasiliskEnvironment(
     pkgname = "embedome",
     packages = paste0("python=", embedome_python),
     pip = c(
-        "torch==2.5.1",
+        "torch==2.6.0",
         "transformers==4.46.3",
         "safetensors==0.4.5",
         "huggingface_hub==0.26.5",
@@ -46,6 +46,21 @@ embedome_env <- basilisk::BasiliskEnvironment(
         "protobuf==5.29.1"
     )
 )
+
+.check_platform <- function() {
+    info <- Sys.info()
+    if (identical(info[["sysname"]], "Darwin") &&
+        identical(info[["machine"]], "x86_64")) {
+        stop(
+            "embed_proteins() requires PyTorch >= 2.6, which does not ship ",
+            "prebuilt wheels for Intel macOS (x86_64). Run embedding on ",
+            "Apple Silicon, Linux, or Windows, or attach precomputed ",
+            "embeddings via S4Vectors::mcols(x)$embedding <- Z.",
+            call. = FALSE
+        )
+    }
+    invisible()
+}
 
 # basilisk >= 1.22 builds the environment on a Python from pyenv, which needs
 # git on every OS and compiles Python from source on macOS and Linux. A uv
@@ -79,7 +94,9 @@ embedome_env <- basilisk::BasiliskEnvironment(
         why <- conditionMessage(py)
         py <- character()
     }
-    py <- py[length(py)]
+    py <- trimws(py)
+    py <- py[nzchar(py)]
+    py <- utils::tail(py, 1L)
     if (length(py) && file.exists(py)) {
         do.call(Sys.setenv, stats::setNames(list(py), var))
     } else {

@@ -92,6 +92,12 @@ test_that("plot_tsne embeds unit-norm rows directly via VP-tree", {
         ignore_attr = TRUE, tolerance = 1e-6)
     expect_error(plot_tsne(as_proteins(Z[1:3, ])), "at least 4")
     expect_error(plot_tsne(Z), "AAStringSet")
+    for (bad_p in list(0, -1, 10, c(1, 2), NA, "5")) {
+        expect_error(plot_tsne(x, perplexity = bad_p), "perplexity")
+    }
+    expect_identical(nchar(.elide_names("abcdefghij", 3L)), 3L)
+    expect_identical(nchar(.elide_names("abcdefghij", 5L)), 5L)
+    expect_identical(nchar(.elide_names("abcdefghij", 6L)), 6L)
 })
 
 test_that("plot_tsne colours the 12 most frequent labels", {
@@ -156,11 +162,18 @@ test_that("plot_pcoa plots coordinates, variance shares and convex hulls", {
     expect_length(p$layers, 2L) # polygon hull + points
     expect_no_warning(ggplot2::ggplot_build(p))
 
-    # matrix input and hull = FALSE
+    # matrix and dense Matrix input, hull = FALSE, and all-zero distance
     p_mat <- plot_pcoa(as.matrix(D), color = seq_len(6), hull = FALSE)
     expect_length(p_mat$layers, 1L)
     expect_no_warning(ggplot2::ggplot_build(p_mat))
+    p_dmat <- plot_pcoa(Matrix::Matrix(as.matrix(D), sparse = FALSE), hull = FALSE)
+    expect_s3_class(p_dmat, "ggplot")
+    D_zero <- stats::dist(rbind(s1 = c(0, 0), s2 = c(0, 0), s3 = c(0, 0)))
+    expect_no_warning(plot_pcoa(D_zero, color = c("A", "A", "A")))
 
+    sim_m <- matrix(c(1, 0.5, 0.2, 0.5, 1, 0.3, 0.2, 0.3, 1), 3, 3,
+        dimnames = list(c("s1", "s2", "s3"), c("s1", "s2", "s3")))
+    expect_error(plot_pcoa(sim_m), "zero diagonal")
     expect_error(plot_pcoa("bad"), "dist")
     expect_error(plot_pcoa(stats::dist(pts[1:2, ])), "at least 3")
     expect_error(plot_pcoa(D, color = c("A", "B")), "length 6")
@@ -190,6 +203,12 @@ test_that("plot_embedding_qc computes exact nearest-neighbour similarities", {
 
     expect_error(plot_embedding_qc(x[1]), "at least 2")
     expect_error(plot_embedding_qc(x, min_sim = 2), "min_sim")
+    expect_error(plot_embedding_qc(x, group = c("a", "b")), "named by protein")
+    expect_error(
+        plot_embedding_qc(x, group = c(p1 = "a", p1 = "b")), "duplicate names"
+    )
+    S4Vectors::metadata(x) <- list(model = "esm2-8m", head = "esm2")
+    expect_warning(plot_embedding_qc(x), "esm2-8m")
 })
 
 test_that("plot helpers fail cleanly when Suggests packages are absent", {

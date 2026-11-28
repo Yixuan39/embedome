@@ -77,13 +77,12 @@ read_fasta <- function(path) {
 #' Registered protein embedding models
 #'
 #' Model definitions live in `inst/extdata/models.json`, keyed by model name,
-#' covering two complementary representation families across three scales each:
-#' - **Structure-calibrated models** (`"tmvec2"` default, `"tmvec"`,
-#'   `"tmvec2s"`): row cosine similarity predicts structural TM-score (suited to
-#'   both [sample_mmd()] and [protein_similarity()]). `"tmvec2"` runs TM-Vec 2
-#'   over Lobster-24M (~210 MB total); `"tmvec"` runs the high-capacity TM-Vec
-#'   head over ProtT5-XL (~10.9 GB); `"tmvec2s"` is a standalone 2-layer BiLSTM
-#'   student (~10 MB, no PLM backbone).
+#' covering two complementary representation families:
+#' - **Structure-calibrated models** (`"tmvec2"` default, `"tmvec"`): row
+#'   cosine similarity predicts structural TM-score (suited to both
+#'   [sample_mmd()] and [protein_similarity()]). `"tmvec2"` runs TM-Vec 2 over
+#'   Lobster-24M (~210 MB total); `"tmvec"` runs the high-capacity TM-Vec head
+#'   over ProtT5-XL (~10.9 GB).
 #' - **Sequence evolutionary models** (`"esm2-8m"`, `"esm2-150m"`,
 #'   `"esm2-650m"`): mean-pooled ESM-2 protein language models capturing
 #'   continuous sequence-level evolutionary similarity for [sample_mmd()].
@@ -92,14 +91,14 @@ read_fasta <- function(path) {
 #' environment fixes which architectures can be loaded.
 #'
 #' @return Named list keyed by model, each entry carrying `description`
-#'   (what the embedding measures and when to pick this model), `head`
-#'   (`"tmvec2"`, `"tmvec1-large"`, `"tmvec2s"`, or `"esm2"`), `backbone`
-#'   (HuggingFace repo), and `training_max_length` (the training crop length,
-#'   recorded for reference only; all registered architectures extrapolate to
-#'   longer full-length sequences without truncation). `backbone_revision` pins
-#'   the backbone to an immutable commit; `"tmvec2"` also carries `head_repo`
-#'   and `head_revision`, while `"tmvec1-large"` carries `url`, `sha256`, and
-#'   `config`.
+#'   (what the embedding measures and when to pick this model), `license`
+#'   (upstream model weight license), `head` (`"tmvec2"`, `"tmvec1-large"`, or
+#'   `"esm2"`), `backbone` (HuggingFace repo), and `training_max_length` (the
+#'   training crop length, recorded for reference; all registered architectures
+#'   run on longer full-length sequences without truncation).
+#'   `backbone_revision` pins the backbone to an immutable commit; `"tmvec2"`
+#'   also carries `head_repo` and `head_revision`, while `"tmvec1-large"`
+#'   carries `url`, `sha256`, and `config`.
 #' @examples
 #' str(known_models())
 #' @export
@@ -116,15 +115,12 @@ known_models <- function() {
 # registry gives them. Hash-checked on every load because they are deserialised
 # as torch weights; a mismatch also covers a truncated or partial download.
 .cached_weights <- function(spec, model) {
-    bfc <- BiocFileCache::BiocFileCache(ask = FALSE)
+    bfc <- BiocFileCache::BiocFileCache(
+        tools::R_user_dir("embedome", "cache"), ask = FALSE
+    )
     path <- BiocFileCache::bfcrpath(bfc, spec$url)
     if (digest::digest(path, algo = "sha256", file = TRUE) != spec$sha256) {
-        BiocFileCache::bfcremove(
-            bfc,
-            BiocFileCache::bfcquery(
-                bfc, spec$url, "rname", exact = TRUE
-            )$rid
-        )
+        BiocFileCache::bfcremove(bfc, names(path))
         stop(
             "Cached weights for model `", model,
             "` failed their SHA-256 check. ",
@@ -136,9 +132,10 @@ known_models <- function() {
 }
 
 # Default HuggingFace cache under tools::R_user_dir() unless the user explicitly
-# configured HF_HOME or HUGGINGFACE_HUB_CACHE.
+# configured HF_HUB_CACHE, HUGGINGFACE_HUB_CACHE, or HF_HOME.
 .hf_cache_dir <- function() {
-    if (nzchar(Sys.getenv("HUGGINGFACE_HUB_CACHE")) ||
+    if (nzchar(Sys.getenv("HF_HUB_CACHE")) ||
+        nzchar(Sys.getenv("HUGGINGFACE_HUB_CACHE")) ||
         nzchar(Sys.getenv("HF_HOME"))) {
         return("")
     }
@@ -169,7 +166,6 @@ known_models <- function() {
     weights <- switch(spec$head,
         `tmvec1-large` = .cached_weights(spec, model),
         tmvec2 = spec$head_repo,
-        tmvec2s = "",
         esm2 = "",
         stop(
             "Unknown head type `", spec$head, "` for model `", model, "`.",
@@ -191,13 +187,18 @@ known_models <- function() {
         "embedome_embed",
         path = system.file("python", package = "embedome", mustWork = TRUE)
     )
-    py$embed(seqs, spec, weights, device, batch_size, cache_dir)
+    res <- py$embed(seqs, spec, weights, device, batch_size, cache_dir)
+    list(Z = res$embeddings, warnings = as.character(res$warnings))
 }
 
 .run_embed_chunks <- function(seqs, resolved, device, batch_size, progress) {
+    .check_platform()
     cache_dir <- .hf_cache_dir()
     .standalone_python()
-    proc <- basilisk::basiliskStart(embedome_env)
+    # Fresh isolated worker process (no fork, so macOS Metal/MPS initialises
+    # safely): model stays loaded across chunks, and all PyTorch / OpenMP /
+    # accelerator memory is returned to the OS on exit.
+    proc <- basilisk::basiliskStart(embedome_env, fork = FALSE, shared = FALSE)
     on.exit(basilisk::basiliskStop(proc), add = TRUE)
     spec <- as.character(jsonlite::toJSON(resolved$spec, auto_unbox = TRUE))
 
@@ -214,10 +215,16 @@ known_models <- function() {
         on.exit(close(pb), add = TRUE)
     }
     Z <- lapply(chunks, function(idx) {
-        z <- basilisk::basiliskRun(
+        res <- basilisk::basiliskRun(
             proc, .embed_worker, as.list(unname(seqs_ord[idx])), spec,
             resolved$weights, device, batch_size, cache_dir
         )
+        if (is.list(res)) {
+            for (w in res$warnings) warning(w, call. = FALSE)
+            z <- res$Z
+        } else {
+            z <- res
+        }
         if (!is.matrix(z) || !is.numeric(z) || nrow(z) != length(idx) ||
             ncol(z) < 1L || any(!is.finite(z)) ||
             any(abs(rowSums(z^2) - 1) > 1e-6)) {
@@ -237,34 +244,37 @@ known_models <- function() {
 #'
 #' Computes protein representations in a version-pinned Python environment,
 #' supporting structure-calibrated TM-Vec 2 / TM-Vec embeddings (`"tmvec2"`
-#' default, high-capacity `"tmvec"`, and the lightweight BiLSTM student
-#' `"tmvec2s"`, whose row cosine similarity predicts structural TM-score) and
-#' mean-pooled ESM-2 sequence language model embeddings (`"esm2-8m"`,
-#' `"esm2-150m"`, `"esm2-650m"`, capturing sequence-level evolutionary
-#' similarity for [sample_mmd()]).
+#' default and high-capacity `"tmvec"`, whose row cosine similarity predicts
+#' structural TM-score) and mean-pooled ESM-2 sequence language model
+#' embeddings (`"esm2-8m"`, `"esm2-150m"`, `"esm2-650m"`, capturing
+#' sequence-level evolutionary similarity for [sample_mmd()]).
 #'
 #' Python, conda and git do not need to be installed. On the first call a
-#' standalone Python is downloaded with `uv` (through `reticulate`) and
-#' `basilisk` installs the pinned packages, torch included, into a private
-#' environment: up to a few GB, an internet connection, and several minutes,
-#' once. Later calls reuse it, offline. Model weights are cached under
-#' `tools::R_user_dir("embedome", "cache")` by default (respecting `HF_HOME` or
-#' `HUGGINGFACE_HUB_CACHE` when set; the large TM-Vec head uses
-#' `BiocFileCache`). HuggingFace weights and tokenizers are pinned to commit
-#' revisions, and Figshare weights are checked against a SHA-256 digest.
-#' Floating-point differences can still occur across devices and numerical
-#' libraries.
+#' standalone Python (`3.11.9`) is downloaded with `uv` (through `reticulate`)
+#' and `basilisk` installs the pinned packages, torch included, into a private
+#' environment on Linux, Apple Silicon macOS, or Windows (note: PyTorch >= 2.3
+#' does not ship Intel macOS wheels, and default PyPI Windows torch wheels are
+#' CPU-only): up to a few GB, an internet connection, and several minutes,
+#' once. Later calls reuse it, offline. The Python backend runs in an isolated
+#' `basilisk` worker process so all model and accelerator memory is released
+#' when `embed_proteins()` returns. Model weights are cached under
+#' `tools::R_user_dir("embedome", "cache")` by default (respecting
+#' `HF_HUB_CACHE`, `HUGGINGFACE_HUB_CACHE`, or `HF_HOME` when set).
+#' HuggingFace weights and tokenizers are pinned to commit revisions, and
+#' Figshare weights are checked against a SHA-256 digest. Floating-point
+#' differences can still occur across devices and numerical libraries.
 #'
 #' Every sequence is embedded whole and returned in input order: nothing is
 #' truncated, subset, or silently dropped, and no length limit is imposed
-#' (all registered architectures use rotary, relative, or recurrent positional
-#' encodings that extrapolate cleanly to full-length multi-domain proteins).
-#' Sequences are sorted by length internally before batching to reduce padding
-#' and peak memory, then restored to input order. A sequence too large for
-#' device memory even in a batch of its own is embedded on the CPU with a
-#' warning; only running out of CPU memory is an error. Batches are capped at
-#' `batch_size` sequences (and an internal padded-token limit); a batch that
-#' still exceeds device memory is split and retried automatically.
+#' (all registered architectures use rotary or relative positional encodings
+#' that run on full-length multi-domain proteins; note that structural heads
+#' were trained on crops up to `training_max_length`). Sequences are sorted by
+#' length internally before batching to reduce padding and peak memory, then
+#' restored to input order. A sequence too large for device memory even in a
+#' batch of its own is embedded on the CPU with a warning; only running out of
+#' CPU memory is an error. Batches are capped at `batch_size` sequences (and an
+#' internal padded-token limit); a batch that still exceeds device memory is
+#' split and retried automatically.
 #'
 #' @param seqs Named character vector or `AAStringSet` of amino-acid
 #'   sequences, **or** a path to a FASTA file (see [read_fasta()]). Names
@@ -272,15 +282,14 @@ known_models <- function() {
 #'   removed; gaps, whitespace, internal stops, non-standard letters like
 #'   `J`, empty sequences, and missing values are rejected.
 #' @param model A key from [known_models()]: structure-calibrated `"tmvec2"`
-#'   (default, Lobster-24M + TM-Vec 2, ~210 MB), `"tmvec"` (ProtT5-XL + TM-Vec,
-#'   ~10.9 GB), or `"tmvec2s"` (lightweight BiLSTM student, ~10 MB) for both
-#'   [sample_mmd()] and [protein_similarity()]; or an ESM-2 sequence language
-#'   model (`"esm2-8m"`, `"esm2-150m"`, `"esm2-650m"`) for sequence-level beta
-#'   diversity in [sample_mmd()].
+#'   (default, Lobster-24M + TM-Vec 2, ~210 MB) or `"tmvec"` (ProtT5-XL +
+#'   TM-Vec, ~10.9 GB) for both [sample_mmd()] and [protein_similarity()]; or
+#'   an ESM-2 sequence language model (`"esm2-8m"`, `"esm2-150m"`,
+#'   `"esm2-650m"`) for sequence-level beta diversity in [sample_mmd()].
 #' @param device `"auto"` picks CUDA, then MPS, then CPU. An explicit
-#'   `"mps"`, `"cuda"` or `"cpu"` errors if unavailable rather
-#'   than falling back. A device too small for the catalog is not an error:
-#'   batches that exhaust device memory are split and retried, and a single
+#'   `"mps"`, `"cuda"` or `"cpu"` errors if unavailable rather than falling
+#'   back. A device too small for the catalog is not an error: batches that
+#'   exhaust device memory are split and retried, and a model or single
 #'   sequence that still does not fit is embedded on the CPU with a warning.
 #' @param batch_size Maximum number of sequences per model batch, a positive
 #'   integer. A throughput knob, not a correctness one: lower it to reduce
@@ -289,10 +298,11 @@ known_models <- function() {
 #'   only).
 #' @return An `AAStringSet` of the sequences, named by accession, with one
 #'   unit-norm embedding row per protein in the matrix `mcols(x)$embedding` and
-#'   the model metadata recorded in `metadata(x)`.
-#'   To use embeddings from another model, build the same object:
-#'   `x <- Biostrings::AAStringSet(seqs)` then
-#'   `S4Vectors::mcols(x)$embedding <- Z`.
+#'   model provenance recorded in `metadata(x)`. Existing `mcols()` columns on
+#'   an `AAStringSet` input are preserved. To use embeddings from another
+#'   model, build the same object: `x <- Biostrings::AAStringSet(seqs)` then
+#'   `S4Vectors::mcols(x)$embedding <- Z` (if `Z` has rownames, they are
+#'   validated and aligned against `names(x)`).
 #' @usage embed_proteins(
 #'     seqs,
 #'     model = "tmvec2",
@@ -335,6 +345,7 @@ embed_proteins <- function(
         batch_size != floor(batch_size) || batch_size > .Machine$integer.max) {
         stop("`batch_size` must be a single positive integer.", call. = FALSE)
     }
+    old_mc <- if (inherits(seqs, "AAStringSet")) S4Vectors::mcols(seqs)
     seqs <- .check_sequences(seqs)
     resolved <- .model_spec(model)
     ids <- names(seqs)
@@ -342,29 +353,67 @@ embed_proteins <- function(
         progress)
     dimnames(Z) <- list(ids, paste0("d", seq_len(ncol(Z))))
     x <- Biostrings::AAStringSet(seqs)
+    if (!is.null(old_mc) && nrow(old_mc) == length(x)) {
+        S4Vectors::mcols(x) <- old_mc
+    }
     S4Vectors::mcols(x)$embedding <- Z
-    S4Vectors::metadata(x) <- list(model = model, head = resolved$spec$head)
+    S4Vectors::metadata(x) <- Filter(Negate(is.null), list(
+        model = model,
+        head = resolved$spec$head,
+        backbone = resolved$spec$backbone,
+        backbone_revision = resolved$spec$backbone_revision,
+        head_revision = resolved$spec$head_revision,
+        sha256 = resolved$spec$sha256
+    ))
     x
+}
+
+# Validate, name-align, and scale-safely L2-normalise an embedding matrix.
+.normalize_embeddings <- function(Z, ids, n_expected, context) {
+    if (!is.matrix(Z) || !is.numeric(Z) || nrow(Z) != n_expected ||
+        ncol(Z) < 1L) {
+        stop(context, call. = FALSE)
+    }
+    .check_ids(ids, "Protein")
+    if (!is.null(rownames(Z))) {
+        .check_ids(rownames(Z), "Embedding row")
+        if (!setequal(rownames(Z), ids)) {
+            stop(
+                "Embedding rownames do not match protein names ",
+                "(check row alignment or stale rownames after renaming).",
+                call. = FALSE
+            )
+        }
+        Z <- Z[ids, , drop = FALSE]
+    }
+    rownames(Z) <- ids
+    if (any(!is.finite(Z))) {
+        bad <- which(!is.finite(rowSums(Z)))[1L]
+        stop(
+            "Embedding row(s) with zero or non-finite norm, e.g. ",
+            ids[bad], ".", call. = FALSE
+        )
+    }
+    scale <- apply(abs(Z), 1L, max)
+    if (any(zero <- scale == 0)) {
+        stop(
+            "Embedding row(s) with zero or non-finite norm, e.g. ",
+            ids[which(zero)[1L]], ".", call. = FALSE
+        )
+    }
+    Zs <- Z / scale
+    Zs / sqrt(rowSums(Zs^2))
 }
 
 # The unit-norm embedding matrix of an embed_proteins() result, rows named by
 # accession.
 .embeddings <- function(x) {
     Z <- if (inherits(x, "AAStringSet")) S4Vectors::mcols(x)$embedding
-    if (!is.matrix(Z) || !is.numeric(Z) || nrow(Z) != length(x)) {
-        stop(
-            "`x` must be an AAStringSet with an `embedding` matrix in ",
-            "mcols(), as returned by embed_proteins().", call. = FALSE
+    .normalize_embeddings(
+        Z, names(x), length(x),
+        paste0(
+            "`x` must be an AAStringSet with a numeric `embedding` matrix ",
+            "in mcols(), as returned by embed_proteins()."
         )
-    }
-    .check_ids(names(x), "Protein")
-    rownames(Z) <- names(x)
-    Z <- Z / sqrt(rowSums(Z^2))
-    if (any(bad <- !is.finite(rowSums(Z)))) {
-        stop(
-            "Embedding row(s) with zero or non-finite norm, e.g. ",
-            names(x)[which(bad)[1]], ".", call. = FALSE
-        )
-    }
-    Z
+    )
 }

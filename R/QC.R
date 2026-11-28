@@ -89,7 +89,7 @@ utils::globalVariables(c(
 #'
 #' @param x Proteins with embeddings, from [embed_proteins()].
 #' @param perplexity t-SNE perplexity. Defaults to 30, or the largest value
-#'   t-SNE accepts when there are fewer than 94 proteins.
+#'   t-SNE accepts when there are fewer than 91 proteins.
 #' @param color Optional labels to colour by, such as a functional class: a
 #'   vector named by protein. The 12 most frequent labels get colours, the
 #'   rest are drawn as `"other"`, and proteins without a label are grey.
@@ -120,7 +120,16 @@ plot_tsne <- function(x, perplexity = NULL, color = NULL) {
     if (n < 4L) {
         stop("t-SNE needs at least 4 proteins.", call. = FALSE)
     }
-    if (is.null(perplexity)) perplexity <- min(30, floor((n - 1) / 3))
+    max_perp <- (n - 1) / 3
+    if (is.null(perplexity)) {
+        perplexity <- min(30, floor(max_perp))
+    } else if (!is.numeric(perplexity) || length(perplexity) != 1L ||
+        !is.finite(perplexity) || perplexity <= 0 || perplexity > max_perp) {
+        stop(
+            "`perplexity` must be a single positive number at most ",
+            sprintf("%.2f", max_perp), " for ", n, " proteins.", call. = FALSE
+        )
+    }
     fit <- Rtsne::Rtsne(
         Z, pca = FALSE, check_duplicates = FALSE, perplexity = perplexity
     )
@@ -205,12 +214,13 @@ plot_tsne <- function(x, perplexity = NULL, color = NULL) {
 }
 
 .elide_names <- function(v, name_max) {
-    half <- name_max %/% 2
+    left <- (name_max - 1L) %/% 2L
+    right <- name_max - 1L - left
     ifelse(
         nchar(v) <= name_max, v,
         paste0(
-            substr(v, 1L, half), "\u2026",
-            substring(v, nchar(v) - half + 2L)
+            substr(v, 1L, left), "\u2026",
+            substring(v, nchar(v) - right + 1L)
         )
     )
 }
@@ -293,12 +303,17 @@ plot_bin_similarity <- function(
     if (n > label_max) p + no_txt else p
 }
 
-.align_sample_aes <- function(v, ids, arg) {
+.align_aes_vec <- function(v, ids, arg, what = "sample") {
     if (is.null(v)) return(NULL)
-    if (!is.null(names(v))) return(v[ids])
+    if (!is.null(names(v))) {
+        if (anyDuplicated(names(v))) {
+            stop("`", arg, "` must not have duplicate names.", call. = FALSE)
+        }
+        return(v[ids])
+    }
     if (length(v) != length(ids)) {
         stop(
-            "`", arg, "` must be named by sample or have length ",
+            "`", arg, "` must be named by ", what, " or have length ",
             length(ids), ".", call. = FALSE
         )
     }
@@ -309,9 +324,9 @@ plot_bin_similarity <- function(
     if (inherits(D, "dist")) {
         ids <- attr(D, "Labels")
         M <- as.matrix(D)
-    } else if (is.matrix(D) && is.numeric(D)) {
-        ids <- rownames(D)
-        M <- D
+    } else if ((is.matrix(D) && is.numeric(D)) || inherits(D, "dMatrix")) {
+        M <- as.matrix(D)
+        ids <- rownames(M)
     } else {
         stop(
             "`D` must be a `dist` object or symmetric numeric matrix.",
@@ -319,19 +334,25 @@ plot_bin_similarity <- function(
         )
     }
     .check_ids(ids, "Sample")
-    if (nrow(M) < 3L || !isSymmetric(M) || any(!is.finite(M)) || any(M < 0)) {
+    if (nrow(M) < 3L || !isSymmetric(M) || any(!is.finite(M)) || any(M < 0) ||
+        any(diag(M) != 0)) {
         stop(
-            "`D` must be a finite, non-negative symmetric distance over at ",
-            "least 3 samples.", call. = FALSE
+            "`D` must be a finite, non-negative symmetric distance with zero ",
+            "diagonal over at least 3 samples.", call. = FALSE
         )
     }
-    fit <- stats::cmdscale(stats::as.dist(M), k = 2L, eig = TRUE)
-    pts <- fit$points
-    if (ncol(pts) < 2L) {
-        pts <- cbind(pts, matrix(0, nrow(M), 2L - ncol(pts)))
+    if (all(M == 0)) {
+        pts <- matrix(0, nrow(M), 2L)
+        pct <- c(0, 0)
+    } else {
+        fit <- stats::cmdscale(stats::as.dist(M), k = 2L, eig = TRUE)
+        pts <- fit$points
+        if (ncol(pts) < 2L) {
+            pts <- cbind(pts, matrix(0, nrow(M), 2L - ncol(pts)))
+        }
+        pos <- pmax(fit$eig, 0)
+        pct <- if (sum(pos) > 0) 100 * pos[seq_len(2L)] / sum(pos) else c(0, 0)
     }
-    pos <- pmax(fit$eig, 0)
-    pct <- if (sum(pos) > 0) 100 * pos[seq_len(2L)] / sum(pos) else c(0, 0)
     df <- data.frame(
         sample = ids, PCo1 = pts[, 1], PCo2 = pts[, 2], row.names = NULL
     )
@@ -369,8 +390,8 @@ plot_pcoa <- function(D, color = NULL, shape = NULL, hull = TRUE) {
     stopifnot(isTRUE(hull) || isFALSE(hull))
     res <- .compute_pcoa_df(D)
     df <- res$df
-    col_v <- .align_sample_aes(color, res$ids, "color")
-    shp_v <- .align_sample_aes(shape, res$ids, "shape")
+    col_v <- .align_aes_vec(color, res$ids, "color", "sample")
+    shp_v <- .align_aes_vec(shape, res$ids, "shape", "sample")
     if (!is.null(col_v)) df$label <- col_v
     if (!is.null(shp_v)) df$shape_var <- as.factor(shp_v)
 
@@ -409,10 +430,10 @@ plot_pcoa <- function(D, color = NULL, shape = NULL, hull = TRUE) {
 #' Inspect nearest-neighbour similarities across a protein catalog
 #'
 #' Computes each protein's highest cosine similarity to another protein in `x`
-#' in linear memory (blocks of 2,048 proteins) and plots a stacked histogram
-#' alongside the fold-similarity threshold `min_sim`. Proteins to the left of
-#' `min_sim` have no same-fold candidate in the catalog and remain singletons
-#' in [bin_proteins()].
+#' in blocks of 2,048 proteins and plots a stacked histogram alongside the
+#' fold-similarity threshold `min_sim`. Proteins to the left of `min_sim` have
+#' no same-fold candidate in the catalog and remain singletons in
+#' [bin_proteins()].
 #'
 #' @param x Proteins with embeddings from [embed_proteins()], at least 2.
 #' @param min_sim Reference similarity line (default `0.5`, the conventional
@@ -440,6 +461,13 @@ plot_embedding_qc <- function(x, min_sim = 0.5, group = NULL) {
         stop("`min_sim` must be a single number in [-1, 1].", call. = FALSE)
     }
     Z <- .embeddings(x)
+    if (identical(S4Vectors::metadata(x)$head, "esm2")) {
+        warning(
+            "`x` holds uncalibrated ESM-2 embeddings (`model = \"",
+            S4Vectors::metadata(x)$model, "\"`), where `min_sim = 0.5` does ",
+            "not mark a structural fold boundary.", call. = FALSE
+        )
+    }
     n <- nrow(Z)
     if (n < 2L) {
         stop("plot_embedding_qc() needs at least 2 proteins.", call. = FALSE)
@@ -456,7 +484,7 @@ plot_embedding_qc <- function(x, min_sim = 0.5, group = NULL) {
         protein = rownames(Z), length = as.integer(Biostrings::width(x)),
         nn_sim = pmin(pmax(nn, -1), 1), row.names = NULL
     )
-    grp <- .align_sample_aes(group, rownames(Z), "group")
+    grp <- .align_aes_vec(group, rownames(Z), "group", "protein")
     if (!is.null(grp)) df$group_var <- as.factor(grp)
 
     p <- if (is.null(grp)) {

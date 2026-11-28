@@ -4,7 +4,7 @@
 \alias{bin_glom}
 \title{Aggregate protein abundances within bins}
 \usage{
-bin_glom(counts, bins)
+bin_glom(counts, bins, assay.type = 1L)
 }
 \arguments{
 \item{counts}{Non-negative numeric matrix or sparse \code{Matrix} (samples in
@@ -13,23 +13,32 @@ rows, proteins in columns named as in \code{bins}), or a \code{SummarizedExperim
 intensities.}
 
 \item{bins}{Result of \code{\link[=bin_proteins]{bin_proteins()}}.}
+
+\item{assay.type}{Assay name or index to aggregate when \code{counts} is a
+\code{SummarizedExperiment} (default \code{1L}). Only the selected assay is
+aggregated; \code{colData} and \code{metadata} are preserved.}
 }
 \value{
 Samples-by-bins matrix (sparse if \code{counts} is sparse and has no
 \code{NA}s), or a bin-by-sample \code{SummarizedExperiment} preserving \code{colData} and
-storing \code{representative} and \code{n_proteins} in \code{rowData}, with the bins that
-hold at least one protein of \code{counts} in \code{bins} order.
+\code{metadata}, with \code{rowData} storing \code{representative}, \code{n_proteins}
+(members present in \code{counts}), and \code{bin_size} (total members in \code{bins}),
+ordered as in \code{bins}.
 }
 \description{
 Collapses a sample-by-protein table (or a protein-by-sample
 \code{SummarizedExperiment}) to bin level by summing each bin's members on the
 linear scale, as \code{tax_glom()} in phyloseq does for taxa, so observed sample
-totals are unchanged. Pass either raw spectral/PSM counts (for count-based
-\code{limma::voom()}) or linear precursor/LFQ intensities (before sample-scale
+totals are unchanged. Pass either unique/razor spectral or PSM counts (for
+count-based \code{limma::voom()}, avoiding double-counting peptides shared across
+bin members) or linear precursor/LFQ intensities (before sample-scale
 normalisation, setting undetected \code{0}s to \code{NA}, and \code{log2} transformation
 for \code{limma::eBayes(..., trend = TRUE)}). Never pass already log-transformed
-values. Missing entries (\code{NA}) are ignored when summing detected members of
-a bin, while sample-bin cells with no non-\code{NA} member remain \code{NA}.
+values; note that summing linear intensities across distinct homologs
+aggregates observed instrument signal under comparable response scales.
+Missing entries (\code{NA}) are ignored when summing detected members of a bin
+(implicitly treating undetected members as zero within a partially detected
+bin), while sample-bin cells with no non-\code{NA} member remain \code{NA}.
 }
 \examples{
 x <- Biostrings::AAStringSet(c(p1 = "MKVLAA", p2 = "MKVLAG", p3 = "WWPPGG"))

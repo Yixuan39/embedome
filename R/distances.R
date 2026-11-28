@@ -1,4 +1,4 @@
-.unpack_se_mmd <- function(counts, x) {
+.unpack_se_mmd <- function(counts, x, assay.type = 1L) {
     if (!inherits(counts, "SummarizedExperiment")) {
         return(list(counts = counts, Z = .embeddings(x)))
     }
@@ -8,35 +8,26 @@
             "SummarizedExperiment object.", call. = FALSE
         )
     }
-    mat <- Matrix::t(SummarizedExperiment::assay(counts))
-    if (is.null(x)) {
-        Z <- SummarizedExperiment::rowData(counts)$embedding
-        if (!is.matrix(Z) || !is.numeric(Z) || nrow(Z) != nrow(counts)) {
-            stop(
+    mat <- Matrix::t(SummarizedExperiment::assay(counts, i = assay.type))
+    Z <- if (is.null(x)) {
+        .normalize_embeddings(
+            SummarizedExperiment::rowData(counts)$embedding,
+            rownames(counts), nrow(counts),
+            paste0(
                 "Supply `x` (an AAStringSet from embed_proteins()) or store ",
-                "an `embedding` matrix in `rowData(counts)$embedding`.",
-                call. = FALSE
+                "an `embedding` matrix in `rowData(counts)$embedding`."
             )
-        }
-        .check_ids(rownames(counts), "Protein")
-        rownames(Z) <- rownames(counts)
-        Z <- Z / sqrt(rowSums(Z^2))
-        if (any(bad <- !is.finite(rowSums(Z)))) {
-            stop(
-                "Embedding row(s) with zero or non-finite norm, e.g. ",
-                rownames(counts)[which(bad)[1]], ".", call. = FALSE
-            )
-        }
+        )
     } else {
-        Z <- .embeddings(x)
+        .embeddings(x)
     }
     list(counts = mat, Z = Z)
 }
 
 # Power-weighted compositions `P` over the proteins seen in any sample, and
 # their unit-norm embeddings `Z` in the same order.
-.sample_inputs <- function(counts, x, alpha) {
-    unpacked <- .unpack_se_mmd(counts, x)
+.sample_inputs <- function(counts, x, alpha, assay.type = 1L) {
+    unpacked <- .unpack_se_mmd(counts, x, assay.type = assay.type)
     counts <- unpacked$counts
     Z <- unpacked$Z
     if (!is.numeric(alpha) || length(alpha) != 1L || !is.finite(alpha) ||
@@ -51,11 +42,19 @@
         if (!inherits(counts, "dMatrix")) {
             stop("`counts` must be numeric.", call. = FALSE)
         }
-        stopifnot(all(is.finite(counts@x)), all(counts@x >= 0))
+        vals <- counts@x
     } else {
         counts <- as.matrix(counts)
-        stopifnot(
-            is.numeric(counts), all(is.finite(counts)), all(counts >= 0)
+        if (!is.numeric(counts)) {
+            stop("`counts` must be numeric.", call. = FALSE)
+        }
+        vals <- counts
+    }
+    if (any(!is.finite(vals)) || any(vals < 0)) {
+        stop(
+            "`counts` must contain finite, non-negative numbers ",
+            "(replace `NA` with 0 if undetected proteins are encoded as `NA`).",
+            call. = FALSE
         )
     }
     .check_ids(rownames(counts), "Sample")
@@ -82,10 +81,46 @@
     list(P = W / rowSums(W), Z = Z[colnames(counts), , drop = FALSE])
 }
 
+# Collapse exact duplicate normalised rows of `Z` after computing `P`, so
+# floating-point cancellation in `1 - dot` cannot give identical embeddings
+# nonzero distances or collapse automatic bandwidth quantiles.
+.dedup_embeddings <- function(P, Z) {
+    dup <- duplicated(Z)
+    if (!any(dup)) return(list(P = P, Z = Z))
+    keep <- !dup
+    Z_u <- Z[keep, , drop = FALSE]
+    g <- integer(nrow(Z))
+    g[keep] <- seq_len(nrow(Z_u))
+    for (idx in which(dup)) {
+        cand <- which(Z_u[, 1L] == Z[idx, 1L])
+        hit <- match(TRUE, vapply(cand, function(u) {
+            identical(Z_u[u, ], Z[idx, ])
+        }, logical(1)))
+        g[idx] <- cand[hit]
+    }
+    A <- Matrix::sparseMatrix(
+        i = seq_len(nrow(Z)), j = g, x = 1, dims = c(nrow(Z), nrow(Z_u))
+    )
+    list(P = as.matrix(P %*% A), Z = Z_u)
+}
+
+# Exact -0.5 * ||z_i - z_j||^2 for near-coincident pairs, computed in bounded
+# chunks to avoid large intermediate difference matrices.
+.exact_half_sqdist <- function(Z1, Z2, i, j) {
+    m <- length(i)
+    out <- numeric(m)
+    for (s in seq(1L, m, by = 4096L)) {
+        k <- s:min(m, s + 4095L)
+        diff <- Z1[i[k], , drop = FALSE] - Z2[j[k], , drop = FALSE]
+        out[k] <- -0.5 * rowSums(diff^2)
+    }
+    out
+}
+
 # sample_mmd()'s default multi-scale bandwidths: the 1%, 10% and 50% quantiles
-# of positive pairwise Euclidean distances between unit-norm proteins. Sorted by
-# accession first so column order never changes tie-breaking or grid subsampling
-# on large catalogs.
+# of positive pairwise Euclidean distances between unique unit-norm proteins.
+# Sorted by accession first so column order never changes tie-breaking or grid
+# subsampling on large catalogs.
 .default_sigma <- function(Z) {
     r <- nrow(Z)
     if (r < 2L) return(c(1, 1, 1))
@@ -95,8 +130,13 @@
         Z <- Z[idx, , drop = FALSE]
     }
     S <- tcrossprod(Z)
-    d <- sqrt(pmax(2 * (1 - S[upper.tri(S)]), 0))
-    d <- d[d > 0]
+    d2 <- pmax(2 * (1 - S), 0)
+    near <- which(upper.tri(S) & d2 < 2e-10, arr.ind = TRUE)
+    if (nrow(near)) {
+        d2[near] <- -2 * .exact_half_sqdist(Z, Z, near[, 1L], near[, 2L])
+    }
+    d <- sqrt(d2[upper.tri(d2)])
+    d <- d[d > 1e-12]
     if (!length(d)) {
         stop(
             "All protein distances are zero. Check for identical ",
@@ -117,35 +157,39 @@
 #'
 #' Proteins with zero abundance in every sample are dropped first. Within each
 #' sample, relative abundances `p_i` are raised to `alpha` and renormalised to
-#' `p_i^alpha / sum_j p_j^alpha`. The default `alpha = 0.5` (Hellinger
-#' weighting) moderates the influence of hyper-abundant housekeeping proteins
-#' while retaining abundance information; `alpha = 1` uses untransformed
-#' relative abundances and `alpha = 0` gives every detected protein equal
-#' weight (presence/absence).
+#' `p_i^alpha / sum_j p_j^alpha` (power-`alpha` weighting, analogous to
+#' Generalized UniFrac). The default `alpha = 0.5` (square-root weighting)
+#' moderates the influence of hyper-abundant housekeeping proteins while
+#' retaining abundance information; `alpha = 1` uses untransformed relative
+#' abundances (invariant to splitting an accession across identical
+#' embeddings) and `alpha = 0` gives every detected protein equal weight
+#' (presence/absence).
 #'
 #' @section Estimator:
 #' This is the exact MMD between the observed weighted distributions,
-#' including within-sample diagonal terms. As an estimate of a population MMD
-#' it is the biased plug-in form. The unbiased U-statistic estimates squared
-#' population MMD and can be negative, so it is not used as a sample distance
-#' for ordination or PERMANOVA.
+#' including within-sample diagonal terms (square root of the plug-in
+#' V-statistic). It is a genuine Euclidean pseudometric, safe for PCoA and
+#' PERMANOVA, whereas the unbiased U-statistic can be negative and is undefined
+#' for continuous or power-weighted compositions. Because within-sample self
+#' terms depend on effective richness, large differences in protein detection
+#' depth across groups can contribute to distance; check group dispersion or
+#' include richness as a covariate when sampling depths differ sharply.
 #'
 #' @section Memory:
 #' Zero-abundance proteins are removed across all samples in `counts` first.
-#' Sample-by-kernel products are accumulated in protein blocks rather than
-#' materialising the full protein-by-protein kernel at once, keeping memory
-#' linear in the number of retained proteins.
+#' Sample-by-kernel products are accumulated in blocks of 2,048 proteins rather
+#' than materialising the full protein-by-protein kernel at once.
 #'
 #' @section Bandwidth:
 #' `sigma = NULL` uses an equal-weight mixture of three Gaussian kernels set at
 #' the 1%, 10% and 50% quantiles of the positive pairwise Euclidean distances
-#' between the retained proteins (on catalogs above 5,000 proteins, estimated
-#' deterministically over an accession-ordered grid of 4,096 proteins). It
-#' therefore moves when a new sample brings in new proteins; the bandwidth
-#' vector used is returned as `attr(, "sigma")`, so pass it back to hold the
-#' kernel fixed. Supplying a single number uses one Gaussian kernel; for TM-Vec
-#' embeddings, `sigma = sqrt(1 - t)` puts that kernel's `1/e` point at
-#' predicted TM-score `t`.
+#' between the unique retained proteins (on catalogs above 5,000 proteins,
+#' estimated deterministically over an accession-ordered grid of 4,096
+#' proteins). It therefore moves when a new sample brings in new proteins; the
+#' bandwidth vector used is returned as `attr(, "sigma")`, so pass it back to
+#' hold the kernel fixed. Supplying a single number uses one Gaussian kernel;
+#' for TM-Vec embeddings, `sigma = sqrt(1 - t)` puts that kernel's `1/e` point
+#' at predicted TM-score `t`.
 #'
 #' @param counts Numeric matrix of counts or relative abundances, a sparse
 #'   `Matrix` (samples in rows, proteins in columns), or a
@@ -156,12 +200,14 @@
 #'   proteins in `counts`. May be omitted when `counts` is a
 #'   `SummarizedExperiment` carrying `rowData(counts)$embedding`.
 #' @param alpha Non-negative abundance power exponent (default `0.5`,
-#'   Hellinger weighting). `1` uses raw relative abundances; `0` uses
+#'   square-root weighting). `1` uses raw relative abundances; `0` uses
 #'   presence/absence.
 #' @param sigma Numeric vector of positive Gaussian kernel bandwidths, or
 #'   `NULL` (default) for the data-driven three-scale mixture; see the
 #'   Bandwidth section.
 #' @param as_table Return a square sample-by-sample distance matrix when `TRUE`.
+#' @param assay.type Assay name or index to extract when `counts` is a
+#'   `SummarizedExperiment` (default `1L`).
 #' @return A `dist` object for `vegan::adonis2()` or a named numeric matrix when
 #'   `as_table = TRUE`. Both store the bandwidth vector as `attr(, "sigma")`.
 #' @references Gretton et al. (2012). A Kernel Two-Sample Test. JMLR 13,
@@ -175,15 +221,26 @@
 #' attr(D, "sigma")
 #' @export
 sample_mmd <- function(
-    counts, x = NULL, alpha = 0.5, sigma = NULL, as_table = FALSE
+    counts, x = NULL, alpha = 0.5, sigma = NULL, as_table = FALSE,
+    assay.type = 1L
 ) {
     if (!isTRUE(as_table) && !isFALSE(as_table)) {
         stop("`as_table` must be TRUE or FALSE.", call. = FALSE)
     }
-    input <- .sample_inputs(counts, x, alpha)
-    P <- input$P
-    Z <- input$Z
-    if (is.null(sigma)) sigma <- .default_sigma(Z)
+    input <- .sample_inputs(counts, x, alpha, assay.type = assay.type)
+    n_raw <- ncol(input$P)
+    dedup <- .dedup_embeddings(input$P, input$Z)
+    P <- dedup$P
+    Z <- dedup$Z
+    if (is.null(sigma)) {
+        if (n_raw >= 2L && nrow(Z) < 2L) {
+            stop(
+                "All protein distances are zero. Check for identical ",
+                "embeddings, or pass a positive `sigma`.", call. = FALSE
+            )
+        }
+        sigma <- .default_sigma(Z)
+    }
     if (!is.numeric(sigma) || !length(sigma) || any(!is.finite(sigma)) ||
         any(sigma <= 0)) {
         stop("`sigma` must contain finite, positive number(s).", call. = FALSE)
@@ -195,7 +252,16 @@ sample_mmd <- function(
     block <- 2048L
     for (start in seq(1L, r, by = block)) {
         idx <- start:min(r, start + block - 1L)
-        d2 <- pmin(tcrossprod(Z, Z[idx, , drop = FALSE]) - 1, 0)
+        Z_blk <- Z[idx, , drop = FALSE]
+        d2 <- pmin(tcrossprod(Z, Z_blk) - 1, 0)
+        near <- which(d2 > -1e-10, arr.ind = TRUE)
+        if (nrow(near)) {
+            off <- near[, 1L] != idx[near[, 2L]]
+            if (any(off)) {
+                near <- near[off, , drop = FALSE]
+                d2[near] <- .exact_half_sqdist(Z, Z_blk, near[, 1L], near[, 2L])
+            }
+        }
         if (length(inv_s2) == 1L) {
             K_blk <- exp(d2 * inv_s2)
         } else {

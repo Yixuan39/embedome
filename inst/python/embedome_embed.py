@@ -1,44 +1,48 @@
 """Protein-embedding backend for the embedome R package.
 
 Called from R through reticulate inside a basilisk environment; `embed()` is the
-only entry point. Supports three structure-calibrated TM-Vec architectures
-(`tmvec1-large` over ProtT5-XL, `tmvec2` over Lobster-24M, and the standalone
-BiLSTM student `tmvec2s`) alongside mean-pooled `esm2` sequence language models,
-returning one L2-normalised row per sequence.
+only entry point. Supports structure-calibrated TM-Vec architectures
+(`tmvec2` over Lobster-24M and `tmvec1-large` over ProtT5-XL) alongside
+mean-pooled `esm2` sequence language models, returning L2-normalised float64
+rows and any device-fallback warnings.
 """
 
 import gc
 import json
 import os
 import re
-import warnings
 from functools import lru_cache
 
 # Must precede the torch import: on macOS a second OpenMP runtime in the process
-# aborts at load time, and MPS fallback lets packed BiLSTM ops run seamlessly.
+# aborts at load time, and MPS fallback handles any unsupported ops cleanly.
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
-import torch.nn.functional as F  # noqa: E402
 from huggingface_hub import hf_hub_download  # noqa: E402
 from torch import nn  # noqa: E402
 from transformers import (  # noqa: E402
     EsmConfig, EsmModel, EsmTokenizer, T5EncoderModel, T5Tokenizer
 )
 
-_STUDENT_AA = "ACDEFGHIKLMNPQRSTVWYXUBZ"
-_STUDENT_IDX = {aa: i + 2 for i, aa in enumerate(_STUDENT_AA)}
-
-
-def _np2_scalar(*args):
-    """NumPy 2.x -> 1.26 scalar shim for PyTorch weights_only=True unpickling."""
-    return np.core.multiarray.scalar(*args)
-
-
-_np2_scalar.__module__ = "numpy._core.multiarray"
-_np2_scalar.__name__ = "scalar"
+# Exact 42 parameters omitted by asalam91/lobster_24M (config.json sets
+# qkv_bias = False and mlp_bias = False across its 10 layers, and has no
+# contact_head). Checking this exact set keeps load_state_dict(strict=True)
+# protective against silent key mismatches.
+_LOBSTER_EXPECTED_MISSING = frozenset(
+    {"contact_head.regression.weight", "contact_head.regression.bias"}
+    | {
+        "encoder.layer.{}.{}.bias".format(layer, part)
+        for layer in range(10)
+        for part in (
+            "attention.self.query",
+            "attention.self.key",
+            "attention.self.value",
+            "intermediate.dense",
+        )
+    }
+)
 
 
 def resolve_device(requested):
@@ -102,36 +106,6 @@ class _TMVec2Head(nn.Module):
         return self.projection(pooled)
 
 
-class _TMVec2Student(nn.Module):
-    """TM-Vec 2s standalone 2-layer BiLSTM + attention-pooling encoder."""
-
-    def __init__(self):
-        super().__init__()
-        self.embedding = nn.Embedding(26, 128, padding_idx=0)
-        self.lstm = nn.LSTM(
-            128, 256, 2, batch_first=True, bidirectional=True, dropout=0.1
-        )
-        self.attention = nn.Linear(512, 1)
-        self.output_proj = nn.Sequential(nn.Linear(512, 512))
-        self.norm = nn.LayerNorm(512)
-
-    def forward(self, x, lengths):
-        mask = x != 0
-        emb = self.embedding(x)
-        packed = nn.utils.rnn.pack_padded_sequence(
-            emb, lengths.cpu(), batch_first=True, enforce_sorted=False
-        )
-        lstm_out, _ = nn.utils.rnn.pad_packed_sequence(
-            self.lstm(packed)[0], batch_first=True, total_length=x.size(1)
-        )
-        scores = self.attention(lstm_out).squeeze(-1).masked_fill(
-            ~mask, float("-inf")
-        )
-        weights = F.softmax(scores, dim=1)
-        pooled = (lstm_out * weights.unsqueeze(-1)).sum(1)
-        return self.norm(self.output_proj(pooled))
-
-
 @lru_cache(maxsize=None)
 def _load_prott5(backbone, revision, device, cache_dir):
     kw = {"revision": revision}
@@ -185,10 +159,16 @@ def _load_lobster(backbone, revision, device, cache_dir):
         k[7:]: v for k, v in raw.items()
         if k.startswith("LMBase.") and k != "LMBase.embeddings.position_ids"
     }
+    missing = {name for name, _ in mdl.named_parameters() if name not in mapped}
+    if missing != _LOBSTER_EXPECTED_MISSING:
+        unexpected = sorted(missing - _LOBSTER_EXPECTED_MISSING)
+        raise RuntimeError(
+            "Lobster checkpoint missing unexpected parameter(s): {}".format(
+                ", ".join(unexpected) if unexpected else "mismatch with expected bias set"
+            )
+        )
     for name, param in mdl.named_parameters():
-        if name not in mapped and (
-            name.endswith(".bias") or name.startswith("contact_head.")
-        ):
+        if name in _LOBSTER_EXPECTED_MISSING:
             mapped[name] = torch.zeros_like(param)
     mdl.load_state_dict(mapped, strict=True)
     return tok, mdl.eval().to(device)
@@ -210,25 +190,6 @@ def _load_tmvec2_head(repo, revision, device, cache_dir):
 
 
 @lru_cache(maxsize=None)
-def _load_tmvec2s(backbone, revision, device, cache_dir):
-    cdir = cache_dir or None
-    pt_path = hf_hub_download(
-        backbone, "tmvec2_student.pt", revision=revision, cache_dir=cdir)
-    with torch.serialization.safe_globals([
-        _np2_scalar, np.dtype, type(np.dtype("float64")), type(np.dtype("float32"))
-    ]):
-        ckpt = torch.load(pt_path, map_location="cpu", weights_only=True)
-    raw = ckpt["model_state_dict"]
-    state = {
-        (k[12:] if k.startswith("seq_encoder.") else k): v
-        for k, v in raw.items()
-    }
-    mdl = _TMVec2Student()
-    mdl.load_state_dict(state, strict=True)
-    return mdl.eval().to(device)
-
-
-@lru_cache(maxsize=None)
 def _load_esm2(backbone, revision, device, cache_dir):
     kw = {"revision": revision}
     if cache_dir:
@@ -238,6 +199,17 @@ def _load_esm2(backbone, revision, device, cache_dir):
         backbone, add_pooling_layer=False, **kw
     ).eval().to(device)
     return tok, mdl
+
+
+def _clear_model_caches(device=None):
+    for loader in (
+        _load_prott5, _load_tmvec1_large, _load_lobster,
+        _load_tmvec2_head, _load_esm2,
+    ):
+        loader.cache_clear()
+    gc.collect()
+    if device and device != "cpu":
+        getattr(torch, device).empty_cache()
 
 
 def _run_tmvec1(seqs, device, backbone, revision, head, cache_dir):
@@ -272,23 +244,13 @@ def _reset_corrupt_rope(model):
 def _run_tmvec2(seqs, device, backbone, revision, head, cache_dir):
     tok, body = _load_lobster(backbone, revision, device, cache_dir)
     _reset_corrupt_rope(body)
+    # Replace X explicitly so contiguous runs (e.g. XXXXX) map to one <unk> per
+    # residue rather than collapsing into a single OOV token.
     enc = tok([s.replace("X", "<unk>") for s in seqs],
               padding=True, return_tensors="pt")
     ids, attn = enc["input_ids"].to(device), enc["attention_mask"].to(device)
     h = body(input_ids=ids, attention_mask=attn).last_hidden_state.float()
     return head(h, attn == 0)
-
-
-def _run_tmvec2s(seqs, device, backbone, revision, cache_dir):
-    mdl = _load_tmvec2s(backbone, revision, device, cache_dir)
-    lens = [len(s) for s in seqs]
-    width = max(lens)
-    x = torch.zeros((len(seqs), width), dtype=torch.long, device=device)
-    for i, s in enumerate(seqs):
-        x[i, :len(s)] = torch.tensor(
-            [_STUDENT_IDX.get(c, 1) for c in s], dtype=torch.long, device=device
-        )
-    return mdl(x, torch.tensor(lens, dtype=torch.long))
 
 
 def _run_esm2(seqs, device, backbone, revision, cache_dir):
@@ -321,14 +283,39 @@ def _batches(lengths, batch_size):
 
 
 def _is_oom(error):
+    msg = str(error).lower()
     return (isinstance(error, MemoryError)
-            or "out of memory" in str(error).lower()
-            or "allocate memory" in str(error).lower())
+            or "out of memory" in msg
+            or "allocate memory" in msg
+            or "invalid buffer size" in msg)
+
+
+def _run_with_oom_retry(batch, run_ref, on_cpu_fallback, empty_cache):
+    """Run one batch, exiting the except frame before freeing memory and retrying."""
+    oom = False
+    try:
+        return [run_ref[0](batch).cpu().numpy()]
+    except (RuntimeError, MemoryError) as error:
+        if not _is_oom(error):
+            raise
+        oom = True
+    # Outside the except handler, Python has cleared the traceback and released
+    # any activation tensors referenced by the failed forward pass.
+    if oom:
+        gc.collect()
+        empty_cache()
+        if len(batch) == 1:
+            return [on_cpu_fallback(batch).cpu().numpy()]
+        middle = len(batch) // 2
+        return (
+            _run_with_oom_retry(batch[:middle], run_ref, on_cpu_fallback, empty_cache)
+            + _run_with_oom_retry(batch[middle:], run_ref, on_cpu_fallback, empty_cache)
+        )
 
 
 @torch.no_grad()
 def embed(seqs, spec_json, weights, device, batch_size, cache_dir=""):
-    """Embed a list of amino-acid strings into one L2-normalised row each."""
+    """Embed a list of amino-acid strings into L2-normalised float64 rows."""
     spec = json.loads(spec_json)
     head, backbone = spec["head"], spec["backbone"]
     for key in ("backbone_revision", "head_revision"):
@@ -343,6 +330,7 @@ def embed(seqs, spec_json, weights, device, batch_size, cache_dir=""):
     if cdir:
         os.makedirs(cdir, exist_ok=True)
     device = resolve_device(device)
+    notes = []
 
     def make_run(dev):
         if head == "tmvec1-large":
@@ -355,57 +343,76 @@ def embed(seqs, spec_json, weights, device, batch_size, cache_dir=""):
             _load_lobster(backbone, revision, dev, cdir)
             return lambda batch: _run_tmvec2(
                 batch, dev, backbone, revision, top, cdir)
-        if head == "tmvec2s":
-            _load_tmvec2s(backbone, revision, dev, cdir)
-            return lambda batch: _run_tmvec2s(batch, dev, backbone, revision, cdir)
         if head == "esm2":
             _load_esm2(backbone, revision, dev, cdir)
             return lambda batch: _run_esm2(batch, dev, backbone, revision, cdir)
         raise ValueError("unknown head type '{}'".format(head))
 
-    run = make_run(device)
+    load_oom = False
+    try:
+        run_ref = [make_run(device)]
+    except (RuntimeError, MemoryError) as error:
+        if not _is_oom(error) or device == "cpu":
+            raise
+        load_oom = True
+    if load_oom:
+        _clear_model_caches(device)
+        notes.append(
+            "model does not fit in {} memory; embedding on the CPU instead, "
+            "which is much slower".format(device))
+        device = "cpu"
+        run_ref = [make_run("cpu")]
+
+    def empty_cache():
+        if device != "cpu":
+            getattr(torch, device).empty_cache()
+
+    def fallback_to_cpu(batch):
+        nonlocal device
+        if device == "cpu":
+            raise MemoryError(
+                "a {}-residue sequence does not fit in host memory "
+                "even in a batch of 1".format(len(batch[0])))
+        notes.append(
+            "a {}-residue sequence does not fit in {} memory; "
+            "embedding it on the CPU instead, which is much slower"
+            .format(len(batch[0]), device))
+        old_dev = device
+        run_ref[0] = None
+        _clear_model_caches(old_dev)
+        device = "cpu"
+        try:
+            run_ref[0] = make_run("cpu")
+            return run_ref[0](batch)
+        except (RuntimeError, MemoryError) as cpu_err:
+            if _is_oom(cpu_err):
+                raise MemoryError(
+                    "a {}-residue sequence does not fit in host memory "
+                    "even in a batch of 1".format(len(batch[0]))) from None
+            raise
 
     order = sorted(range(len(seqs)), key=lambda i: len(seqs[i]))
     ordered = [seqs[i] for i in order]
     lengths = [len(s) for s in ordered]
 
-    def run_batch(batch):
-        try:
-            return [run(batch).cpu().numpy()]
-        except (RuntimeError, MemoryError) as error:
-            if not _is_oom(error):
-                raise
-            if device != "cpu":
-                gc.collect()
-                getattr(torch, device).empty_cache()
-            if len(batch) == 1:
-                if device == "cpu":
-                    raise MemoryError(
-                        "a {}-residue sequence does not fit in host memory "
-                        "even in a batch of 1".format(
-                            len(batch[0]))) from error
-                warnings.warn(
-                    "a {}-residue sequence does not fit in {} memory; "
-                    "embedding it on the CPU instead, which is much slower"
-                    .format(len(batch[0]), device))
-                return [make_run("cpu")(batch).cpu().numpy()]
-            middle = len(batch) // 2
-            return run_batch(batch[:middle]) + run_batch(batch[middle:])
-
     pieces = []
     for start, stop in _batches(lengths, batch_size):
-        pieces.extend(run_batch(ordered[start:stop]))
-        if device != "cpu":
-            getattr(torch, device).empty_cache()
+        pieces.extend(_run_with_oom_retry(
+            ordered[start:stop], run_ref, fallback_to_cpu, empty_cache
+        ))
+        empty_cache()
 
-    out = np.concatenate(pieces)
+    out = np.concatenate(pieces).astype(np.float64, copy=False)
     inv = np.empty(len(order), dtype=np.intp)
     inv[order] = np.arange(len(order))
     out = out[inv]
-    return out / np.linalg.norm(out, axis=1, keepdims=True)
+    out = out / np.linalg.norm(out, axis=1, keepdims=True)
+    return {"embeddings": out, "warnings": notes}
 
 
 if __name__ == "__main__":
+    import weakref
+
     assert list(_batches([10] * 17, 16)) == [(0, 16), (16, 17)]
     assert list(_batches([10] * 5, 2)) == [(0, 2), (2, 4), (4, 5)]
     assert list(_batches([9000, 9000], 16)) == [(0, 1), (1, 2)]
@@ -413,11 +420,33 @@ if __name__ == "__main__":
     assert list(_batches([], 16)) == []
     assert _is_oom(MemoryError())
     assert _is_oom(RuntimeError("CUDA out of memory."))
+    assert _is_oom(RuntimeError("Invalid buffer size: 17.50 GB"))
     assert not _is_oom(RuntimeError("shape mismatch"))
+
+    # Verify failed-batch tensors are released before splitting and retrying.
+    held = []
+    alive_on_retry = []
+
+    class _Box:
+        pass
+
+    def _flaky_run(batch):
+        if len(batch) > 1:
+            box = _Box()
+            held.append(weakref.ref(box))
+            raise RuntimeError("CUDA out of memory.")
+        alive_on_retry.append(held[0]() is not None)
+        return torch.ones((1, 2), dtype=torch.float32)
+
+    out = _run_with_oom_retry(["AA", "BB"], [_flaky_run], None, lambda: None)
+    assert len(out) == 2
+    assert alive_on_retry == [False, False]
+
     dummy = nn.Module()
     dummy._seq_len_cached = 1188
     dummy._cos_cached = torch.zeros(1, 1, 1158, 4)
     dummy._sin_cached = torch.zeros(1, 1, 1158, 4)
     _reset_corrupt_rope(dummy)
     assert dummy._seq_len_cached is None
+    assert len(_LOBSTER_EXPECTED_MISSING) == 42
     print("ok")

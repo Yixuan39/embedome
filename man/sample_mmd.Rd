@@ -4,7 +4,14 @@
 \alias{sample_mmd}
 \title{MMD distance between samples}
 \usage{
-sample_mmd(counts, x = NULL, alpha = 0.5, sigma = NULL, as_table = FALSE)
+sample_mmd(
+  counts,
+  x = NULL,
+  alpha = 0.5,
+  sigma = NULL,
+  as_table = FALSE,
+  assay.type = 1L
+)
 }
 \arguments{
 \item{counts}{Numeric matrix of counts or relative abundances, a sparse
@@ -18,7 +25,7 @@ proteins in \code{counts}. May be omitted when \code{counts} is a
 \code{SummarizedExperiment} carrying \code{rowData(counts)$embedding}.}
 
 \item{alpha}{Non-negative abundance power exponent (default \code{0.5},
-Hellinger weighting). \code{1} uses raw relative abundances; \code{0} uses
+square-root weighting). \code{1} uses raw relative abundances; \code{0} uses
 presence/absence.}
 
 \item{sigma}{Numeric vector of positive Gaussian kernel bandwidths, or
@@ -26,6 +33,9 @@ presence/absence.}
 Bandwidth section.}
 
 \item{as_table}{Return a square sample-by-sample distance matrix when \code{TRUE}.}
+
+\item{assay.type}{Assay name or index to extract when \code{counts} is a
+\code{SummarizedExperiment} (default \code{1L}).}
 }
 \value{
 A \code{dist} object for \code{vegan::adonis2()} or a named numeric matrix when
@@ -42,40 +52,44 @@ is the predicted TM-score.
 \details{
 Proteins with zero abundance in every sample are dropped first. Within each
 sample, relative abundances \code{p_i} are raised to \code{alpha} and renormalised to
-\verb{p_i^alpha / sum_j p_j^alpha}. The default \code{alpha = 0.5} (Hellinger
-weighting) moderates the influence of hyper-abundant housekeeping proteins
-while retaining abundance information; \code{alpha = 1} uses untransformed
-relative abundances and \code{alpha = 0} gives every detected protein equal
-weight (presence/absence).
+\verb{p_i^alpha / sum_j p_j^alpha} (power-\code{alpha} weighting, analogous to
+Generalized UniFrac). The default \code{alpha = 0.5} (square-root weighting)
+moderates the influence of hyper-abundant housekeeping proteins while
+retaining abundance information; \code{alpha = 1} uses untransformed relative
+abundances (invariant to splitting an accession across identical
+embeddings) and \code{alpha = 0} gives every detected protein equal weight
+(presence/absence).
 }
 \section{Estimator}{
 
 This is the exact MMD between the observed weighted distributions,
-including within-sample diagonal terms. As an estimate of a population MMD
-it is the biased plug-in form. The unbiased U-statistic estimates squared
-population MMD and can be negative, so it is not used as a sample distance
-for ordination or PERMANOVA.
+including within-sample diagonal terms (square root of the plug-in
+V-statistic). It is a genuine Euclidean pseudometric, safe for PCoA and
+PERMANOVA, whereas the unbiased U-statistic can be negative and is undefined
+for continuous or power-weighted compositions. Because within-sample self
+terms depend on effective richness, large differences in protein detection
+depth across groups can contribute to distance; check group dispersion or
+include richness as a covariate when sampling depths differ sharply.
 }
 
 \section{Memory}{
 
 Zero-abundance proteins are removed across all samples in \code{counts} first.
-Sample-by-kernel products are accumulated in protein blocks rather than
-materialising the full protein-by-protein kernel at once, keeping memory
-linear in the number of retained proteins.
+Sample-by-kernel products are accumulated in blocks of 2,048 proteins rather
+than materialising the full protein-by-protein kernel at once.
 }
 
 \section{Bandwidth}{
 
 \code{sigma = NULL} uses an equal-weight mixture of three Gaussian kernels set at
 the 1\%, 10\% and 50\% quantiles of the positive pairwise Euclidean distances
-between the retained proteins (on catalogs above 5,000 proteins, estimated
-deterministically over an accession-ordered grid of 4,096 proteins). It
-therefore moves when a new sample brings in new proteins; the bandwidth
-vector used is returned as \code{attr(, "sigma")}, so pass it back to hold the
-kernel fixed. Supplying a single number uses one Gaussian kernel; for TM-Vec
-embeddings, \code{sigma = sqrt(1 - t)} puts that kernel's \code{1/e} point at
-predicted TM-score \code{t}.
+between the unique retained proteins (on catalogs above 5,000 proteins,
+estimated deterministically over an accession-ordered grid of 4,096
+proteins). It therefore moves when a new sample brings in new proteins; the
+bandwidth vector used is returned as \code{attr(, "sigma")}, so pass it back to
+hold the kernel fixed. Supplying a single number uses one Gaussian kernel;
+for TM-Vec embeddings, \code{sigma = sqrt(1 - t)} puts that kernel's \code{1/e} point
+at predicted TM-score \code{t}.
 }
 
 \examples{

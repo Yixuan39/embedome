@@ -12,7 +12,7 @@ gives an \code{AAStringSet} with the embeddings in \code{mcols()}.
 \details{
 \code{\link[=protein_similarity]{protein_similarity()}} builds the protein-by-protein similarity graph from
 candidate fold matches, length compatibility, optional alignment E-value
-verification and shared-nearest-neighbour topological overlap.
+verification and topological overlap.
 \code{\link[=bin_proteins]{bin_proteins()}} groups proteins into structural bins by Leiden clustering
 of it; \code{\link[=bin_glom]{bin_glom()}} sums a count or linear intensity table (or
 \code{SummarizedExperiment}) to those bins. \code{\link[=plot_embedding_qc]{plot_embedding_qc()}} summarises

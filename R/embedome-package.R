@@ -5,7 +5,7 @@
 #'
 #' [protein_similarity()] builds the protein-by-protein similarity graph from
 #' candidate fold matches, length compatibility, optional alignment E-value
-#' verification and shared-nearest-neighbour topological overlap.
+#' verification and topological overlap.
 #' [bin_proteins()] groups proteins into structural bins by Leiden clustering
 #' of it; [bin_glom()] sums a count or linear intensity table (or
 #' `SummarizedExperiment`) to those bins. [plot_embedding_qc()] summarises
@@ -63,9 +63,9 @@ NULL
 #' `system.file("extdata", "simulate_cog.fasta", package = "embedome")`.
 #'
 #' @format A list of five elements:
-#' - `proteins`: `AAStringSet` of the sequences, with TM-Vec
+#' - `proteins`: `AAStringSet` of the sequences, with TM-Vec 2
 #'   embeddings rounded to 4 decimals in `mcols(proteins)$embedding`
-#'   (120 x 512).
+#'   (120 x 512) and model provenance in `metadata(proteins)`.
 #' - `counts`: integer matrix, 20 samples x 120 proteins.
 #' - `samples`: data frame with `sample`, `group` (`"A"` or `"B"`),
 #'   `spiked_role` (`"GrpE"` or `"TpiA"`), and `spiked_protein`.

@@ -10,7 +10,7 @@ plot_tsne(x, perplexity = NULL, color = NULL)
 \item{x}{Proteins with embeddings, from \code{\link[=embed_proteins]{embed_proteins()}}.}
 
 \item{perplexity}{t-SNE perplexity. Defaults to 30, or the largest value
-t-SNE accepts when there are fewer than 94 proteins.}
+t-SNE accepts when there are fewer than 91 proteins.}
 
 \item{color}{Optional labels to colour by, such as a functional class: a
 vector named by protein. The 12 most frequent labels get colours, the

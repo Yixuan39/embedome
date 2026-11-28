@@ -1,14 +1,24 @@
-test_that("R dispatch preserves sequences and validates backend output", {
-    s <- c(p1 = "ACDE", p2 = "KLMN")
-    result <- diag(2)
-    testthat::local_mocked_bindings(.standalone_python = function() NULL)
+test_that("R dispatch preserves sequences, mcols, warnings, and validates output", {
+    s <- Biostrings::AAStringSet(c(p1 = "ACDE", p2 = "KLMN"))
+    S4Vectors::mcols(s)$note <- c("first", "second")
+    result <- list(Z = diag(2), warnings = character())
+    saw_shared <- NA
+    saw_fork <- NA
     testthat::local_mocked_bindings(
-        basiliskStart = function(...) NULL,
+        .check_platform = function() NULL,
+        .standalone_python = function() NULL
+    )
+    testthat::local_mocked_bindings(
+        basiliskStart = function(env, fork = TRUE, shared = TRUE, ...) {
+            saw_fork <<- fork
+            saw_shared <<- shared
+            NULL
+        },
         basiliskStop = function(...) NULL,
         basiliskRun = function(
             proc, fun, seqs, spec, weights, device, batch, cache_dir
         ) {
-            expect_identical(seqs, as.list(unname(s)))
+            expect_identical(seqs, as.list(unname(as.character(s))))
             expect_identical(device, "cpu")
             expect_identical(batch, 2L)
             expect_type(cache_dir, "character")
@@ -20,21 +30,31 @@ test_that("R dispatch preserves sequences and validates backend output", {
         }, .package = "basilisk"
     )
     x <- embed_proteins(s, device = "cpu", batch_size = 2, progress = FALSE)
+    expect_false(saw_fork)
+    expect_false(saw_shared)
     expect_s4_class(x, "AAStringSet")
-    expect_identical(as.character(x), s)
+    expect_identical(as.character(x), as.character(s))
+    expect_identical(S4Vectors::mcols(x)$note, c("first", "second"))
     expect_identical(S4Vectors::metadata(x)$model, "tmvec2")
     expect_identical(S4Vectors::metadata(x)$head, "tmvec2")
+    expect_match(S4Vectors::metadata(x)$backbone_revision, "^[0-9a-f]{40}$")
+    expect_match(S4Vectors::metadata(x)$head_revision, "^[0-9a-f]{40}$")
     expect_identical(rownames(S4Vectors::mcols(x)$embedding), names(s))
     expect_equal(unname(S4Vectors::mcols(x)$embedding), diag(2))
 
-    x_s <- embed_proteins(s, "tmvec2s", "cpu", 2, progress = FALSE)
-    expect_identical(S4Vectors::metadata(x_s)$head, "tmvec2s")
+    # CPU-fallback notes from Python surface as real catchable R warnings
+    result <- list(Z = diag(2), warnings = "embedding on the CPU instead")
+    expect_warning(
+        embed_proteins(s, "tmvec2", "cpu", 2, progress = FALSE),
+        "CPU instead"
+    )
 
+    result <- list(Z = diag(2), warnings = character())
     x_esm <- embed_proteins(s, "esm2-8m", "cpu", 2, progress = FALSE)
     expect_identical(S4Vectors::metadata(x_esm)$model, "esm2-8m")
     expect_identical(S4Vectors::metadata(x_esm)$head, "esm2")
     for (bad in list(matrix(0, 2, 2), matrix(NA_real_, 2, 2), diag(3))) {
-        result <- bad
+        result <- list(Z = bad, warnings = character())
         expect_error(
             embed_proteins(s, "tmvec2", "cpu", 2, progress = FALSE),
             "backend"
@@ -42,8 +62,8 @@ test_that("R dispatch preserves sequences and validates backend output", {
     }
 })
 
-test_that("default HF cache uses R_user_dir unless HF_HOME is set", {
-    vars <- c("HF_HOME", "HUGGINGFACE_HUB_CACHE")
+test_that("default HF cache uses R_user_dir unless an HF cache env var is set", {
+    vars <- c("HF_HUB_CACHE", "HF_HOME", "HUGGINGFACE_HUB_CACHE")
     old <- Sys.getenv(vars, unset = NA)
     on.exit({
         Sys.unsetenv(vars[is.na(old)])
@@ -56,17 +76,64 @@ test_that("default HF cache uses R_user_dir unless HF_HOME is set", {
     )
     Sys.setenv(HF_HOME = "/custom/hf")
     expect_identical(.hf_cache_dir(), "")
+    Sys.unsetenv("HF_HOME")
+    Sys.setenv(HF_HUB_CACHE = "/custom/hub")
+    expect_identical(.hf_cache_dir(), "")
+})
+
+test_that("embeddings validate rownames, zero columns, and extreme norms", {
+    x <- Biostrings::AAStringSet(c(p1 = "ACDE", p2 = "FGHI"))
+    Z_rev <- rbind(p2 = c(0, 1), p1 = c(1, 0))
+    S4Vectors::mcols(x)$embedding <- Z_rev
+    expect_equal(.embeddings(x), rbind(p1 = c(1, 0), p2 = c(0, 1)))
+
+    # Mismatched or stale rownames after renaming x fail loudly
+    S4Vectors::mcols(x)$embedding <- rbind(p1 = c(1, 0), wrong = c(0, 1))
+    expect_error(.embeddings(x), "do not match")
+
+    # Zero-column matrix fails loudly
+    S4Vectors::mcols(x)$embedding <- matrix(numeric(0), 2L, 0L)
+    expect_error(.embeddings(x), "AAStringSet")
+
+    # Extreme scales normalise safely without overflow or underflow
+    S4Vectors::mcols(x)$embedding <- rbind(c(1e200, 1e200), c(1e-200, 1e-200))
+    Zn <- .embeddings(x)
+    expect_equal(unname(Zn), matrix(1 / sqrt(2), 2L, 2L), tolerance = 1e-12)
+})
+
+test_that("cached Figshare weights evict corrupt files on SHA-256 mismatch", {
+    tmp_file <- tempfile(fileext = ".ckpt")
+    writeBin(as.raw(1:16), tmp_file)
+    removed <- NULL
+    testthat::local_mocked_bindings(
+        BiocFileCache = function(cache, ask = FALSE) structure(cache, class = "mock_bfc"),
+        bfcrpath = function(bfc, url) stats::setNames(tmp_file, "BFC1"),
+        bfcremove = function(bfc, rids) {
+            removed <<- rids
+            TRUE
+        },
+        .package = "BiocFileCache"
+    )
+    spec <- list(url = "https://example.invalid/w.ckpt", sha256 = strrep("0", 64))
+    expect_error(.cached_weights(spec, "tmvec"), "SHA-256")
+    expect_identical(removed, "BFC1")
+
+    spec$sha256 <- digest::digest(tmp_file, algo = "sha256", file = TRUE)
+    expect_identical(unname(.cached_weights(spec, "tmvec")), tmp_file)
 })
 
 test_that("sequences exceeding training_max_length embed without truncation", {
     s <- c(p1 = strrep("A", 1200), p2 = "KLMN")
-    testthat::local_mocked_bindings(.standalone_python = function() NULL)
+    testthat::local_mocked_bindings(
+        .check_platform = function() NULL,
+        .standalone_python = function() NULL
+    )
     testthat::local_mocked_bindings(
         basiliskStart = function(...) NULL,
         basiliskStop = function(...) NULL,
         basiliskRun = function(proc, fun, seqs, ...) {
             n <- length(seqs)
-            cbind(rep(1, n), rep(0, n))
+            list(Z = cbind(rep(1, n), rep(0, n)), warnings = character())
         }, .package = "basilisk"
     )
     expect_silent(
@@ -82,7 +149,10 @@ test_that("chunked embedding sorts by length and restores input order", {
     s <- stats::setNames(strrep("A", lens), paste0("p", seq_along(lens)))
     calls <- 0L
     seen_lens <- integer()
-    testthat::local_mocked_bindings(.standalone_python = function() NULL)
+    testthat::local_mocked_bindings(
+        .check_platform = function() NULL,
+        .standalone_python = function() NULL
+    )
     testthat::local_mocked_bindings(
         basiliskStart = function(...) NULL,
         basiliskStop = function(...) NULL,
@@ -90,7 +160,7 @@ test_that("chunked embedding sorts by length and restores input order", {
             calls <<- calls + 1L
             n <- nchar(unlist(seqs))
             seen_lens <<- c(seen_lens, n)
-            cbind(cos(n), sin(n))
+            list(Z = cbind(cos(n), sin(n)), warnings = character())
         }, .package = "basilisk"
     )
     x <- embed_proteins(s, "tmvec2", "cpu", 1, progress = FALSE)
@@ -127,7 +197,7 @@ test_that("a uv Python is handed to basilisk only before the env is built", {
     calls <- 0
     testthat::local_mocked_bindings(uv_run_tool = function(...) {
         calls <<- calls + 1
-        c("Downloading cpython", py)
+        c("Downloading cpython", paste0(" ", py, " "), "")
     }, .package = "reticulate")
 
     .standalone_python()

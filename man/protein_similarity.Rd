@@ -10,7 +10,7 @@ protein_similarity(
   min_length_ratio = 0.5,
   max_evalue = 0.01,
   k_snn = Inf,
-  n_cores = 1L,
+  BPPARAM = BiocParallel::SerialParam(),
   progress = interactive()
 )
 }
@@ -31,12 +31,15 @@ skips sequence alignment and builds an alignment-free graph.}
 (e.g. \code{20L}) restricts to top \code{k_snn} cosine neighbours, and \code{NULL} keeps
 unmodulated cosine weights.}
 
-\item{n_cores}{Number of cores for the alignments (default \code{1L}). Above 1,
-alignments run in parallel via \code{BiocParallel} (\code{MulticoreParam} on Unix,
-\code{SnowParam} on Windows).}
+\item{BPPARAM}{A \code{BiocParallelParam} instance for parallelising sequence
+alignments (default \code{BiocParallel::SerialParam()}). For multi-core runs,
+pass \code{BiocParallel::MulticoreParam(4)} on macOS/Linux or
+\code{BiocParallel::SnowParam(4)} on Windows.}
 
 \item{progress}{Show a progress bar over the alignments (default: in
-interactive sessions only, so knitr output stays clean).}
+interactive sessions only, so knitr output stays clean). Overrides
+\code{BPPARAM}'s progressbar setting when supplied or when using the default
+\code{BPPARAM}.}
 }
 \value{
 Sparse symmetric numeric matrix (\code{dsCMatrix}) of similarities in
@@ -61,10 +64,12 @@ aligned locally (BLOSUM62, gap opening 11, extension 1, via
 \code{\link[pwalign:pairwiseAlignment]{pwalign::pairwiseAlignment()}}) and dropped unless the alignment E-value is
 at most \code{max_evalue}. The E-value uses BLAST's search space for the shorter
 protein searched against all of \code{x}, from the Karlin-Altschul statistics of
-BLOSUM62 with these gaps (lambda 0.267, K 0.041) without length correction
-or composition-based statistics. Set \code{max_evalue = Inf} (for example with
-\code{min_sim = 0.65} and \code{k_snn = 20L}) for an alignment-free structural SNN
-graph that runs in seconds on large catalogs.
+BLOSUM62 with these gaps (lambda 0.267, K 0.041) without length correction,
+composition-based statistics, or low-complexity masking. Because the search
+space scales with total catalog residues, the gate provides catalog-level
+false-positive control (edges become slightly stricter on larger catalogs).
+Set \code{max_evalue = Inf} (for example with \code{min_sim = 0.65} and \code{k_snn = 20L})
+for an alignment-free structural graph.
 
 Passing edges are weighted by \code{TOM(i, j) * s_ij}, where
 \verb{TOM(i, j) = |N(i) intersect N(j)| / min(|N(i)|, |N(j)|)} is the topological

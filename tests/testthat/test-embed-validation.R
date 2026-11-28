@@ -41,14 +41,14 @@ test_that("registered TM-Vec and ESM-2 models have expected metadata", {
     models <- known_models()
     expect_identical(
         names(models),
-        c("tmvec2", "tmvec", "tmvec2s", "esm2-8m", "esm2-150m", "esm2-650m")
+        c("tmvec2", "tmvec", "esm2-8m", "esm2-150m", "esm2-650m")
     )
     expect_equal(models$tmvec2$training_max_length, 512)
     expect_equal(models$tmvec$training_max_length, 1000)
-    expect_equal(models$tmvec2s$training_max_length, 600)
     expect_equal(models[["esm2-8m"]]$training_max_length, 1022)
     expect_equal(models[["esm2-150m"]]$training_max_length, 1022)
     expect_equal(models[["esm2-650m"]]$training_max_length, 1022)
+    expect_true(all(nzchar(vapply(models, function(m) m$license, character(1)))))
     expect_true(all(vapply(
         models, function(m) is.null(m$context_max_length),
         logical(1)

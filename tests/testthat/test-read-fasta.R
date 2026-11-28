@@ -66,17 +66,16 @@ test_that("every registered model names a head embed_proteins can build", {
     reg <- known_models()
     expect_gt(length(reg), 0)
     heads <- vapply(reg, function(m) m$head, character(1))
-    expect_true(all(heads %in% c("tmvec1-large", "tmvec2", "tmvec2s", "esm2")))
+    expect_true(all(heads %in% c("tmvec1-large", "tmvec2", "esm2")))
     expect_true(all(nzchar(vapply(reg, function(m) m$backbone, character(1)))))
     expect_identical(names(reg)[1], "tmvec2") # the default model
     expect_true("tmvec" %in% names(reg))
     expect_identical(reg$tmvec$backbone, "Rostlab/prot_t5_xl_uniref50")
     expect_identical(reg$tmvec2$head_repo, "scikit-bio/TMVec-2")
-    expect_identical(reg$tmvec2s$backbone, "scikit-bio/TMVec-2s")
 
-    # every card says what the embedding measures; the registry is the model's
-    # documentation, so an entry without one is a card nobody can act on
+    # every card says what the embedding measures and its upstream license
     expect_true(all(nzchar(vapply(reg, function(m) m$description, character(1)))))
+    expect_true(all(nzchar(vapply(reg, function(m) m$license, character(1)))))
 
     # a repeated top-level key in models.json parses as two same-named entries,
     # the second silently shadowing the first
@@ -103,10 +102,6 @@ test_that("every registered model names a head embed_proteins can build", {
     for (m in reg[heads == "tmvec2"]) {
         expect_null(m$config)
         expect_match(m$head_repo, ".")
-    }
-    for (m in reg[heads == "tmvec2s"]) {
-        expect_null(m$config)
-        expect_null(m$head_repo)
     }
     for (m in reg[heads == "esm2"]) {
         expect_null(m$config)

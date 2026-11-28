@@ -22,10 +22,10 @@ A ggplot object whose \code{data} holds \code{protein}, \code{length}, \code{nn_
 }
 \description{
 Computes each protein's highest cosine similarity to another protein in \code{x}
-in linear memory (blocks of 2,048 proteins) and plots a stacked histogram
-alongside the fold-similarity threshold \code{min_sim}. Proteins to the left of
-\code{min_sim} have no same-fold candidate in the catalog and remain singletons
-in \code{\link[=bin_proteins]{bin_proteins()}}.
+in blocks of 2,048 proteins and plots a stacked histogram alongside the
+fold-similarity threshold \code{min_sim}. Proteins to the left of \code{min_sim} have
+no same-fold candidate in the catalog and remain singletons in
+\code{\link[=bin_proteins]{bin_proteins()}}.
 }
 \examples{
 data(simulate_cog, package = "embedome")

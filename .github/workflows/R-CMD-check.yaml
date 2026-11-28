@@ -1,6 +1,7 @@
-# R CMD check and end-to-end basilisk embedding check on Linux and Windows for
-# every push and pull request to main. A passing push to main also uploads test
-# coverage and re-renders embedome.html on gh-pages from main's vignette.
+# R CMD check, BiocCheck, and end-to-end basilisk embedding check on Linux,
+# macOS (Apple Silicon), and Windows for every push and pull request to main.
+# A passing push to main also uploads test coverage and re-renders
+# embedome.html on gh-pages from main's vignette.
 name: R-CMD-check
 
 on:
@@ -17,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -33,19 +34,26 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::rcmdcheck, any::covr, local::.
+          extra-packages: any::rcmdcheck, any::covr, bioc::BiocCheck, local::.
           needs: check
 
       - uses: r-lib/actions/check-r-package@v2
         with:
           # no --as-cran: it runs \donttest examples, and embed_proteins()'s
-          # default model downloads ~210 MB; the step below tests tmvec2s
+          # default model downloads ~210 MB; the step below tests tmvec2
           args: 'c("--no-manual")'
           upload-snapshots: true
 
-      - name: End-to-end basilisk and model embedding check
+      - name: BiocCheck (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          Rscript -e 'BiocCheck::BiocCheckGitClone(".", `quit-with-status` = TRUE)'
+          Rscript -e 'BiocCheck::BiocCheck(".", checkDir = tempdir(), `new-package` = TRUE, `no-check-bioc-help` = TRUE, `quit-with-status` = TRUE)'
+        shell: bash
+
+      - name: End-to-end basilisk and default tmvec2 embedding check
         env:
-          EMBEDOME_CHECK_MODEL: tmvec2s
+          EMBEDOME_CHECK_MODEL: tmvec2
         run: |
           install.packages(".", repos = NULL, type = "source", INSTALL_opts = "--install-tests")
           testthat::test_package("embedome", filter = "embed-model", stop_on_failure = TRUE)

@@ -7,9 +7,9 @@
 \format{
 A list of five elements:
 \itemize{
-\item \code{proteins}: \code{AAStringSet} of the sequences, with TM-Vec
+\item \code{proteins}: \code{AAStringSet} of the sequences, with TM-Vec 2
 embeddings rounded to 4 decimals in \code{mcols(proteins)$embedding}
-(120 x 512).
+(120 x 512) and model provenance in \code{metadata(proteins)}.
 \item \code{counts}: integer matrix, 20 samples x 120 proteins.
 \item \code{samples}: data frame with \code{sample}, \code{group} (\code{"A"} or \code{"B"}),
 \code{spiked_role} (\code{"GrpE"} or \code{"TpiA"}), and \code{spiked_protein}.

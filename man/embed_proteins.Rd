@@ -20,16 +20,15 @@ removed; gaps, whitespace, internal stops, non-standard letters like
 \code{J}, empty sequences, and missing values are rejected.}
 
 \item{model}{A key from \code{\link[=known_models]{known_models()}}: structure-calibrated \code{"tmvec2"}
-(default, Lobster-24M + TM-Vec 2, ~210 MB), \code{"tmvec"} (ProtT5-XL + TM-Vec,
-~10.9 GB), or \code{"tmvec2s"} (lightweight BiLSTM student, ~10 MB) for both
-\code{\link[=sample_mmd]{sample_mmd()}} and \code{\link[=protein_similarity]{protein_similarity()}}; or an ESM-2 sequence language
-model (\code{"esm2-8m"}, \code{"esm2-150m"}, \code{"esm2-650m"}) for sequence-level beta
-diversity in \code{\link[=sample_mmd]{sample_mmd()}}.}
+(default, Lobster-24M + TM-Vec 2, ~210 MB) or \code{"tmvec"} (ProtT5-XL +
+TM-Vec, ~10.9 GB) for both \code{\link[=sample_mmd]{sample_mmd()}} and \code{\link[=protein_similarity]{protein_similarity()}}; or
+an ESM-2 sequence language model (\code{"esm2-8m"}, \code{"esm2-150m"},
+\code{"esm2-650m"}) for sequence-level beta diversity in \code{\link[=sample_mmd]{sample_mmd()}}.}
 
 \item{device}{\code{"auto"} picks CUDA, then MPS, then CPU. An explicit
-\code{"mps"}, \code{"cuda"} or \code{"cpu"} errors if unavailable rather
-than falling back. A device too small for the catalog is not an error:
-batches that exhaust device memory are split and retried, and a single
+\code{"mps"}, \code{"cuda"} or \code{"cpu"} errors if unavailable rather than falling
+back. A device too small for the catalog is not an error: batches that
+exhaust device memory are split and retried, and a model or single
 sequence that still does not fit is embedded on the CPU with a warning.}
 
 \item{batch_size}{Maximum number of sequences per model batch, a positive
@@ -42,43 +41,47 @@ only).}
 \value{
 An \code{AAStringSet} of the sequences, named by accession, with one
 unit-norm embedding row per protein in the matrix \code{mcols(x)$embedding} and
-the model metadata recorded in \code{metadata(x)}.
-To use embeddings from another model, build the same object:
-\code{x <- Biostrings::AAStringSet(seqs)} then
-\code{S4Vectors::mcols(x)$embedding <- Z}.
+model provenance recorded in \code{metadata(x)}. Existing \code{mcols()} columns on
+an \code{AAStringSet} input are preserved. To use embeddings from another
+model, build the same object: \code{x <- Biostrings::AAStringSet(seqs)} then
+\code{S4Vectors::mcols(x)$embedding <- Z} (if \code{Z} has rownames, they are
+validated and aligned against \code{names(x)}).
 }
 \description{
 Computes protein representations in a version-pinned Python environment,
 supporting structure-calibrated TM-Vec 2 / TM-Vec embeddings (\code{"tmvec2"}
-default, high-capacity \code{"tmvec"}, and the lightweight BiLSTM student
-\code{"tmvec2s"}, whose row cosine similarity predicts structural TM-score) and
-mean-pooled ESM-2 sequence language model embeddings (\code{"esm2-8m"},
-\code{"esm2-150m"}, \code{"esm2-650m"}, capturing sequence-level evolutionary
-similarity for \code{\link[=sample_mmd]{sample_mmd()}}).
+default and high-capacity \code{"tmvec"}, whose row cosine similarity predicts
+structural TM-score) and mean-pooled ESM-2 sequence language model
+embeddings (\code{"esm2-8m"}, \code{"esm2-150m"}, \code{"esm2-650m"}, capturing
+sequence-level evolutionary similarity for \code{\link[=sample_mmd]{sample_mmd()}}).
 }
 \details{
 Python, conda and git do not need to be installed. On the first call a
-standalone Python is downloaded with \code{uv} (through \code{reticulate}) and
-\code{basilisk} installs the pinned packages, torch included, into a private
-environment: up to a few GB, an internet connection, and several minutes,
-once. Later calls reuse it, offline. Model weights are cached under
-\code{tools::R_user_dir("embedome", "cache")} by default (respecting \code{HF_HOME} or
-\code{HUGGINGFACE_HUB_CACHE} when set; the large TM-Vec head uses
-\code{BiocFileCache}). HuggingFace weights and tokenizers are pinned to commit
-revisions, and Figshare weights are checked against a SHA-256 digest.
-Floating-point differences can still occur across devices and numerical
-libraries.
+standalone Python (\verb{3.11.9}) is downloaded with \code{uv} (through \code{reticulate})
+and \code{basilisk} installs the pinned packages, torch included, into a private
+environment on Linux, Apple Silicon macOS, or Windows (note: PyTorch >= 2.3
+does not ship Intel macOS wheels, and default PyPI Windows torch wheels are
+CPU-only): up to a few GB, an internet connection, and several minutes,
+once. Later calls reuse it, offline. The Python backend runs in an isolated
+\code{basilisk} worker process so all model and accelerator memory is released
+when \code{embed_proteins()} returns. Model weights are cached under
+\code{tools::R_user_dir("embedome", "cache")} by default (respecting
+\code{HF_HUB_CACHE}, \code{HUGGINGFACE_HUB_CACHE}, or \code{HF_HOME} when set).
+HuggingFace weights and tokenizers are pinned to commit revisions, and
+Figshare weights are checked against a SHA-256 digest. Floating-point
+differences can still occur across devices and numerical libraries.
 
 Every sequence is embedded whole and returned in input order: nothing is
 truncated, subset, or silently dropped, and no length limit is imposed
-(all registered architectures use rotary, relative, or recurrent positional
-encodings that extrapolate cleanly to full-length multi-domain proteins).
-Sequences are sorted by length internally before batching to reduce padding
-and peak memory, then restored to input order. A sequence too large for
-device memory even in a batch of its own is embedded on the CPU with a
-warning; only running out of CPU memory is an error. Batches are capped at
-\code{batch_size} sequences (and an internal padded-token limit); a batch that
-still exceeds device memory is split and retried automatically.
+(all registered architectures use rotary or relative positional encodings
+that run on full-length multi-domain proteins; note that structural heads
+were trained on crops up to \code{training_max_length}). Sequences are sorted by
+length internally before batching to reduce padding and peak memory, then
+restored to input order. A sequence too large for device memory even in a
+batch of its own is embedded on the CPU with a warning; only running out of
+CPU memory is an error. Batches are capped at \code{batch_size} sequences (and an
+internal padded-token limit); a batch that still exceeds device memory is
+split and retried automatically.
 }
 \examples{
 \donttest{

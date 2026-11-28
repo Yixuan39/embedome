@@ -8,6 +8,8 @@ test_that("simulate_cog is symmetric, aligned and matches its two-COG design", {
     expect_identical(colnames(x$counts), ids)
     expect_identical(rownames(x$counts), x$samples$sample)
     expect_type(x$counts, "integer")
+    expect_identical(S4Vectors::metadata(x$proteins)$model, "tmvec2")
+    expect_identical(x$provenance$model, "embed_proteins(model = 'tmvec2')")
 
     grpe <- x$annotation[x$annotation$role == "GrpE", ]
     tpia <- x$annotation[x$annotation$role == "TpiA", ]

@@ -4,6 +4,7 @@
     "head_repo": "scikit-bio/TMVec-2",
     "backbone": "asalam91/lobster_24M",
     "description": "Accelerated structural similarity (default, ~210 MB total): row cosine similarity predicts symmetric structural TM-score via a TM-Vec 2 Transformer head over Lobster-24M.",
+    "license": "BSD-3-Clause (TM-Vec 2 head); Apache-2.0 (Lobster-24M backbone)",
     "training_max_length": 512,
     "backbone_revision": "9c36ae05d277e312ac319cbc41b5759472f5bd90",
     "head_revision": "91fbaaefbacd72ff6bc2f2126e8a0c165b2a9d92"
@@ -12,6 +13,7 @@
     "head": "tmvec1-large",
     "backbone": "Rostlab/prot_t5_xl_uniref50",
     "description": "High-capacity structural similarity (~10.9 GB): row cosine similarity predicts structural TM-score via a TM-Vec head over ProtT5-XL.",
+    "license": "BSD-3-Clause (TM-Vec head); AFL-3.0 (ProtT5-XL weights)",
     "training_max_length": 1000,
     "url": "https://ndownloader.figshare.com/files/49181530",
     "sha256": "59584bbfa81dd7756fef0b5f385fb7bccd78d7c30785ca1de6f26d199e6c8755",
@@ -26,17 +28,11 @@
     },
     "backbone_revision": "973be27c52ee6474de9c945952a8008aeb2a1a73"
   },
-  "tmvec2s": {
-    "head": "tmvec2s",
-    "backbone": "scikit-bio/TMVec-2s",
-    "description": "Ultra-fast distilled structural similarity (2.6M params, ~10 MB, no PLM backbone): standalone 2-layer BiLSTM student predicting TM-score on CPU or GPU.",
-    "training_max_length": 600,
-    "backbone_revision": "f3d8298288e4c9652fd139da3334a7f2e2cab4d2"
-  },
   "esm2-8m": {
     "head": "esm2",
     "backbone": "facebook/esm2_t6_8M_UR50D",
     "description": "Sequence evolutionary representation (6 layers, 8M params, 320-dim, ~30 MB): fast CPU-friendly mean-pooled ESM-2 embeddings for sequence-level beta diversity in `sample_mmd()`.",
+    "license": "MIT",
     "training_max_length": 1022,
     "backbone_revision": "c731040fcd8d73dceaa04b0a8e6329b345b0f5df"
   },
@@ -44,6 +40,7 @@
     "head": "esm2",
     "backbone": "facebook/esm2_t30_150M_UR50D",
     "description": "Sequence evolutionary representation (30 layers, 150M params, 640-dim, ~580 MB): mid-scale mean-pooled ESM-2 embeddings for sequence-level beta diversity in `sample_mmd()`.",
+    "license": "MIT",
     "training_max_length": 1022,
     "backbone_revision": "a695f6045e2e32885fa60af20c13cb35398ce30c"
   },
@@ -51,6 +48,7 @@
     "head": "esm2",
     "backbone": "facebook/esm2_t33_650M_UR50D",
     "description": "Sequence evolutionary representation (33 layers, 650M params, 1280-dim, ~2.5 GB): full-scale mean-pooled ESM-2 embeddings for sequence-level beta diversity in `sample_mmd()`.",
+    "license": "MIT",
     "training_max_length": 1022,
     "backbone_revision": "08e4846e537177426273712802403f7ba8261b6c"
   }

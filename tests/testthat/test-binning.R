@@ -58,13 +58,23 @@ test_that("isolated proteins stay separate singleton bins", {
     expect_equal(out$graph[["components"]], 3)
 })
 
-test_that("a single protein or diagonal matrix gives singleton bins", {
+test_that("a single protein, empty candidate graph, or diagonal gives singletons", {
     x <- as_proteins(matrix(1, 1, 1, dimnames = list("a", NULL)))
     S1 <- protein_similarity(x, max_evalue = Inf)
     expect_s4_class(S1, "dsCMatrix")
     expect_equal(S1[1, 1], 1)
     expect_equal(protein_similarity(x), S1)
     expect_equal(unname(bin_proteins(S1)$graph["edges"]), 0)
+
+    # Multi-protein catalog with zero pairs passing min_sim
+    x_orth <- as_proteins(rbind(a = c(1, 0, 0), b = c(0, 1, 0), c = c(0, 0, 1)))
+    S0 <- protein_similarity(x_orth, max_evalue = Inf)
+    expect_s4_class(S0, "dsCMatrix")
+    expect_equal(as.matrix(S0), diag(3), ignore_attr = TRUE)
+    expect_identical(dimnames(S0), list(c("a", "b", "c"), c("a", "b", "c")))
+    b0 <- bin_proteins(S0)
+    expect_equal(b0$graph[["edges"]], 0L)
+    expect_equal(b0$graph[["isolated"]], 3L)
 
     diagonal <- Matrix::Diagonal(2L)
     dimnames(diagonal) <- list(c("a", "b"), c("a", "b"))
@@ -192,9 +202,9 @@ test_that("protein_similarity applies min_sim, length ratio, and SNN weights", {
     expect_error(protein_similarity(as_proteins(unname(W))), "names")
     expect_error(protein_similarity(as_proteins(rbind(W[1:3, ], dead = 0))),
         "zero or non-finite norm, e.g. dead")
-    for (bad in list(-0.1, 1.5, Inf, NaN, 2^31, NA, c(1, 2), "1")) {
-        expect_error(protein_similarity(as_proteins(W), n_cores = bad),
-            "n_cores")
+    for (bad in list(1L, "serial", NULL, NA)) {
+        expect_error(protein_similarity(as_proteins(W), BPPARAM = bad),
+            "BPPARAM")
     }
     for (bad in list(-0.1, 1.1, Inf, NaN, NA, c(0.3, 0.5), "0.5")) {
         expect_error(protein_similarity(as_proteins(W), min_sim = bad),
@@ -260,7 +270,7 @@ test_that("the E-value gate cuts similar embeddings of unrelated sequences", {
     expect_equal(aligned, sum(Matrix::triu(plain, k = 1L) > 0))
 })
 
-test_that("parallel and serial E-value gates agree", {
+test_that("parallel and serial E-value gates agree and multi-pair matches single", {
     set.seed(2)
     W <- matrix(rnorm(12 * 3), 12, 3, dimnames = list(paste0("p", 1:12), NULL))
     seqs <- vapply(1:12, function(i) {
@@ -268,12 +278,30 @@ test_that("parallel and serial E-value gates agree", {
     }, "")
     names(seqs) <- rownames(W)
     x <- as_proteins(abs(W), seqs)
+    bp <- if (.Platform$OS.type == "windows") {
+        BiocParallel::SnowParam(2L)
+    } else {
+        BiocParallel::MulticoreParam(2L)
+    }
     expect_identical(
-        suppressMessages(protein_similarity(x, max_evalue = 10, n_cores = 2,
+        suppressMessages(protein_similarity(x, max_evalue = 10, BPPARAM = bp,
             progress = FALSE)),
         suppressMessages(protein_similarity(x, max_evalue = 10,
             progress = FALSE))
     )
+
+    # Multi-pair .evalue matches single-pair calls identically
+    aa <- Biostrings::AAStringSet(seqs)
+    expect_identical(
+        .evalue(rbind(c(1L, 2L), c(3L, 4L)), aa),
+        c(.evalue(rbind(c(1L, 2L)), aa), .evalue(rbind(c(3L, 4L)), aa))
+    )
+
+    # Large finite k_snn does not overflow step arithmetic
+    expect_no_warning(suppressMessages(
+        protein_similarity(x[1:4], max_evalue = 10, k_snn = 536870912L,
+            progress = FALSE)
+    ))
 })
 
 test_that("finite k_snn progressive alignment matches full alignment", {
@@ -297,7 +325,9 @@ test_that("finite k_snn progressive alignment matches full alignment", {
     cand_all <- .candidate_pairs(.embeddings(x), nchar(seqs), 0.5, 0.5)
     aa <- Biostrings::AAStringSet(seqs)
     ev_all <- suppressMessages(
-        .alignment_evalues(cbind(cand_all$i, cand_all$j), aa, 1L, FALSE)
+        .alignment_evalues(
+            cbind(cand_all$i, cand_all$j), aa, BiocParallel::SerialParam()
+        )
     )
     keep <- ev_all <= 0.05
     for (k in c(1L, 3L, 5L, 10L)) {
@@ -354,15 +384,17 @@ test_that("bin_glom sums members and conserves totals", {
 
     if (requireNamespace("SummarizedExperiment", quietly = TRUE)) {
         se <- SummarizedExperiment::SummarizedExperiment(
-            assays = list(counts = t(counts)),
+            assays = list(log_dummy = t(counts) - 5, counts = t(counts)),
             colData = S4Vectors::DataFrame(group = c("A", "A", "B", "B"),
-                row.names = rownames(counts))
+                row.names = rownames(counts)),
+            metadata = list(study = "demo")
         )
-        se_bin <- bin_glom(se, out)
+        se_bin <- bin_glom(se, out, assay.type = "counts")
         expect_s4_class(se_bin, "SummarizedExperiment")
         expect_equal(SummarizedExperiment::assay(se_bin, "counts"), t(agg))
         expect_identical(SummarizedExperiment::colData(se_bin)$group,
             c("A", "A", "B", "B"))
+        expect_identical(S4Vectors::metadata(se_bin), list(study = "demo"))
         expect_identical(
             SummarizedExperiment::rowData(se_bin)$representative,
             unname(out$representatives[rownames(se_bin)])
@@ -370,6 +402,19 @@ test_that("bin_glom sums members and conserves totals", {
         expect_identical(
             SummarizedExperiment::rowData(se_bin)$n_proteins,
             as.integer(lengths(out$clusters[rownames(se_bin)]))
+        )
+        expect_identical(
+            SummarizedExperiment::rowData(se_bin)$bin_size,
+            as.integer(lengths(out$clusters[rownames(se_bin)]))
+        )
+
+        # Subsetted SE distinguishes n_proteins present vs full bin_size
+        se_sub <- se[out$clusters$bin1[1:2], ]
+        se_sub_bin <- bin_glom(se_sub, out, assay.type = "counts")
+        expect_identical(SummarizedExperiment::rowData(se_sub_bin)$n_proteins, 2L)
+        expect_identical(
+            SummarizedExperiment::rowData(se_sub_bin)$bin_size,
+            length(out$clusters$bin1)
         )
     }
 })
@@ -388,6 +433,24 @@ test_that("invalid resolution and similarity matrices are rejected", {
     expect_error(bin_proteins(2 * S), "\\[0, 1\\]")
     expect_error(bin_proteins(-S), "\\[0, 1\\]")
     expect_error(bin_proteins(unname(S)), "names")
+
+    # Duplicate triplets in dgTMatrix summing above 1 are rejected, and valid
+    # duplicate triplets collapse without injecting parallel edges
+    T_over <- methods::new("dgTMatrix",
+        i = c(0L, 0L, 1L, 1L, 0L, 1L, 2L), j = c(1L, 1L, 0L, 0L, 0L, 1L, 2L),
+        x = c(0.6, 0.6, 0.6, 0.6, 1, 1, 1), Dim = c(3L, 3L),
+        Dimnames = list(c("p1", "p2", "p3"), c("p1", "p2", "p3")))
+    expect_error(bin_proteins(T_over), "\\[0, 1\\]")
+    T_ok <- methods::new("dgTMatrix",
+        i = c(0L, 0L, 1L, 1L, 0L, 1L, 2L), j = c(1L, 1L, 0L, 0L, 0L, 1L, 2L),
+        x = c(0.4, 0.4, 0.4, 0.4, 1, 1, 1), Dim = c(3L, 3L),
+        Dimnames = list(c("p1", "p2", "p3"), c("p1", "p2", "p3")))
+    expect_identical(bin_proteins(T_ok)$graph[["edges"]], 1L)
+
+    # dgCMatrix with missing colnames is rejected
+    G_nullcol <- methods::as(Matrix::Matrix(diag(2), sparse = TRUE), "generalMatrix")
+    dimnames(G_nullcol) <- list(c("p1", "p2"), NULL)
+    expect_error(bin_proteins(G_nullcol), "identical row and column")
 })
 
 test_that("protein_similarity aligns U and O as X and rejects a gapped x", {
