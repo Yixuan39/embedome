@@ -1,4 +1,4 @@
-# embedome
+# embedome <a href="https://yixuan39.github.io/embedome/"><img src="man/figures/logo.png" align="right" height="138" alt="embedome website" /></a>
 
 [![R-CMD-check](https://github.com/Yixuan39/embedome/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/Yixuan39/embedome/actions/workflows/R-CMD-check.yaml)
 [![Codecov test coverage](https://codecov.io/gh/Yixuan39/embedome/branch/main/graph/badge.svg)](https://codecov.io/gh/Yixuan39/embedome)
