@@ -49,7 +49,7 @@ This page compares five methods under the **exact same Leiden CPM parameters**
 ```{r libs}
 library(embedome)
 library(ggplot2)
-n_cores <- BiocParallel::multicoreWorkers()
+bp <- BiocParallel::MulticoreParam(BiocParallel::multicoreWorkers())
 ```
 
 # Benchmark datasets
@@ -136,9 +136,9 @@ run_all <- function(ds) {
     A_ev <- evalue_graph(ids, ds$hits)
     S_fast <- protein_similarity(ds$proteins, min_sim = 0.65,
         max_evalue = Inf, k_snn = 20L, progress = FALSE)
-    S_tmvec2 <- protein_similarity(ds$proteins_tmvec2, n_cores = n_cores,
+    S_tmvec2 <- protein_similarity(ds$proteins_tmvec2, BPPARAM = bp,
         progress = FALSE)
-    S_rep <- protein_similarity(ds$proteins, n_cores = n_cores,
+    S_rep <- protein_similarity(ds$proteins, BPPARAM = bp,
         progress = FALSE)
     set.seed(1)
     b_ev <- bin_proteins(A_ev, resolution = 0.05)

@@ -88,8 +88,11 @@ sim_contrast <- function(rho, seed) {
 # 1. Power across perturbation shares
 
 ```{r power-plot, fig.alt = "PERMANOVA detection power across perturbation shares rho"}
-S_cath <- protein_similarity(proteins,
-    n_cores = BiocParallel::multicoreWorkers(), progress = FALSE)
+S_cath <- protein_similarity(
+    proteins,
+    BPPARAM = BiocParallel::MulticoreParam(BiocParallel::multicoreWorkers()),
+    progress = FALSE
+)
 set.seed(1)
 bins_cath <- bin_proteins(S_cath)
 mm30_bins <- list(

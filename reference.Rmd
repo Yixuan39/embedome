@@ -38,13 +38,12 @@ role <- setNames(annotation$role, annotation$protein)
 automatically by `basilisk` (no manual Python, conda or git setup).
 `known_models()` provides two complementary representation families:
 
-- **Structure-calibrated models** (`tmvec2` default, `tmvec`, `tmvec2s`): row
+- **Structure-calibrated models** (`tmvec2` default, `tmvec`): row
   cosine similarity predicts structural TM-score [@zhang2004tmscore], suited to
   both `sample_mmd()` and fold-gated `protein_similarity()`. `tmvec2` runs
   TM-Vec 2 [@keluskar2026tmvec2] over Lobster-24M (~210 MB); `tmvec` runs the
   high-capacity TM-Vec head [@hamamsy2024tmvec] over ProtT5-XL
-  [@elnaggar2022prottrans] (~10.9 GB); `tmvec2s` is a standalone 2-layer BiLSTM
-  student (~10 MB, no PLM backbone).
+  [@elnaggar2022prottrans] (~10.9 GB).
 - **Sequence evolutionary models** (`esm2-8m`, `esm2-150m`, `esm2-650m`):
   mean-pooled ESM-2 protein language models [@lin2023esm2] across three
   parameter scales (`8M` / ~30 MB, `150M` / ~580 MB, `650M` / ~2.5 GB). Paired
@@ -54,12 +53,12 @@ automatically by `basilisk` (no manual Python, conda or git setup).
   detected proteins span thousands of unrelated families with no shared
   phylogenetic tree.
 
-External embeddings can also be supplied via `S4Vectors::mcols(x)$embedding <- Z`.
+External embeddings can also be supplied via `S4Vectors::mcols(x)$embedding <- Z`
+(named rows are automatically aligned against `names(x)`).
 
 ```{r embed, eval = FALSE}
 proteins <- embed_proteins("proteins.fasta")                  # default: "tmvec2"
 proteins_hq <- embed_proteins("proteins.fasta", "tmvec")      # ProtT5-XL (~10.9 GB)
-proteins_fast <- embed_proteins("proteins.fasta", "tmvec2s")  # ~10 MB BiLSTM
 proteins_seq <- embed_proteins("proteins.fasta", "esm2-8m")   # sequence pLM
 ```
 
@@ -76,9 +75,10 @@ data.frame(
 
 # Sample distance: `sample_mmd()` {#sample-level-distance-mmd}
 
-`sample_mmd(counts, proteins)` represents each sample as a Hellinger-weighted
-distribution ($w_i \propto p_i^{0.5}$, controlled by `alpha`) over unit-norm
-protein embeddings and computes the maximum mean discrepancy [@gretton2012mmd;
+`sample_mmd(counts, proteins)` represents each sample as a power-weighted
+distribution ($w_i \propto p_i^{0.5}$, controlled by `alpha`; supports
+`assay.type` for `SummarizedExperiment` inputs) over unit-norm protein
+embeddings and computes the maximum mean discrepancy [@gretton2012mmd;
 @muandet2017kme]:
 
 $$
@@ -117,8 +117,8 @@ attr(D, "sigma")
 1. **Fold & length screen** (`min_sim = 0.5`, `min_length_ratio = 0.5`): skips
    ~95% of non-homologous pairs in linear memory before alignment.
 2. **Local alignment gate** (`max_evalue = 0.01`, or `Inf` for alignment-free
-   fast mode): verifies homology via BLOSUM62 Smith-Waterman E-values
-   [@smith1981local; @karlin1990evalue].
+   fast mode; parallelisable via `BPPARAM`): verifies sequence alignment via
+   BLOSUM62 Smith-Waterman E-values [@smith1981local; @karlin1990evalue].
 3. **Topological overlap** (`k_snn = Inf` default; finite integer such as `20L`
    for alignment-free fast mode) [@ravasz2002tom]: weights surviving edges by
    $W_{ij} = \mathrm{TOM}(i, j)\, s_{ij}$ over verified neighbourhoods so large
@@ -128,9 +128,10 @@ attr(D, "sigma")
 `bin_proteins(S, resolution = 0.05)` partitions `S` with Leiden optimising the
 Constant Potts Model (CPM) [@traag2019leiden]: two sub-communities share a bin
 only when their mean inter-group similarity in `S` (counting missing edges as
-`0`) exceeds `resolution`. `bin_glom(counts, bins)` sums raw spectral counts
-(for `limma-voom`) or linear LFQ intensities (`NA`-safe, for `log2` +
-`limma-trend`) within bins for downstream differential abundance testing.
+`0`) exceeds `resolution`. `bin_glom(counts, bins, assay.type = 1L)` sums raw
+spectral counts (for `limma-voom`) or linear LFQ intensities (`NA`-safe, for
+`log2` + `limma-trend`) within bins for downstream differential abundance
+testing.
 
 ```{r similarity-bins}
 S <- protein_similarity(proteins, progress = FALSE)

@@ -15,21 +15,22 @@ repertoires.
 representation space for two independent tasks:
 
 **A. Comparing samples.** Each sample is represented as a power-weighted
-distribution of its proteins in representation space (Hellinger-weighted by
+distribution of its proteins in representation space (square-root weighted by
 default, `alpha = 0.5`). `sample_mmd()` compares those distributions by maximum
 mean discrepancy (MMD) under a data-driven multi-scale Gaussian kernel — using
 either **ESM-2** sequence embeddings (`"esm2-8m"`, `"esm2-150m"`, `"esm2-650m"`,
 providing a tree-free metaproteomic counterpart to Generalized/Weighted UniFrac
 across unrelated gene families) or **TM-Vec 2 / TM-Vec** structure-calibrated
 embeddings (`"tmvec2"` default, ~210 MB; high-capacity `"tmvec"` over
-ProtT5-XL; and the ~10 MB BiLSTM student `"tmvec2s"`, capturing fold-level
-conservation even when sequences diverge below `<25%` identity).
+ProtT5-XL, ~10.9 GB, capturing fold-level conservation even when sequences
+diverge below `<25%` identity).
 
 **B. Grouping proteins.** `protein_similarity()` reuses structure-calibrated
-embeddings (`tmvec2`, `tmvec`, or `tmvec2s`, whose pairwise cosine similarity
-predicts structural TM-score) to screen candidate pairs for shared global fold (`min_sim = 0.5`) and compatible sequence length
-(`min_length_ratio = 0.5`) — skipping ~95% of all-pairs alignments and blocking
-multi-domain fusion chaining — verifies homology by local alignment E-value
+embeddings (`tmvec2` or `tmvec`, whose pairwise cosine similarity
+predicts structural TM-score) to screen candidate pairs for shared global fold
+(`min_sim = 0.5`) and compatible sequence length (`min_length_ratio = 0.5`) —
+skipping ~95% of all-pairs alignments and blocking multi-domain fusion
+chaining — verifies alignment significance by local alignment E-value
 (`max_evalue = 0.01`, or `Inf` for fast alignment-free mode), and weights
 surviving edges by topological overlap times similarity. `bin_proteins()`
 partitions the sparse graph with the Leiden algorithm, and `bin_glom()` sums
@@ -65,24 +66,22 @@ with `limma` (`limma-voom`).
 
 # Installation {#installation}
 
-`embedome` is an R package (R >= 4.5). Install the Bioconductor dependencies
-and then the development version from GitHub:
+`embedome` is an R package (R >= 4.5). Install the development version and its
+Bioconductor dependencies from GitHub via `BiocManager`:
 
 ```r
 if (!requireNamespace("BiocManager", quietly = TRUE))
     install.packages("BiocManager")
-BiocManager::install(c("basilisk", "BiocFileCache", "BiocParallel",
-    "Biostrings", "igraph", "limma", "pwalign", "S4Vectors"))
-if (!requireNamespace("remotes", quietly = TRUE))
-    install.packages("remotes")
-remotes::install_github("Yixuan39/embedome", dependencies = TRUE)
+BiocManager::install("Yixuan39/embedome", dependencies = TRUE)
 ```
 
-`embed_proteins()` runs its models in a version-pinned Python environment
-that `embedome` creates and manages itself through `basilisk`. Python, conda
-and git do not need to be installed, on Windows, macOS or Linux: the first
-call downloads a standalone Python and the pinned packages (up to a few GB,
-once). Model weights are downloaded on first use.
+`embed_proteins()` runs its models in an isolated, version-pinned Python
+(`3.11.9`) environment that `embedome` creates and manages itself through
+`basilisk`. Python, conda and git do not need to be installed on Linux, Apple
+Silicon macOS, or Windows (note: PyTorch >= 2.6 does not ship Intel macOS
+wheels, and default PyPI Windows wheels are CPU-only): the first call downloads
+a standalone Python and the pinned packages (up to a few GB, once). Model
+weights are downloaded on first use.
 
 ```r
 library(embedome)

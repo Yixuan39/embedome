@@ -152,16 +152,19 @@ ko_status <- setNames(ifelse(is.na(ann_yc$ko), "no KO", "KO assigned"),
 plot_embedding_qc(proteins_yc, min_sim = 0.5, group = ko_status)
 ```
 
-`protein_similarity()` builds the sparse homology-verified SNN graph (`k_snn =
+`protein_similarity()` builds the sparse alignment-verified SNN graph (`k_snn =
 20L` caps topological-overlap neighbourhoods at each protein's top-20 verified
-homologs so large superfamilies on this 11,043-protein catalog split into
+neighbours so large superfamilies on this 11,043-protein catalog split into
 orthologous subfamilies rather than multi-KO mega-bins, while progressively
 aligning candidates in descending cosine order) and `bin_proteins()` partitions
 it with Leiden:
 
 ```{r bins}
-S <- protein_similarity(proteins_yc, k_snn = 20L,
-    n_cores = BiocParallel::multicoreWorkers(), progress = FALSE)
+S <- protein_similarity(
+    proteins_yc, k_snn = 20L,
+    BPPARAM = BiocParallel::MulticoreParam(BiocParallel::multicoreWorkers()),
+    progress = FALSE
+)
 set.seed(1)
 bins <- bin_proteins(S)
 bins$graph

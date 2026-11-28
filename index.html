@@ -373,7 +373,7 @@ functional protein repertoires.</p>
 or structural representation space for two independent tasks:</p>
 <p><strong>A. Comparing samples.</strong> Each sample is represented as
 a power-weighted distribution of its proteins in representation space
-(Hellinger-weighted by default, <code>alpha = 0.5</code>).
+(square-root weighted by default, <code>alpha = 0.5</code>).
 <code>sample_mmd()</code> compares those distributions by maximum mean
 discrepancy (MMD) under a data-driven multi-scale Gaussian kernel —
 using either <strong>ESM-2</strong> sequence embeddings
@@ -382,17 +382,17 @@ using either <strong>ESM-2</strong> sequence embeddings
 counterpart to Generalized/Weighted UniFrac across unrelated gene
 families) or <strong>TM-Vec 2 / TM-Vec</strong> structure-calibrated
 embeddings (<code>"tmvec2"</code> default, ~210 MB; high-capacity
-<code>"tmvec"</code> over ProtT5-XL; and the ~10 MB BiLSTM student
-<code>"tmvec2s"</code>, capturing fold-level conservation even when
-sequences diverge below <code>&lt;25%</code> identity).</p>
+<code>"tmvec"</code> over ProtT5-XL, ~10.9 GB, capturing fold-level
+conservation even when sequences diverge below <code>&lt;25%</code>
+identity).</p>
 <p><strong>B. Grouping proteins.</strong>
 <code>protein_similarity()</code> reuses structure-calibrated embeddings
-(<code>tmvec2</code>, <code>tmvec</code>, or <code>tmvec2s</code>, whose
-pairwise cosine similarity predicts structural TM-score) to screen
-candidate pairs for shared global fold (<code>min_sim = 0.5</code>) and
-compatible sequence length (<code>min_length_ratio = 0.5</code>) —
-skipping ~95% of all-pairs alignments and blocking multi-domain fusion
-chaining — verifies homology by local alignment E-value
+(<code>tmvec2</code> or <code>tmvec</code>, whose pairwise cosine
+similarity predicts structural TM-score) to screen candidate pairs for
+shared global fold (<code>min_sim = 0.5</code>) and compatible sequence
+length (<code>min_length_ratio = 0.5</code>) — skipping ~95% of
+all-pairs alignments and blocking multi-domain fusion chaining —
+verifies alignment significance by local alignment E-value
 (<code>max_evalue = 0.01</code>, or <code>Inf</code> for fast
 alignment-free mode), and weights surviving edges by topological overlap
 times similarity. <code>bin_proteins()</code> partitions the sparse
@@ -436,21 +436,20 @@ protein bins, and bin-level differential abundance with
 <div id="installation" class="section level1">
 <h1>Installation</h1>
 <p><code>embedome</code> is an R package (R &gt;= 4.5). Install the
-Bioconductor dependencies and then the development version from
-GitHub:</p>
+development version and its Bioconductor dependencies from GitHub via
+<code>BiocManager</code>:</p>
 <pre class="r"><code>if (!requireNamespace(&quot;BiocManager&quot;, quietly = TRUE))
     install.packages(&quot;BiocManager&quot;)
-BiocManager::install(c(&quot;basilisk&quot;, &quot;BiocFileCache&quot;, &quot;BiocParallel&quot;,
-    &quot;Biostrings&quot;, &quot;igraph&quot;, &quot;limma&quot;, &quot;pwalign&quot;, &quot;S4Vectors&quot;))
-if (!requireNamespace(&quot;remotes&quot;, quietly = TRUE))
-    install.packages(&quot;remotes&quot;)
-remotes::install_github(&quot;Yixuan39/embedome&quot;, dependencies = TRUE)</code></pre>
-<p><code>embed_proteins()</code> runs its models in a version-pinned
-Python environment that <code>embedome</code> creates and manages itself
-through <code>basilisk</code>. Python, conda and git do not need to be
-installed, on Windows, macOS or Linux: the first call downloads a
-standalone Python and the pinned packages (up to a few GB, once). Model
-weights are downloaded on first use.</p>
+BiocManager::install(&quot;Yixuan39/embedome&quot;, dependencies = TRUE)</code></pre>
+<p><code>embed_proteins()</code> runs its models in an isolated,
+version-pinned Python (<code>3.11.9</code>) environment that
+<code>embedome</code> creates and manages itself through
+<code>basilisk</code>. Python, conda and git do not need to be installed
+on Linux, Apple Silicon macOS, or Windows (note: PyTorch &gt;= 2.6 does
+not ship Intel macOS wheels, and default PyPI Windows wheels are
+CPU-only): the first call downloads a standalone Python and the pinned
+packages (up to a few GB, once). Model weights are downloaded on first
+use.</p>
 <pre class="r"><code>library(embedome)
 proteins &lt;- embed_proteins(&quot;proteins.fasta&quot;) # default model: &quot;tmvec2&quot;
 
