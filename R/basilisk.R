@@ -110,3 +110,39 @@ embedome_env <- basilisk::BasiliskEnvironment(
     }
     invisible()
 }
+
+# On Linux, R linked against OpenBLAS >= 0.3.26 exposes cblas_sgemm_batch in
+# the global ELF symbol table, hijacking PyTorch's statically linked Intel MKL
+# cblas_sgemm_batch inside libtorch_cpu.so and segfaulting batched attention
+# matmuls. Preloading libtorch_cpu.so into the isolated PSOCK worker process
+# (via a temporary LD_PRELOAD restored right after spawn) prevents interposition
+# without affecting the parent R session.
+.start_embed_worker <- function(sysname = Sys.info()[["sysname"]]) {
+    if (identical(sysname, "Linux")) {
+        envpath <- basilisk::obtainEnvironmentPath(embedome_env)
+        libs <- if (nzchar(envpath)) {
+            Sys.glob(file.path(
+                envpath, "lib*", "python*", "site-packages",
+                "torch", "lib", "libtorch_cpu.so"
+            ))
+        }
+        if (length(libs)) {
+            old <- Sys.getenv("LD_PRELOAD", unset = NA_character_)
+            on.exit(
+                if (is.na(old)) {
+                    Sys.unsetenv("LD_PRELOAD")
+                } else {
+                    Sys.setenv(LD_PRELOAD = old)
+                },
+                add = TRUE
+            )
+            preload <- if (!is.na(old) && nzchar(old)) {
+                paste(libs[[1L]], old, sep = ":")
+            } else {
+                libs[[1L]]
+            }
+            Sys.setenv(LD_PRELOAD = preload)
+        }
+    }
+    basilisk::basiliskStart(embedome_env, fork = FALSE, shared = FALSE)
+}

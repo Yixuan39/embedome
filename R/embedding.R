@@ -198,7 +198,7 @@ known_models <- function() {
     # Fresh isolated worker process (no fork, so macOS Metal/MPS initialises
     # safely): model stays loaded across chunks, and all PyTorch / OpenMP /
     # accelerator memory is returned to the OS on exit.
-    proc <- basilisk::basiliskStart(embedome_env, fork = FALSE, shared = FALSE)
+    proc <- .start_embed_worker()
     on.exit(basilisk::basiliskStop(proc), add = TRUE)
     spec <- as.character(jsonlite::toJSON(resolved$spec, auto_unbox = TRUE))
 

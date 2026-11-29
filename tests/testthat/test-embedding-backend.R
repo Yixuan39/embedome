@@ -9,6 +9,7 @@ test_that("R dispatch preserves sequences, mcols, warnings, and validates output
         .standalone_python = function() NULL
     )
     testthat::local_mocked_bindings(
+        obtainEnvironmentPath = function(...) "",
         basiliskStart = function(env, fork = TRUE, shared = TRUE, ...) {
             saw_fork <<- fork
             saw_shared <<- shared
@@ -129,6 +130,7 @@ test_that("sequences exceeding training_max_length embed without truncation", {
         .standalone_python = function() NULL
     )
     testthat::local_mocked_bindings(
+        obtainEnvironmentPath = function(...) "",
         basiliskStart = function(...) NULL,
         basiliskStop = function(...) NULL,
         basiliskRun = function(proc, fun, seqs, ...) {
@@ -154,6 +156,7 @@ test_that("chunked embedding sorts by length and restores input order", {
         .standalone_python = function() NULL
     )
     testthat::local_mocked_bindings(
+        obtainEnvironmentPath = function(...) "",
         basiliskStart = function(...) NULL,
         basiliskStop = function(...) NULL,
         basiliskRun = function(proc, fun, seqs, ...) {
@@ -211,4 +214,55 @@ test_that("a uv Python is handed to basilisk only before the env is built", {
     .standalone_python()
     expect_identical(calls, 1)
     expect_identical(Sys.getenv(var), "")
+})
+
+test_that(".start_embed_worker preloads libtorch_cpu on Linux and restores env", {
+    old <- Sys.getenv("LD_PRELOAD", unset = NA_character_)
+    on.exit(
+        if (is.na(old)) {
+            Sys.unsetenv("LD_PRELOAD")
+        } else {
+            Sys.setenv(LD_PRELOAD = old)
+        },
+        add = TRUE
+    )
+    fake_env <- tempfile("env-")
+    dir.create(fake_env, recursive = TRUE)
+    on.exit(unlink(fake_env, recursive = TRUE), add = TRUE)
+    fake_env <- normalizePath(fake_env, winslash = "/")
+    lib <- file.path(
+        fake_env, "lib", "python3.11", "site-packages",
+        "torch", "lib", "libtorch_cpu.so"
+    )
+    dir.create(dirname(lib), recursive = TRUE)
+    file.create(lib)
+
+    seen_preload <- NA_character_
+    obtained <- 0L
+    testthat::local_mocked_bindings(
+        obtainEnvironmentPath = function(...) {
+            obtained <<- obtained + 1L
+            fake_env
+        },
+        basiliskStart = function(env, fork = TRUE, shared = TRUE, ...) {
+            seen_preload <<- Sys.getenv("LD_PRELOAD", unset = NA_character_)
+            NULL
+        },
+        .package = "basilisk"
+    )
+
+    Sys.unsetenv("LD_PRELOAD")
+    .start_embed_worker(sysname = "Linux")
+    expect_identical(seen_preload, lib)
+    expect_true(is.na(Sys.getenv("LD_PRELOAD", unset = NA_character_)))
+
+    Sys.setenv(LD_PRELOAD = "/other/lib.so")
+    .start_embed_worker(sysname = "Linux")
+    expect_identical(seen_preload, paste(lib, "/other/lib.so", sep = ":"))
+    expect_identical(Sys.getenv("LD_PRELOAD"), "/other/lib.so")
+
+    obtained_before <- obtained
+    .start_embed_worker(sysname = "Darwin")
+    expect_identical(obtained, obtained_before)
+    expect_identical(seen_preload, "/other/lib.so")
 })
