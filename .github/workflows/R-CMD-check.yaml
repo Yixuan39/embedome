@@ -37,19 +37,19 @@ jobs:
           extra-packages: any::rcmdcheck, any::covr, bioc::BiocCheck, local::.
           needs: check
 
-      - uses: r-lib/actions/check-r-package@v2
-        with:
-          # no --as-cran: it runs \donttest examples, and embed_proteins()'s
-          # default model downloads ~210 MB; the step below tests tmvec2
-          args: 'c("--no-manual")'
-          upload-snapshots: true
-
       - name: BiocCheck (Linux)
         if: matrix.os == 'ubuntu-latest'
         run: |
           Rscript -e 'BiocCheck::BiocCheckGitClone(".", `quit-with-status` = TRUE)'
           Rscript -e 'BiocCheck::BiocCheck(".", checkDir = tempdir(), `new-package` = TRUE, `no-check-bioc-help` = TRUE, `quit-with-status` = TRUE)'
         shell: bash
+
+      - uses: r-lib/actions/check-r-package@v2
+        with:
+          # no --as-cran: it runs \donttest examples, and embed_proteins()'s
+          # default model downloads ~210 MB; the step below tests tmvec2
+          args: 'c("--no-manual")'
+          upload-snapshots: true
 
       - name: End-to-end basilisk and default tmvec2 embedding check
         env:
