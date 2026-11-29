@@ -594,7 +594,8 @@ head(samples, 3)</code></pre>
 <code>bin_proteins()</code> clusters. It screens candidate pairs for
 shared fold (<code>min_sim = 0.5</code>) and compatible length
 (<code>min_length_ratio = 0.5</code>), aligns only those candidates
-locally (<code>max_evalue = 0.01</code>), and weights passing edges by
+locally (<code>max_evalue = 0.01</code>, bidirectional sequence coverage
+<code>min_coverage = 0.25</code>), and weights passing edges by
 topological overlap times predicted TM-score.
 <code>bin_proteins()</code> partitions the graph with Leiden (set a seed
 for exact reproducibility):</p>
@@ -603,13 +604,13 @@ set.seed(1)
 bins &lt;- bin_proteins(S)
 bins$graph
 #&gt;          proteins             edges          isolated        components 
-#&gt;               120                56                89                96 
+#&gt;               120                53                91                97 
 #&gt; largest_component 
 #&gt;                10
 table(size = lengths(bins$clusters))
 #&gt; size
 #&gt;  1  2  4  9 10 
-#&gt; 89  4  1  1  1</code></pre>
+#&gt; 91  3  1  1  1</code></pre>
 <p>Scoring the bins against the held-out <code>GrpE</code> and
 <code>TpiA</code> labels shows whether each 10-protein
 <code>&lt;30%</code>-identity family is recovered without contamination
@@ -679,7 +680,7 @@ knitr::kable(beta_stats, digits = 3)</code></pre>
 </tr>
 <tr class="odd">
 <td align="left">Bray-Curtis (bins)</td>
-<td align="right">0.227</td>
+<td align="right">0.225</td>
 <td align="right">0.001</td>
 </tr>
 </tbody>
@@ -691,7 +692,7 @@ homologs as unrelated singletons. Both <code>sample_mmd()</code> (<span
 class="math inline">\(R^2 =\)</span> 0.257, <span
 class="math inline">\(p =\)</span> 0.001, without alignments or
 clustering) and <code>Bray-Curtis (bins)</code> (<span
-class="math inline">\(R^2 =\)</span> 0.227, <span
+class="math inline">\(R^2 =\)</span> 0.225, <span
 class="math inline">\(p =\)</span> 0.001) separate the two groups
 cleanly.</p>
 </div>
@@ -779,14 +780,14 @@ knitr::kable(sig_bins, row.names = FALSE)</code></pre>
 <tr class="odd">
 <td align="left">bin1</td>
 <td align="right">-10.77</td>
-<td align="left">1.79e-23</td>
-<td align="left">1.70e-21</td>
+<td align="left">2.45e-23</td>
+<td align="left">2.35e-21</td>
 </tr>
 <tr class="even">
 <td align="left">bin2</td>
 <td align="right">9.71</td>
-<td align="left">2.18e-05</td>
-<td align="left">1.03e-03</td>
+<td align="left">2.35e-05</td>
+<td align="left">1.13e-03</td>
 </tr>
 </tbody>
 </table>
@@ -877,14 +878,14 @@ knitr::kable(
 <tr class="odd">
 <td align="left">bin1</td>
 <td align="right">-2.09</td>
-<td align="left">1.96e-17</td>
-<td align="left">1.86e-15</td>
+<td align="left">3.48e-17</td>
+<td align="left">3.35e-15</td>
 </tr>
 <tr class="even">
 <td align="left">bin2</td>
 <td align="right">1.74</td>
-<td align="left">2.53e-12</td>
-<td align="left">1.20e-10</td>
+<td align="left">3.93e-12</td>
+<td align="left">1.89e-10</td>
 </tr>
 </tbody>
 </table>
@@ -905,20 +906,24 @@ positives.</p>
 <li><strong><code>min_sim</code></strong> (default 0.5),
 <strong><code>min_length_ratio</code></strong> (default 0.5),
 <strong><code>max_evalue</code></strong> (default 0.01),
+<strong><code>min_coverage</code></strong> (default 0.25),
 <strong><code>k_snn</code></strong> (default <code>Inf</code>), and
 <strong><code>BPPARAM</code></strong> (default
 <code>BiocParallel::SerialParam()</code>) configure
 <code>protein_similarity()</code>. <code>min_sim = 0.5</code> keeps
 candidate pairs at or above TM-score’s same-fold boundary, skipping ~95%
-of alignments on typical metaproteomes; finite <code>k_snn</code> (such
-as <code>20L</code>) caps neighbourhoods on large catalogs to prevent
-superfamily chaining while aligning candidates lazily in descending
-cosine order; <code>max_evalue = Inf</code> (e.g. with
-<code>min_sim = 0.65</code> and <code>k_snn = 20L</code>) skips sequence
-alignment altogether. Pass
+of alignments on typical metaproteomes; <code>min_coverage = 0.25</code>
+requires the local alignment to span at least 25% of both sequences so
+short promiscuous domains cannot bridge distinct multi-domain families
+while preserving remote homologs; default <code>k_snn = Inf</code>
+computes topological overlap across all verified edges so large
+homologous families stay intact under Leiden CPM (finite
+<code>k_snn</code> such as <code>20L</code> caps node degrees for small
+or alignment-free <code>max_evalue = Inf</code> graphs, which splits
+families larger than <code>~k_snn / resolution</code> under CPM). Pass
 <code>BPPARAM = BiocParallel::MulticoreParam(4)</code> (macOS/Linux) or
-<code>BiocParallel::SnowParam(4)</code> (Windows) to parallelise
-alignments.</li>
+<code>BPPARAM = BiocParallel::SnowParam(4)</code> (Windows) to
+parallelise alignments.</li>
 <li><strong><code>resolution</code></strong> (default 0.05) of
 <code>bin_proteins()</code> controls bin granularity under Leiden CPM:
 two groups share a bin only if their mean edge weight, counting
