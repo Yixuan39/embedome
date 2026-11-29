@@ -154,9 +154,10 @@ table(annotation$role)
 `protein_similarity()` builds the sparse graph that `bin_proteins()` clusters.
 It screens candidate pairs for shared fold (`min_sim = 0.5`) and compatible
 length (`min_length_ratio = 0.5`), aligns only those candidates locally
-(`max_evalue = 0.01`), and weights passing edges by topological overlap times
-predicted TM-score. `bin_proteins()` partitions the graph with Leiden (set a
-seed for exact reproducibility):
+(`max_evalue = 0.01`, bidirectional sequence coverage `min_coverage = 0.25`),
+and weights passing edges by topological overlap times predicted TM-score.
+`bin_proteins()` partitions the graph with Leiden (set a seed for exact
+reproducibility):
 
 ```{r bins, message = FALSE}
 S <- protein_similarity(proteins, progress = FALSE)
@@ -386,16 +387,20 @@ per-protein `limma-trend` untestable (`0` hits), whereas bin-level
 # Choosing parameters and cost
 
 - **`min_sim`** (default 0.5), **`min_length_ratio`** (default 0.5),
-  **`max_evalue`** (default 0.01), **`k_snn`** (default `Inf`), and
-  **`BPPARAM`** (default `BiocParallel::SerialParam()`) configure
-  `protein_similarity()`. `min_sim = 0.5` keeps candidate pairs at or above
-  TM-score's same-fold boundary, skipping ~95% of alignments on typical
-  metaproteomes; finite `k_snn` (such as `20L`) caps neighbourhoods on large
-  catalogs to prevent superfamily chaining while aligning candidates lazily in
-  descending cosine order; `max_evalue = Inf` (e.g. with `min_sim = 0.65` and
-  `k_snn = 20L`) skips sequence alignment altogether. Pass
+  **`max_evalue`** (default 0.01), **`min_coverage`** (default 0.25),
+  **`k_snn`** (default `Inf`), and **`BPPARAM`** (default
+  `BiocParallel::SerialParam()`) configure `protein_similarity()`.
+  `min_sim = 0.5` keeps candidate pairs at or above TM-score's same-fold
+  boundary, skipping ~95% of alignments on typical metaproteomes;
+  `min_coverage = 0.25` requires the local alignment to span at least 25% of
+  both sequences so short promiscuous domains cannot bridge distinct
+  multi-domain families while preserving remote homologs; default `k_snn = Inf`
+  computes topological overlap across all verified edges so large homologous
+  families stay intact under Leiden CPM (finite `k_snn` such as `20L` caps node
+  degrees for small or alignment-free `max_evalue = Inf` graphs, which splits
+  families larger than `~k_snn / resolution` under CPM). Pass
   `BPPARAM = BiocParallel::MulticoreParam(4)` (macOS/Linux) or
-  `BiocParallel::SnowParam(4)` (Windows) to parallelise alignments.
+  `BPPARAM = BiocParallel::SnowParam(4)` (Windows) to parallelise alignments.
 - **`resolution`** (default 0.05) of `bin_proteins()` controls bin granularity
   under Leiden CPM: two groups share a bin only if their mean edge weight,
   counting non-edges as 0, exceeds `resolution`.

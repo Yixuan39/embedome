@@ -12,8 +12,9 @@ Description: Structure-aware protein distances from pretrained protein
     it is defined for every amino-acid sequence, including proteins with no
     annotation and no place in a reference tree. Leiden clustering of
     protein similarity graphs combining fold-similarity screening, sequence
-    length compatibility, alignment E-value verification and topological
-    overlap groups proteins into structural bins, with plots of the embedding
+    length compatibility, alignment E-value and coverage verification, and
+    topological overlap groups proteins into structural bins, with plots of the
+    embedding
     space and of the similarities inside a bin; bin membership collapses a
     protein table or 'SummarizedExperiment' to bin level for downstream
     testing. For beta diversity, each sample is represented as a weighted

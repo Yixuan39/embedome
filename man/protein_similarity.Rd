@@ -9,6 +9,7 @@ protein_similarity(
   min_sim = 0.5,
   min_length_ratio = 0.5,
   max_evalue = 0.01,
+  min_coverage = 0.25,
   k_snn = Inf,
   BPPARAM = BiocParallel::SerialParam(),
   progress = interactive()
@@ -25,6 +26,11 @@ protein_similarity(
 
 \item{max_evalue}{Largest alignment E-value kept (default \code{0.01}); \code{Inf}
 skips sequence alignment and builds an alignment-free graph.}
+
+\item{min_coverage}{Minimum bidirectional local-alignment coverage
+\code{min(span_i / len_i, span_j / len_j)} in \verb{[0, 1]} for a verified edge
+(default \code{0.25}; \code{0} disables coverage filtering). Ignored when
+\code{max_evalue = Inf}.}
 
 \item{k_snn}{Neighbourhood cap for topological-overlap weighting: \code{Inf}
 (default) uses all surviving edges of each protein, a positive integer
@@ -48,8 +54,8 @@ Sparse symmetric numeric matrix (\code{dsCMatrix}) of similarities in
 \description{
 Builds the sparse symmetric similarity graph that \code{\link[=bin_proteins]{bin_proteins()}} clusters,
 combining representation-space fold screening, sequence length compatibility,
-optional local-alignment E-value verification, and topological overlap
-weighting.
+optional local-alignment E-value and coverage verification, and topological
+overlap weighting.
 }
 \details{
 Candidate protein pairs must have positive embedding cosine similarity (for
@@ -62,24 +68,33 @@ matrix product before any sequence alignment runs.
 When \code{max_evalue} is finite (default \code{0.01}), surviving candidate pairs are
 aligned locally (BLOSUM62, gap opening 11, extension 1, via
 \code{\link[pwalign:pairwiseAlignment]{pwalign::pairwiseAlignment()}}) and dropped unless the alignment E-value is
-at most \code{max_evalue}. The E-value uses BLAST's search space for the shorter
-protein searched against all of \code{x}, from the Karlin-Altschul statistics of
-BLOSUM62 with these gaps (lambda 0.267, K 0.041) without length correction,
-composition-based statistics, or low-complexity masking. Because the search
-space scales with total catalog residues, the gate provides catalog-level
-false-positive control (edges become slightly stricter on larger catalogs).
-Set \code{max_evalue = Inf} (for example with \code{min_sim = 0.65} and \code{k_snn = 20L})
-for an alignment-free structural graph.
+at most \code{max_evalue} and the bidirectional sequence coverage (the smaller of
+the two aligned residue spans divided by their full protein lengths) is at
+least \code{min_coverage} (default \code{0.25}). The E-value uses BLAST's search space
+for the shorter protein searched against all of \code{x}, from the
+Karlin-Altschul statistics of BLOSUM62 with these gaps (lambda 0.267, K
+0.041) without length correction, composition-based statistics, or
+low-complexity masking. Because the search space scales with total catalog
+residues, the gate provides catalog-level false-positive control (edges
+become slightly stricter on larger catalogs). Requiring \code{min_coverage = 0.25}
+prevents short promiscuous modules (such as cell-wall anchoring or repeat
+domains shared between otherwise unrelated multi-domain proteins) from
+bridging distinct protein families, while accommodating local alignment
+end-clipping in remote homologs. Set \code{max_evalue = Inf} (for example with
+\code{min_sim = 0.65} and \code{k_snn = 20L}) for an alignment-free structural graph.
 
 Passing edges are weighted by \code{TOM(i, j) * s_ij}, where
 \verb{TOM(i, j) = |N(i) intersect N(j)| / min(|N(i)|, |N(j)|)} is the topological
 overlap over graph neighbourhoods (with self included in \code{N}). By default
 (\code{k_snn = Inf}), \code{N(i)} spans all surviving edges of protein \code{i}, so large
-families retain full intra-family connectivity while sparse bridges between
-paralogous subfamilies are down-weighted. Finite \code{k_snn} (e.g. \code{20L})
-restricts \code{N(i)} and surviving edges to each protein's top \code{k_snn} verified
-cosine neighbours (aligning candidates progressively in decreasing cosine
-order); \code{k_snn = NULL} keeps unmodulated cosine weights \code{s_ij}.
+families retain full intra-family connectivity under \code{\link[=bin_proteins]{bin_proteins()}}'s
+Constant Potts Model (CPM) while sparse bridges between paralogous
+subfamilies are down-weighted. Finite \code{k_snn} (e.g. \code{20L}) restricts \code{N(i)}
+and surviving edges to each protein's top \code{k_snn} verified cosine neighbours
+(aligning candidates progressively in decreasing cosine order); note that
+capping node degrees splits families larger than \code{~k_snn / resolution} under
+CPM, so keep \code{k_snn = Inf} on large catalogs with conserved families.
+\code{k_snn = NULL} keeps unmodulated cosine weights \code{s_ij}.
 }
 \examples{
 x <- Biostrings::AAStringSet(c(

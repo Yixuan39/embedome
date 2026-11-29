@@ -190,6 +190,21 @@ test_that("protein_similarity applies min_sim, length ratio, and SNN weights", {
     expect_equal(sum(G_tom[1:7, 1:7] > 0), 49L)
     expect_lt(sum(G_snn[1:7, 1:7] > 0), 49L)
 
+    # Full-graph TOM (k_snn = Inf) keeps a 120-member homologous family as a
+    # single CPM bin instead of shattering it at finite k_snn
+    set.seed(15)
+    W_fam <- unit(
+        matrix(rep(c(1, 0, 0), 120), 120, byrow = TRUE) +
+            matrix(rnorm(360, 0, 0.04), 120, 3)
+    )
+    rownames(W_fam) <- paste0("f", seq_len(120))
+    S_fam_inf <- protein_similarity(as_proteins(W_fam), min_sim = 0.5,
+        k_snn = Inf, max_evalue = Inf)
+    set.seed(1)
+    b_fam_inf <- bin_proteins(S_fam_inf, resolution = 0.05)
+    expect_length(b_fam_inf$clusters, 1L)
+    expect_equal(length(b_fam_inf$clusters[[1]]), 120L)
+
     # rows are normalised, with similarity clipped at 1
     rounded <- rbind(a = c(1 + 1e-7, 0), b = c(3, 0), c = c(-1, 0))
     G_rounded <- suppressMessages(
@@ -211,6 +226,8 @@ test_that("protein_similarity applies min_sim, length ratio, and SNN weights", {
             "min_sim")
         expect_error(protein_similarity(as_proteins(W), min_length_ratio = bad),
             "min_length_ratio")
+        expect_error(protein_similarity(as_proteins(W), min_coverage = bad),
+            "min_coverage")
     }
     for (bad in list(0, -1, 1.5, -Inf, NaN, NA, c(5, 10), "10")) {
         expect_error(protein_similarity(as_proteins(W), k_snn = bad), "k_snn")
@@ -255,7 +272,7 @@ test_that("the E-value gate cuts similar embeddings of unrelated sequences", {
     expect_gt(plain["a", "c"], 0)
     expect_equal(gated[ab, "c"], c(a = 0, b = 0))
     lenient <- suppressMessages(protein_similarity(x, k_snn = NULL,
-        max_evalue = 1e6, progress = FALSE))
+        max_evalue = 1e6, min_coverage = 0, progress = FALSE))
     expect_gt(lenient["a", "c"], 0)
     expect_true(Matrix::isSymmetric(gated))
 
@@ -266,8 +283,46 @@ test_that("the E-value gate cuts similar embeddings of unrelated sequences", {
         rep(0, nrow(ij))
     })
     expect_equal(suppressMessages(protein_similarity(x, k_snn = NULL,
-        progress = FALSE)), plain)
+        min_coverage = 0, progress = FALSE)), plain)
     expect_equal(aligned, sum(Matrix::triu(plain, k = 1L) > 0))
+})
+
+test_that("min_coverage cuts short-domain bridges while keeping truncations", {
+    anchor <- "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEV" # 32 aa shared anchor
+    body_a <- paste0(
+        "ACDEFGHIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWY",
+        "HIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWYACDEFG",
+        "MNPQRSTVWYACDEFGHIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWY"
+    ) # 170 aa distinct body A
+    body_b <- paste0(
+        "WWPPGGCCWWPPGGCCWWPPGGCCWWPPGGCCWWPPGGCCWWPPGGCCWWPPGGCCWWPP",
+        "GGCCWWPPGGCCWWPPGGCCWWPPGGCCWWPPGGCCWWPPGGCCWWPPGGCCWWPPGGCC",
+        "WWPPGGCCWWPPGGCCWWPPGGCCWWPPGGCCWWPPGGCCWWPPGGCCWW"
+    ) # 170 aa distinct body B
+    seqs <- c(
+        nterm_slh = paste0(anchor, body_a), # 202 aa (N-term anchor + body A)
+        cterm_slh = paste0(body_b, anchor), # 202 aa (body B + C-term anchor)
+        trunc_a = substr(body_a, 1L, 140L)  # 140 aa 5'-truncated body A
+    )
+    W <- unit(rbind(
+        nterm_slh = c(1, 0), cterm_slh = c(0.95, 0.05), trunc_a = c(0.95, -0.05)
+    ))
+    x <- as_proteins(W, seqs)
+
+    # Without coverage gate, the 32-aa (~16%) shared anchor bridges A and B
+    S_nocov <- suppressMessages(
+        protein_similarity(x, min_coverage = 0, k_snn = NULL, progress = FALSE)
+    )
+    expect_gt(S_nocov["nterm_slh", "cterm_slh"], 0)
+    expect_gt(S_nocov["nterm_slh", "trunc_a"], 0)
+
+    # Default min_coverage = 0.25 cuts the ~16% anchor bridge while keeping the
+    # ~69% 5'-truncated homolog
+    S_def <- suppressMessages(
+        protein_similarity(x, k_snn = NULL, progress = FALSE)
+    )
+    expect_equal(S_def["nterm_slh", "cterm_slh"], 0)
+    expect_gt(S_def["nterm_slh", "trunc_a"], 0)
 })
 
 test_that("parallel and serial E-value gates agree and multi-pair matches single", {
@@ -324,12 +379,12 @@ test_that("finite k_snn progressive alignment matches full alignment", {
     x <- as_proteins(W, seqs)
     cand_all <- .candidate_pairs(.embeddings(x), nchar(seqs), 0.5, 0.5)
     aa <- Biostrings::AAStringSet(seqs)
-    ev_all <- suppressMessages(
-        .alignment_evalues(
-            cbind(cand_all$i, cand_all$j), aa, BiocParallel::SerialParam()
+    keep <- suppressMessages(
+        .alignment_pass(
+            cbind(cand_all$i, cand_all$j), aa, 0.05, 0.4,
+            BiocParallel::SerialParam()
         )
     )
-    keep <- ev_all <= 0.05
     for (k in c(1L, 3L, 5L, 10L)) {
         S_ref <- .snn_graph(
             cand_all$i[keep], cand_all$j[keep], cand_all$s[keep],
@@ -337,7 +392,7 @@ test_that("finite k_snn progressive alignment matches full alignment", {
         )
         S_opt <- suppressMessages(
             protein_similarity(x, min_sim = 0.5, max_evalue = 0.05,
-                k_snn = k, progress = FALSE)
+                min_coverage = 0.4, k_snn = k, progress = FALSE)
         )
         expect_identical(S_opt, S_ref)
     }

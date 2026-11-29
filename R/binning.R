@@ -130,19 +130,21 @@
     S
 }
 
-# Exact E-value filtering for `cand`. When `k_snn` is finite, `.snn_graph()`
-# depends only on each protein's first `k_snn` E-value-passing edges in
-# descending cosine order, so candidates are aligned progressively in doubling
-# per-protein windows until every protein finds `k_snn` verified neighbours or
-# exhausts its candidates -- giving the identical graph without aligning
-# lower-ranked superfamily pairs.
-.filter_candidates_evalue <- function(cand, seqs, max_evalue, k_snn, BPPARAM) {
+# Exact local-alignment filtering (`max_evalue` and `min_coverage`) for `cand`.
+# When `k_snn` is finite, `.snn_graph()` depends only on each protein's first
+# `k_snn` passing edges in descending cosine order, so candidates are aligned
+# progressively in doubling per-protein windows until every protein finds
+# `k_snn` verified neighbours or exhausts its candidates -- giving the
+# identical graph without aligning lower-ranked superfamily pairs.
+.filter_candidates_evalue <- function(
+    cand, seqs, max_evalue, min_coverage, k_snn, BPPARAM
+) {
     m <- length(cand$i)
     aa <- Biostrings::AAStringSet(chartr("UO", "XX", seqs))
     if (is.null(k_snn) || !is.finite(k_snn)) {
-        keep <- .alignment_evalues(
-            cbind(cand$i, cand$j), aa, BPPARAM
-        ) <= max_evalue
+        keep <- .alignment_pass(
+            cbind(cand$i, cand$j), aa, max_evalue, min_coverage, BPPARAM
+        )
         return(list(i = cand$i[keep], j = cand$j[keep], s = cand$s[keep]))
     }
     k_snn <- min(k_snn, length(seqs) - 1L)
@@ -171,9 +173,10 @@
         batch_e <- sort(unique(batch_e))
         if (length(batch_e)) {
             tested[batch_e] <- TRUE
-            passed[batch_e] <- .alignment_evalues(
-                cbind(cand$i[batch_e], cand$j[batch_e]), aa, BPPARAM
-            ) <= max_evalue
+            passed[batch_e] <- .alignment_pass(
+                cbind(cand$i[batch_e], cand$j[batch_e]), aa,
+                max_evalue, min_coverage, BPPARAM
+            )
         }
         step <- as.integer(min(2 * as.numeric(step), m))
     }
@@ -184,8 +187,8 @@
 #'
 #' Builds the sparse symmetric similarity graph that [bin_proteins()] clusters,
 #' combining representation-space fold screening, sequence length compatibility,
-#' optional local-alignment E-value verification, and topological overlap
-#' weighting.
+#' optional local-alignment E-value and coverage verification, and topological
+#' overlap weighting.
 #'
 #' Candidate protein pairs must have positive embedding cosine similarity (for
 #' TM-Vec embeddings, the predicted TM-score) of at least `min_sim` (default
@@ -197,24 +200,33 @@
 #' When `max_evalue` is finite (default `0.01`), surviving candidate pairs are
 #' aligned locally (BLOSUM62, gap opening 11, extension 1, via
 #' [pwalign::pairwiseAlignment()]) and dropped unless the alignment E-value is
-#' at most `max_evalue`. The E-value uses BLAST's search space for the shorter
-#' protein searched against all of `x`, from the Karlin-Altschul statistics of
-#' BLOSUM62 with these gaps (lambda 0.267, K 0.041) without length correction,
-#' composition-based statistics, or low-complexity masking. Because the search
-#' space scales with total catalog residues, the gate provides catalog-level
-#' false-positive control (edges become slightly stricter on larger catalogs).
-#' Set `max_evalue = Inf` (for example with `min_sim = 0.65` and `k_snn = 20L`)
-#' for an alignment-free structural graph.
+#' at most `max_evalue` and the bidirectional sequence coverage (the smaller of
+#' the two aligned residue spans divided by their full protein lengths) is at
+#' least `min_coverage` (default `0.25`). The E-value uses BLAST's search space
+#' for the shorter protein searched against all of `x`, from the
+#' Karlin-Altschul statistics of BLOSUM62 with these gaps (lambda 0.267, K
+#' 0.041) without length correction, composition-based statistics, or
+#' low-complexity masking. Because the search space scales with total catalog
+#' residues, the gate provides catalog-level false-positive control (edges
+#' become slightly stricter on larger catalogs). Requiring `min_coverage = 0.25`
+#' prevents short promiscuous modules (such as cell-wall anchoring or repeat
+#' domains shared between otherwise unrelated multi-domain proteins) from
+#' bridging distinct protein families, while accommodating local alignment
+#' end-clipping in remote homologs. Set `max_evalue = Inf` (for example with
+#' `min_sim = 0.65` and `k_snn = 20L`) for an alignment-free structural graph.
 #'
 #' Passing edges are weighted by `TOM(i, j) * s_ij`, where
 #' `TOM(i, j) = |N(i) intersect N(j)| / min(|N(i)|, |N(j)|)` is the topological
 #' overlap over graph neighbourhoods (with self included in `N`). By default
 #' (`k_snn = Inf`), `N(i)` spans all surviving edges of protein `i`, so large
-#' families retain full intra-family connectivity while sparse bridges between
-#' paralogous subfamilies are down-weighted. Finite `k_snn` (e.g. `20L`)
-#' restricts `N(i)` and surviving edges to each protein's top `k_snn` verified
-#' cosine neighbours (aligning candidates progressively in decreasing cosine
-#' order); `k_snn = NULL` keeps unmodulated cosine weights `s_ij`.
+#' families retain full intra-family connectivity under [bin_proteins()]'s
+#' Constant Potts Model (CPM) while sparse bridges between paralogous
+#' subfamilies are down-weighted. Finite `k_snn` (e.g. `20L`) restricts `N(i)`
+#' and surviving edges to each protein's top `k_snn` verified cosine neighbours
+#' (aligning candidates progressively in decreasing cosine order); note that
+#' capping node degrees splits families larger than `~k_snn / resolution` under
+#' CPM, so keep `k_snn = Inf` on large catalogs with conserved families.
+#' `k_snn = NULL` keeps unmodulated cosine weights `s_ij`.
 #'
 #' @param x Proteins with embeddings from [embed_proteins()].
 #' @param min_sim Minimum cosine similarity in `[0, 1]` for a candidate edge
@@ -223,6 +235,10 @@
 #'   `[0, 1]` for a candidate edge (default `0.5`).
 #' @param max_evalue Largest alignment E-value kept (default `0.01`); `Inf`
 #'   skips sequence alignment and builds an alignment-free graph.
+#' @param min_coverage Minimum bidirectional local-alignment coverage
+#'   `min(span_i / len_i, span_j / len_j)` in `[0, 1]` for a verified edge
+#'   (default `0.25`; `0` disables coverage filtering). Ignored when
+#'   `max_evalue = Inf`.
 #' @param k_snn Neighbourhood cap for topological-overlap weighting: `Inf`
 #'   (default) uses all surviving edges of each protein, a positive integer
 #'   (e.g. `20L`) restricts to top `k_snn` cosine neighbours, and `NULL` keeps
@@ -255,11 +271,12 @@
 #' @export
 protein_similarity <- function(
     x, min_sim = 0.5, min_length_ratio = 0.5, max_evalue = 0.01,
-    k_snn = Inf, BPPARAM = BiocParallel::SerialParam(),
+    min_coverage = 0.25, k_snn = Inf, BPPARAM = BiocParallel::SerialParam(),
     progress = interactive()
 ) {
     .check_unit_interval(min_sim, "min_sim")
     .check_unit_interval(min_length_ratio, "min_length_ratio")
+    .check_unit_interval(min_coverage, "min_coverage")
     if (!methods::is(BPPARAM, "BiocParallelParam")) {
         stop(
             "`BPPARAM` must be a BiocParallelParam object (e.g. ",
@@ -294,21 +311,67 @@ protein_similarity <- function(
     cand <- .candidate_pairs(Z, nchar(seqs), min_sim, min_length_ratio)
     if (length(cand$i) && is.finite(max_evalue)) {
         cand <- .filter_candidates_evalue(
-            cand, seqs, max_evalue, k_snn, BPPARAM
+            cand, seqs, max_evalue, min_coverage, k_snn, BPPARAM
         )
     }
     .snn_graph(cand$i, cand$j, cand$s, nrow(Z), rownames(Z), k_snn)
 }
 
-.alignment_evalues <- function(ij, seqs, BPPARAM) {
+.pair_chunks <- function(ij, BPPARAM) {
     m <- nrow(ij)
-    if (m == 0L) return(numeric())
-    message("Aligning ", m, " protein pairs for their E-values.")
-    batch <- split(seq_len(m), ceiling(seq_len(m) / m * 100))
-    pairs <- lapply(batch, function(k) ij[k, , drop = FALSE])
+    nw <- max(1, as.numeric(BiocParallel::bpnworkers(BPPARAM)))
+    n_chunks <- as.integer(min(m, max(100, 4 * nw, ceiling(m / 50000))))
+    cuts <- as.integer(floor(seq(0, m, length.out = n_chunks + 1L)))
+    lapply(seq_len(n_chunks), function(b) {
+        ij[(cuts[b] + 1L):cuts[b + 1L], , drop = FALSE]
+    })
+}
+
+.alignment_evalues <- function(ij, seqs, BPPARAM) {
+    if (!nrow(ij)) return(numeric())
+    message("Aligning ", nrow(ij), " protein pairs for their E-values.")
+    pairs <- .pair_chunks(ij, BPPARAM)
     unlist(
         BiocParallel::bplapply(pairs, .evalue, seqs = seqs, BPPARAM = BPPARAM),
         use.names = FALSE
+    )
+}
+
+.alignment_pass <- function(ij, seqs, max_evalue, min_coverage, BPPARAM) {
+    if (!nrow(ij)) return(logical())
+    message("Aligning ", nrow(ij), " protein pairs for their E-values.")
+    pairs <- .pair_chunks(ij, BPPARAM)
+    unlist(
+        BiocParallel::bplapply(
+            pairs, .verify_pair_chunk, seqs = seqs,
+            max_evalue = max_evalue, min_coverage = min_coverage,
+            BPPARAM = BPPARAM
+        ),
+        use.names = FALSE
+    )
+}
+
+.verify_pair_chunk <- function(ij, seqs, max_evalue, min_coverage) {
+    ok <- .evalue(ij, seqs) <= max_evalue
+    if (min_coverage > 0 && any(ok)) {
+        ok[ok] <- .alignment_coverage(ij[ok, , drop = FALSE], seqs) >=
+            min_coverage
+    }
+    ok
+}
+
+# Bidirectional sequence coverage of local BLOSUM62 alignments for pairs in
+# `ij`, evaluated only on pairs already passing `max_evalue`.
+.alignment_coverage <- function(ij, seqs) {
+    p <- seqs[ij[, 1]]
+    s <- seqs[ij[, 2]]
+    aln <- pwalign::pairwiseAlignment(
+        p, s, substitutionMatrix = "BLOSUM62", type = "local",
+        gapOpening = 11, gapExtension = 1
+    )
+    pmin(
+        Biostrings::width(pwalign::pattern(aln)) / Biostrings::width(p),
+        Biostrings::width(pwalign::subject(aln)) / Biostrings::width(s)
     )
 }
 
@@ -430,18 +493,30 @@ bin_proteins <- function(S, resolution = 0.05) {
         g, "CPM", weights = edges$x, resolution = resolution,
         n_iterations = -1
     )$membership
-    clusters <- unname(split(labels, leiden))
-    clusters <- clusters[order(-lengths(clusters))]
+    idx_by_c <- unname(split(seq_len(n), leiden))
+    idx_by_c <- idx_by_c[order(-lengths(idx_by_c))]
+    clusters <- lapply(idx_by_c, function(idx) labels[idx])
     names(clusters) <- paste0("bin", seq_along(clusters))
     membership <- stats::setNames(
         rep(names(clusters), lengths(clusters)), unlist(clusters)
     )[labels]
+    within_sum <- as.numeric(Matrix::diag(S))
+    intra <- leiden[edges$i] == leiden[edges$j]
+    if (any(intra)) {
+        add_i <- rowsum(edges$x[intra], edges$i[intra], reorder = FALSE)
+        within_sum[as.integer(rownames(add_i))] <-
+            within_sum[as.integer(rownames(add_i))] + as.numeric(add_i)
+        add_j <- rowsum(edges$x[intra], edges$j[intra], reorder = FALSE)
+        within_sum[as.integer(rownames(add_j))] <-
+            within_sum[as.integer(rownames(add_j))] + as.numeric(add_j)
+    }
+    reps <- stats::setNames(vapply(idx_by_c, function(idx) {
+        labels[[idx[[which.max(within_sum[idx])]]]]
+    }, character(1)), names(clusters))
     list(
         clusters = clusters,
         membership = membership,
-        representatives = vapply(clusters, function(m) {
-            m[[which.max(Matrix::colSums(S[m, m, drop = FALSE]))]]
-        }, character(1)),
+        representatives = reps,
         resolution = resolution,
         graph = c(
             proteins = as.integer(n),
