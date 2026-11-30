@@ -23,11 +23,12 @@ for abundance aggregation and differential abundance (`bin_glom()` + `limma`:
 why combine TM-Vec representations with alignment and topological overlap
 instead of clustering by sequence identity or local alignment `E-value` alone?
 
-1. **Blocking multi-domain chaining**: a single shared accessory or catalytic
-   domain (`70–100 aa`) produces highly significant local alignments
+1. **Blocking multi-domain chaining**: a single shared accessory, repeat or
+   anchoring domain (`70–180 aa`) produces highly significant local alignments
    ($E \ll 0.01$), chaining single-domain and multi-domain fusion proteins into
-   chimeric clusters. Whole-protein `TM-Vec >= 0.5` and
-   `min_length_ratio = 0.5` enforce compatible global architecture.
+   chimeric clusters. Whole-protein `TM-Vec >= 0.5`, `min_length_ratio = 0.5`,
+   and bidirectional local alignment coverage `min_coverage = 0.25` enforce
+   compatible global architecture without fragmenting remote homologs.
 2. **Separating intra-superfamily paralogs**: sister families inside large
    superfamilies (e.g. ABC transporter ATPases, two-component response
    regulators, SAM-dependent methyltransferases) share conserved sequence motifs
@@ -117,8 +118,8 @@ knitr::kable(do.call(rbind, lapply(datasets, function(x) {
 | `MMseqs2 30%` | 30% identity, 80% coverage [@steinegger2017mmseqs2] | none | greedy set cover |
 | `E-value only` | MMseqs2 search, $E \le 0.01$ | binary (`1`) | Leiden CPM, `resolution = 0.05` |
 | `embedome (fast, no align)` | TM-Vec $\ge 0.65$, length ratio $\ge 0.5$ | top-20 SNN $\times$ TM-Vec | Leiden CPM, `resolution = 0.05` |
-| `embedome (tmvec2)` | TM-Vec 2 $\ge 0.5$, length ratio $\ge 0.5$, `pwalign` $E \le 0.01$ | TOM $\times$ TM-Vec 2 | Leiden CPM, `resolution = 0.05` |
-| `embedome (tmvec)` | TM-Vec $\ge 0.5$, length ratio $\ge 0.5$, `pwalign` $E \le 0.01$ | TOM $\times$ TM-Vec | Leiden CPM, `resolution = 0.05` |
+| `embedome (tmvec2)` | TM-Vec 2 $\ge 0.5$, length ratio $\ge 0.5$, `pwalign` $E \le 0.01$, coverage $\ge 0.25$ | TOM $\times$ TM-Vec 2 | Leiden CPM, `resolution = 0.05` |
+| `embedome (tmvec)` | TM-Vec $\ge 0.5$, length ratio $\ge 0.5$, `pwalign` $E \le 0.01$, coverage $\ge 0.25$ | TOM $\times$ TM-Vec | Leiden CPM, `resolution = 0.05` |
 
 ```{r run-methods}
 evalue_graph <- function(ids, hits) {
@@ -240,15 +241,16 @@ knitr::kable(challenge_tab, digits = 3,
   recovers remote homologs without alignment, but merges sister paralogs sharing
   the same fold (`0.427` on COG paralogs, `0.472` on EC4 methyltransferases).
 - **`embedome (tmvec2)`** (default ~210 MB Lobster-24M model [@keluskar2026tmvec2])
-  closely matches `embedome (tmvec)` on **NCBI COG 2024** (`0.763` vs `0.779` F1)
-  and **CATH v4.3 FunFams** (`0.824` vs `0.845`) at ~1/50th the download size,
-  while bridging some Rossmann-fold `EC 2.1.1.*` methyltransferase subfamilies
-  that genuinely share the same 3D fold (`0.558`).
+  leads **NCBI COG 2024** (`0.836` F1, `+22.1` points over `E-value only`) and
+  closely tracks `embedome (tmvec)` on **CATH v4.3 FunFams** (`0.824` vs
+  `0.845`) and **Swiss-Prot EC4** (`0.754` vs `0.778`, reaching `0.800` on
+  paralogous Rossmann-fold `EC 2.1.1.*` methyltransferases) at ~1/50th the
+  download size.
 - **`embedome (tmvec)`** (~10.9 GB ProtT5-XL model [@hamamsy2024tmvec]) leads
-  overall F1 and ARI across all three benchmarks (`+16.4` points over
-  `E-value only` on COG and `+20.5` points on EC4), recovering remote homologs
-  (`0.889` and `1.000`) while separating even closely related `EC 2.1.1.*`
-  substrate subfamilies (`0.816`).
+  overall F1 and ARI on **CATH v4.3 FunFams** (`0.845` F1, `1.000` on remote
+  FunFams) and **Swiss-Prot EC4** (`0.778` F1, `+20.8` points over `E-value
+  only`), recovering remote homologs (`0.861` and `1.000`) while separating
+  closely related `EC 2.1.1.*` substrate subfamilies (`0.816`).
 
 # Spotting outliers and merged subfamilies with `plot_bin_similarity()`
 

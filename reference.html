@@ -595,12 +595,14 @@ attr(D, &quot;sigma&quot;)
 (<code>min_sim = 0.5</code>, <code>min_length_ratio = 0.5</code>): skips
 ~95% of non-homologous pairs in linear memory before alignment.</li>
 <li><strong>Local alignment gate</strong>
-(<code>max_evalue = 0.01</code>, or <code>Inf</code> for alignment-free
-fast mode; parallelisable via <code>BPPARAM</code>): verifies sequence
-alignment via BLOSUM62 Smith-Waterman E-values <span
+(<code>max_evalue = 0.01</code>, bidirectional sequence coverage
+<code>min_coverage = 0.25</code>, or <code>max_evalue = Inf</code> for
+alignment-free fast mode; parallelisable via <code>BPPARAM</code>):
+verifies sequence homology via BLOSUM62 Smith-Waterman E-values <span
 class="citation">(<a href="#ref-smith1981local">Smith and Waterman
 1981</a>; <a href="#ref-karlin1990evalue">Karlin and Altschul
-1990</a>)</span>.</li>
+1990</a>)</span> and prevents short promiscuous modules from bridging
+distinct multi-domain families.</li>
 <li><strong>Topological overlap</strong> (<code>k_snn = Inf</code>
 default; finite integer such as <code>20L</code> for alignment-free fast
 mode) <span class="citation">(<a href="#ref-ravasz2002tom">Ravasz et al.
@@ -625,7 +627,7 @@ set.seed(1)
 bins &lt;- bin_proteins(S)
 bins$graph
 #&gt;          proteins             edges          isolated        components 
-#&gt;               120                56                89                96 
+#&gt;               120                53                91                97 
 #&gt; largest_component 
 #&gt;                10
 proteins[bins$representatives[&quot;bin1&quot;]] # medoid sequence of bin1

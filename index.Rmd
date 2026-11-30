@@ -30,12 +30,13 @@ embeddings (`tmvec2` or `tmvec`, whose pairwise cosine similarity
 predicts structural TM-score) to screen candidate pairs for shared global fold
 (`min_sim = 0.5`) and compatible sequence length (`min_length_ratio = 0.5`) —
 skipping ~95% of all-pairs alignments and blocking multi-domain fusion
-chaining — verifies alignment significance by local alignment E-value
-(`max_evalue = 0.01`, or `Inf` for fast alignment-free mode), and weights
-surviving edges by topological overlap times similarity. `bin_proteins()`
-partitions the sparse graph with the Leiden algorithm, and `bin_glom()` sums
-raw counts or linear LFQ intensities within each bin for `limma` differential
-abundance testing (`limma-voom` on spectral counts; `limma-trend` on LFQ).
+chaining — verifies local alignment significance and bidirectional coverage
+(`max_evalue = 0.01`, `min_coverage = 0.25`; or `max_evalue = Inf` for fast
+alignment-free mode), and weights surviving edges by topological overlap times
+similarity. `bin_proteins()` partitions the sparse graph with the Leiden
+algorithm, and `bin_glom()` sums raw counts or linear LFQ intensities within
+each bin for `limma` differential abundance testing (`limma-voom` on spectral
+counts; `limma-trend` on LFQ).
 
 # Documentation
 

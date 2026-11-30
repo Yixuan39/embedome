@@ -392,14 +392,15 @@ similarity predicts structural TM-score) to screen candidate pairs for
 shared global fold (<code>min_sim = 0.5</code>) and compatible sequence
 length (<code>min_length_ratio = 0.5</code>) — skipping ~95% of
 all-pairs alignments and blocking multi-domain fusion chaining —
-verifies alignment significance by local alignment E-value
-(<code>max_evalue = 0.01</code>, or <code>Inf</code> for fast
-alignment-free mode), and weights surviving edges by topological overlap
-times similarity. <code>bin_proteins()</code> partitions the sparse
-graph with the Leiden algorithm, and <code>bin_glom()</code> sums raw
-counts or linear LFQ intensities within each bin for <code>limma</code>
-differential abundance testing (<code>limma-voom</code> on spectral
-counts; <code>limma-trend</code> on LFQ).</p>
+verifies local alignment significance and bidirectional coverage
+(<code>max_evalue = 0.01</code>, <code>min_coverage = 0.25</code>; or
+<code>max_evalue = Inf</code> for fast alignment-free mode), and weights
+surviving edges by topological overlap times similarity.
+<code>bin_proteins()</code> partitions the sparse graph with the Leiden
+algorithm, and <code>bin_glom()</code> sums raw counts or linear LFQ
+intensities within each bin for <code>limma</code> differential
+abundance testing (<code>limma-voom</code> on spectral counts;
+<code>limma-trend</code> on LFQ).</p>
 <div id="documentation" class="section level1">
 <h1>Documentation</h1>
 <p><strong><a href="embedome.html">Get started</a></strong>: the package

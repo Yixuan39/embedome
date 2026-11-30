@@ -116,9 +116,11 @@ attr(D, "sigma")
 
 1. **Fold & length screen** (`min_sim = 0.5`, `min_length_ratio = 0.5`): skips
    ~95% of non-homologous pairs in linear memory before alignment.
-2. **Local alignment gate** (`max_evalue = 0.01`, or `Inf` for alignment-free
-   fast mode; parallelisable via `BPPARAM`): verifies sequence alignment via
-   BLOSUM62 Smith-Waterman E-values [@smith1981local; @karlin1990evalue].
+2. **Local alignment gate** (`max_evalue = 0.01`, bidirectional sequence
+   coverage `min_coverage = 0.25`, or `max_evalue = Inf` for alignment-free fast
+   mode; parallelisable via `BPPARAM`): verifies sequence homology via BLOSUM62
+   Smith-Waterman E-values [@smith1981local; @karlin1990evalue] and prevents
+   short promiscuous modules from bridging distinct multi-domain families.
 3. **Topological overlap** (`k_snn = Inf` default; finite integer such as `20L`
    for alignment-free fast mode) [@ravasz2002tom]: weights surviving edges by
    $W_{ij} = \mathrm{TOM}(i, j)\, s_{ij}$ over verified neighbourhoods so large
