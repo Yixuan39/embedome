@@ -10,59 +10,106 @@ output:
 
 ```{r setup, include = FALSE}
 knitr::opts_chunk$set(
-    collapse = TRUE, comment = "#>", fig.width = 7.5, fig.height = 3.8,
+    collapse = TRUE, comment = "#>", fig.width = 10, fig.height = 4.3,
     message = FALSE, warning = FALSE
 )
 ```
 
-`sample_mmd()` compares samples as abundance-weighted distributions over TM-Vec
-/ TM-Vec 2 protein embeddings under a data-driven multi-scale Gaussian mixture
-kernel [@gretton2012mmd; @muandet2017kme], requiring neither sequence alignments
-nor protein clustering. Because the Gaussian mixture kernel is positive definite
-and accumulates in blocked matrix products in linear memory, it induces a valid
-Euclidean RKHS distance directly usable in PCoA and PERMANOVA without solving
-$\binom{N}{2}$ optimal-transport linear programs [@peyre2019cot]. This page
-checks two properties on simulated metaproteomes where enriched functions are
-carried by divergent homologs (`< 50%` sequence identity), comparing both the
-lightweight default `tmvec2` (~210 MB) and `tmvec` (~10.9 GB):
+`sample_mmd()` compares samples as abundance-weighted distributions over protein
+embeddings under a data-driven multi-scale Gaussian mixture kernel
+[@gretton2012mmd; @muandet2017kme], requiring neither sequence alignments,
+phylogenetic trees, nor protein clustering. Because the Gaussian mixture kernel
+is positive definite and accumulates in blocked matrix products in linear memory,
+it induces a valid Euclidean RKHS distance directly usable in PCoA and PERMANOVA
+[@anderson2001permanova] without solving $\binom{N}{2}$ optimal-transport linear
+programs [@peyre2019cot].
+
+This page evaluates both representation families in `known_models()` —
+structure-calibrated **TM-Vec 2** (`"tmvec2"` default, ~210 MB
+[@keluskar2026tmvec2]) and **TM-Vec** (`"tmvec"`, ~10.9 GB [@hamamsy2024tmvec]),
+alongside sequence-evolutionary **ESM-2** (`"esm2-650m"`, ~2.5 GB, the
+full-scale 650M-parameter model among `esm2-8m` / `esm2-150m` / `esm2-650m`
+[@lin2023esm2]) — across the same three `< 35%`-identity biological ground
+truths used in [Clustering](clustering.html):
 
 1. **Detection power**: sensitivity across perturbation shares $\rho$ against
-   protein Bray-Curtis, MMseqs2-cluster Bray-Curtis, and `embedome` bin
-   Bray-Curtis;
+   protein-level Bray-Curtis, MMseqs2 30%-cluster Bray-Curtis
+   [@steinegger2017mmseqs2], and `embedome` bin Bray-Curtis (`tmvec2` and `tmvec`
+   bins);
 2. **Null calibration**: empirical Type-I error rates for PERMANOVA and
-   PERMDISP under unperturbed abundances and uninformative random embeddings.
+   PERMDISP [@anderson2006permdisp] under unperturbed abundances ($\rho = 0\%$)
+   and uninformative random embeddings ($\rho = 5\%$).
 
 ```{r libs}
 library(embedome)
 library(ggplot2)
 library(vegan)
+bpparam <- BiocParallel::MulticoreParam(BiocParallel::multicoreWorkers())
 ```
 
 # Simulation setup
 
+All three catalogs in [`curated/`](https://github.com/Yixuan39/embedome/tree/gh-pages/curated)
+are deduplicated globally below **35% MMseqs2 sequence identity** (`-c 0.8 -s 7.5`)
+and combine multi-member target families ($\ge 10$ remote homologs each) with
+120 singleton background families:
+
+1. **NCBI COG 2024** (`curated/simulation_cog.rds` [@galperin2025cog]):
+   full-length prokaryotic ortholog families (`COG`);
+2. **CATH v4.3** (`curated/simulation_cath.rds` [@sillitoe2021cath;
+   @das2015funfam]): prokaryotic structural domains grouped by CATH superfamily;
+3. **Swiss-Prot EC4** (`curated/simulation_ec.rds` [@uniprot2025]):
+   experimentally reviewed bacterial enzyme families (`EC4`).
+
 Each replicate draws 20 samples (`10` Group A, `10` Group B, negative-binomial
-counts around depth $2 \times 10^4$) over the prokaryotic CATH v4.3 FunFam
-domain catalog [@sillitoe2021cath; @das2015funfam] (`curated/simulation_cath.rds`,
-deduplicated below 50% sequence identity). Every sample shares the same
-log-normal baseline proteome ($1 - \rho$); each Group-A sample places share
-$\rho$ on a **distinct** domain of one FunFam, and each Group-B sample places
-share $\rho$ on a **distinct** domain of a second FunFam with matched baseline
-abundances.
+counts around depth $2 \times 10^4$). Every sample shares the same log-normal
+baseline proteome ($1 - \rho$); each Group-A sample places share $\rho$ on a
+**distinct** `< 35%`-identity homolog of one randomly chosen family, and each
+Group-B sample places share $\rho$ on a **distinct** `< 35%`-identity homolog of
+a second family with matched baseline abundances.
 
 ```{r setup-sim}
-cath <- readRDS(file.path("curated", "simulation_cath.rds"))
-proteins <- cath$proteins
-proteins_tmvec2 <- cath$proteins_tmvec2
-ann <- cath$annotation
-id_col <- if ("domain" %in% names(ann)) "domain" else "protein"
-ids_all <- ann[[id_col]]
-fams_10 <- names(which(table(ann$family) >= 10L))
+cog_s  <- readRDS(file.path("curated", "simulation_cog.rds"))
+cath_s <- readRDS(file.path("curated", "simulation_cath.rds"))
+ec_s   <- readRDS(file.path("curated", "simulation_ec.rds"))
 
-sim_contrast <- function(rho, seed) {
+prep_sim <- function(d) {
+    ann <- d$annotation
+    id_col <- if ("domain" %in% names(ann)) "domain" else "protein"
+    ids <- ann[[id_col]]
+    list(
+        proteins = d$proteins,
+        proteins_tmvec2 = d$proteins_tmvec2,
+        proteins_esm = d$proteins_esm2_650m,
+        ids = ids,
+        family = ann$family,
+        fams_10 = names(which(table(ann$family) >= 10L)),
+        mm30_bins = list(
+            clusters = split(ids, ann$mmseqs30),
+            membership = setNames(ann$mmseqs30, ids)
+        )
+    )
+}
+
+sim_datasets <- list(
+    `NCBI COG 2024` = prep_sim(cog_s),
+    `CATH v4.3`     = prep_sim(cath_s),
+    `Swiss-Prot EC4` = prep_sim(ec_s)
+)
+
+knitr::kable(do.call(rbind, lapply(sim_datasets, function(x) {
+    c(proteins = length(x$proteins),
+      families = length(unique(x$family)),
+      target_families = length(x$fams_10),
+      mmseqs30_clusters = length(x$mm30_bins$clusters))
+})))
+
+sim_contrast <- function(ds, rho, seed) {
     set.seed(seed)
-    chosen <- sample(fams_10, 2L)
+    ids_all <- ds$ids
+    chosen <- sample(ds$fams_10, 2L)
     pair_doms <- vapply(chosen, function(f) {
-        sample(ids_all[ann$family == f], 10L)
+        sample(ids_all[ds$family == f], 10L)
     }, character(10L))
     pi <- setNames(rlnorm(length(ids_all), 0, 1.2), ids_all)
     pi[pair_doms[, 2L]] <- pi[pair_doms[, 1L]]
@@ -87,71 +134,123 @@ sim_contrast <- function(rho, seed) {
 
 # 1. Power across perturbation shares
 
-```{r power-plot, fig.alt = "PERMANOVA detection power across perturbation shares rho"}
-S_cath <- protein_similarity(
-    proteins,
-    BPPARAM = BiocParallel::MulticoreParam(BiocParallel::multicoreWorkers()),
-    progress = FALSE
-)
-set.seed(1)
-bins_cath <- bin_proteins(S_cath)
-mm30_bins <- list(
-    clusters = split(ids_all, ann$mmseqs30),
-    membership = setNames(ann$mmseqs30, ids_all)
-)
-
+```{r power-plot, fig.alt = "PERMANOVA detection power across perturbation shares rho on NCBI COG 2024, CATH v4.3, and Swiss-Prot EC4"}
 rhos <- c(0.005, 0.01, 0.02, 0.05)
-power_rows <- do.call(rbind, lapply(rhos, function(rho) {
-    do.call(rbind, lapply(seq_len(30L), function(r) {
-        sim <- sim_contrast(rho = rho, seed = 2000L + r)
-        rel <- sim$counts / rowSums(sim$counts)
-        d_list <- list(
-            `MMD (tmvec2)` = sample_mmd(sim$counts, proteins_tmvec2),
-            `MMD (tmvec)` = sample_mmd(sim$counts, proteins),
-            `Bray-Curtis (embedome bins)` = vegdist(
-                bin_glom(rel, bins_cath), "bray"),
-            `Bray-Curtis (MMseqs2 30%)` = vegdist(
-                bin_glom(rel, mm30_bins), "bray"),
-            `Bray-Curtis (protein)` = vegdist(rel, "bray")
-        )
-        do.call(rbind, lapply(names(d_list), function(m) {
-            ad <- adonis2(d_list[[m]] ~ sim$group, permutations = 199)
-            data.frame(rho = rho, method = m, p = ad$`Pr(>F)`[1])
+
+power_rows <- do.call(rbind, lapply(names(sim_datasets), function(ds_nm) {
+    ds <- sim_datasets[[ds_nm]]
+    S_tmvec2 <- protein_similarity(ds$proteins_tmvec2, BPPARAM = bpparam,
+        progress = FALSE)
+    S_tmvec  <- protein_similarity(ds$proteins, BPPARAM = bpparam,
+        progress = FALSE)
+    set.seed(1)
+    bins_tmvec2 <- bin_proteins(S_tmvec2)
+    set.seed(1)
+    bins_tmvec  <- bin_proteins(S_tmvec)
+
+    do.call(rbind, lapply(rhos, function(rho) {
+        do.call(rbind, lapply(seq_len(30L), function(r) {
+            sim <- sim_contrast(ds, rho = rho, seed = 2000L + r)
+            rel <- sim$counts / rowSums(sim$counts)
+            d_list <- list(
+                `MMD (tmvec2)` = sample_mmd(sim$counts, ds$proteins_tmvec2),
+                `MMD (tmvec)` = sample_mmd(sim$counts, ds$proteins),
+                `MMD (esm2-650m)` = sample_mmd(sim$counts, ds$proteins_esm),
+                `Bray-Curtis (tmvec2 bins)` = vegdist(
+                    bin_glom(rel, bins_tmvec2), "bray"),
+                `Bray-Curtis (tmvec bins)` = vegdist(
+                    bin_glom(rel, bins_tmvec), "bray"),
+                `Bray-Curtis (MMseqs2 30%)` = vegdist(
+                    bin_glom(rel, ds$mm30_bins), "bray"),
+                `Bray-Curtis (protein)` = vegdist(rel, "bray")
+            )
+            do.call(rbind, lapply(names(d_list), function(m) {
+                set.seed(3000L + r)
+                ad <- adonis2(d_list[[m]] ~ sim$group, permutations = 199)
+                data.frame(dataset = ds_nm, rho = rho, method = m,
+                    p = ad$`Pr(>F)`[1], stringsAsFactors = FALSE)
+            }))
         }))
     }))
 }))
 
-agg_pow <- aggregate(cbind(power = p < 0.05) ~ rho + method,
+agg_pow <- aggregate(cbind(power = p < 0.05) ~ dataset + rho + method,
     data = power_rows, FUN = mean)
-m_levels <- c("MMD (tmvec2)", "MMD (tmvec)", "Bray-Curtis (embedome bins)",
-    "Bray-Curtis (MMseqs2 30%)", "Bray-Curtis (protein)")
+m_levels <- c(
+    "MMD (tmvec2)", "MMD (tmvec)", "MMD (esm2-650m)",
+    "Bray-Curtis (tmvec2 bins)", "Bray-Curtis (tmvec bins)",
+    "Bray-Curtis (MMseqs2 30%)", "Bray-Curtis (protein)"
+)
 agg_pow$method <- factor(agg_pow$method, m_levels)
+agg_pow$dataset <- factor(agg_pow$dataset, names(sim_datasets))
 
-ggplot(agg_pow, aes(rho * 100, power, colour = method)) +
-    geom_line(linewidth = 0.85) + geom_point(size = 2.2) +
+ggplot(agg_pow, aes(rho * 100, power, colour = method, linetype = method)) +
+    geom_line(linewidth = 0.85) +
+    geom_point(size = 2.0) +
+    facet_wrap(~ dataset, nrow = 1) +
+    scale_linetype_manual(values = c(
+        `MMD (tmvec2)` = "solid",
+        `MMD (tmvec)` = "solid",
+        `MMD (esm2-650m)` = "solid",
+        `Bray-Curtis (tmvec2 bins)` = "dashed",
+        `Bray-Curtis (tmvec bins)` = "dashed",
+        `Bray-Curtis (MMseqs2 30%)` = "dotdash",
+        `Bray-Curtis (protein)` = "dotted"
+    )) +
     scale_y_continuous(limits = c(0, 1)) +
     labs(x = "Enriched family share (%)", y = "Power (p < 0.05)",
-        colour = NULL) +
-    theme_minimal()
+        colour = NULL, linetype = NULL) +
+    theme_minimal() +
+    theme(legend.position = "bottom")
 ```
 
-Protein-level Bray-Curtis misses the shift because no enriched accession is
-shared across samples, and MMseqs2 30% loses remote homologs below 30% identity.
-`sample_mmd()` matches bin-level Bray-Curtis across perturbation shares directly
-from continuous embeddings, without needing sequence alignments or clustering.
+```{r power-table}
+pow_2pct <- subset(agg_pow, rho == 0.02)
+pow_5pct <- subset(agg_pow, rho == 0.05)
+fmt_cell <- function(ds_nm, m) {
+    p2 <- pow_2pct$power[pow_2pct$dataset == ds_nm & pow_2pct$method == m]
+    p5 <- pow_5pct$power[pow_5pct$dataset == ds_nm & pow_5pct$method == m]
+    sprintf("%.2f / %.2f", p2, p5)
+}
+pow_summary <- data.frame(
+    Method = m_levels,
+    `NCBI COG 2024` = vapply(m_levels, function(m) fmt_cell("NCBI COG 2024", m), ""),
+    `CATH v4.3` = vapply(m_levels, function(m) fmt_cell("CATH v4.3", m), ""),
+    `Swiss-Prot EC4` = vapply(m_levels, function(m) fmt_cell("Swiss-Prot EC4", m), ""),
+    check.names = FALSE
+)
+knitr::kable(pow_summary, row.names = FALSE,
+    caption = "PERMANOVA detection power at rho = 2% / 5% (p < 0.05)")
+```
+
+- **Sequence-identity baselines fail in the twilight zone**: protein-level
+  Bray-Curtis misses the shift because no spiked accession is shared across
+  samples, and `MMseqs2 30%` fragments `< 35%`-identity families into mostly
+  unconnected singletons.
+- **Structure-calibrated vs sequence-evolutionary MMD**: `MMD (esm2-650m)`
+  recovers substantial evolutionary signal without alignments or trees, while
+  structure-calibrated `MMD (tmvec2)` and `MMD (tmvec)` achieve higher
+  sensitivity across low perturbation shares and divergent structural
+  superfamilies (`CATH v4.3`).
+- **Default `tmvec2` (~210 MB) matches `tmvec` (~10.9 GB)**: both continuous
+  `MMD (tmvec2)` and discrete `Bray-Curtis (tmvec2 bins)` closely track `tmvec`
+  across all three databases at ~1/50th the weight size, with `sample_mmd()`
+  requiring neither sequence alignments nor graph clustering.
 
 # 2. Null calibration
 
-Across $R = 100$ independent null replicates under (i) no functional shift
-($\rho = 0\%$, true `tmvec2` and `tmvec` embeddings) and (ii) $\rho = 5\%$
+Across $R = 100$ independent null replicates per dataset under (i) no functional
+shift ($\rho = 0\%$, true `tmvec2`, `tmvec`, and `esm2-650m` embeddings —
+including anisotropic sequence pLM embeddings calibrated automatically by
+`sample_mmd()`'s distance-quantile bandwidths) and (ii) $\rho = 5\%$
 sample-specific spikes with isotropic Gaussian noise embeddings, empirical
-false-positive rates for both PERMANOVA and PERMDISP remain at or near the
-nominal $\alpha = 5\%$ level:
+false-positive rates for both PERMANOVA and PERMDISP remain near the nominal
+$\alpha = 5\%$ level:
 
 ```{r null-check}
-run_null <- function(rho, x_base, random_embed, label) {
+run_null <- function(ds, ds_nm, rho, x_base, random_embed, label) {
     p_mat <- vapply(seq_len(100L), function(r) {
-        sim <- sim_contrast(rho = rho, seed = 1000L + r)
+        sim <- sim_contrast(ds, rho = rho, seed = 1000L + r)
         x_use <- x_base
         if (random_embed) {
             set.seed(5000L + r)
@@ -159,12 +258,16 @@ run_null <- function(rho, x_base, random_embed, label) {
             S4Vectors::mcols(x_use)$embedding <- Z0 / sqrt(rowSums(Z0^2))
         }
         Dk <- sample_mmd(sim$counts, x_use)
-        c(PERMANOVA = adonis2(Dk ~ sim$group, permutations = 199)$`Pr(>F)`[1],
-          PERMDISP = permutest(betadisper(Dk, sim$group),
-              permutations = 199)$tab[1, "Pr(>F)"])
+        set.seed(6000L + r)
+        p1 <- adonis2(Dk ~ sim$group, permutations = 199)$`Pr(>F)`[1]
+        set.seed(7000L + r)
+        p2 <- permutest(betadisper(Dk, sim$group),
+            permutations = 199)$tab[1, "Pr(>F)"]
+        c(PERMANOVA = p1, PERMDISP = p2)
     }, numeric(2))
     data.frame(
-        scenario = label,
+        Dataset = ds_nm,
+        Scenario = label,
         PERMANOVA = sprintf("%.1f%% (%d/%d)",
             100 * mean(p_mat["PERMANOVA", ] < 0.05),
             sum(p_mat["PERMANOVA", ] < 0.05), ncol(p_mat)),
@@ -175,13 +278,17 @@ run_null <- function(rho, x_base, random_embed, label) {
     )
 }
 
-fpr_tab <- rbind(
-    run_null(0, proteins_tmvec2, FALSE, "Abundance null (rho = 0%, tmvec2)"),
-    run_null(0, proteins, FALSE, "Abundance null (rho = 0%, tmvec)"),
-    run_null(0.05, proteins_tmvec2, TRUE, "Random-embedding null (rho = 5%, noise)")
-)
-colnames(fpr_tab) <- c("Null scenario", "PERMANOVA FPR (nominal 5.0%)",
-    "PERMDISP FPR (nominal 5.0%)")
+fpr_tab <- do.call(rbind, lapply(names(sim_datasets), function(ds_nm) {
+    ds <- sim_datasets[[ds_nm]]
+    rbind(
+        run_null(ds, ds_nm, 0, ds$proteins_tmvec2, FALSE, "Abundance null (rho = 0%, tmvec2)"),
+        run_null(ds, ds_nm, 0, ds$proteins, FALSE, "Abundance null (rho = 0%, tmvec)"),
+        run_null(ds, ds_nm, 0, ds$proteins_esm, FALSE, "Abundance null (rho = 0%, esm2-650m)"),
+        run_null(ds, ds_nm, 0.05, ds$proteins_tmvec2, TRUE, "Random-embedding null (rho = 5%, noise)")
+    )
+}))
+colnames(fpr_tab) <- c("Dataset", "Null scenario",
+    "PERMANOVA FPR (nominal 5.0%)", "PERMDISP FPR (nominal 5.0%)")
 knitr::kable(fpr_tab, row.names = FALSE)
 ```
 

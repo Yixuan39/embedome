@@ -1,44 +1,49 @@
-# Build curated/simulation_cath.rds: prokaryotic CATH FunFam domain
-# sequences, one per 50%-identity MMseqs2 cluster, embedded from their
-# sequences with the default embedome model. Read by simulation_funfam.Rmd.
-# Which FunFams are simulation targets is decided on the page (enough
-# distinct clusters); every FunFam kept here is background.
+# Build curated/simulation_cath.rds: prokaryotic CATH v4.3 domain sequences
+# deduplicated below 35% MMseqs2 sequence identity across CATH superfamilies
+# (up to 20 target superfamilies with >= 10 domains each, capped at 12, plus
+# 120 singleton background superfamilies), embedded with tmvec, tmvec2, and
+# esm2-650m for beta_benchmark.Rmd.
 #
 # Run from the root of the gh-pages branch with embedome installed:
-#   Rscript data-raw/simulation_funfam.R
-# Needs network access to www.cathdb.info and download.cathdb.info, the curl
-# and jsonlite packages, the `mmseqs` binary (MMseqs2) on the PATH, and the
-# default `tmvec` model. Downloads are kept in data/cath_v4_3/ (not
-# committed) and reused on a rerun; cathdb.info rate-limits bursts, so
-# requests are spaced.
+#   Rscript data-raw/simulation_cath.R
+# Needs network access to www.cathdb.info and download.cathdb.info (reuses
+# cached files in data/cath_v4_3/) and `mmseqs` on PATH.
 library(embedome)
 
-out <- file.path("curated", "simulation_funfam.rds")
+out <- file.path("curated", "simulation_cath.rds")
 dl <- file.path("data", "cath_v4_3")
 dir.create(dl, recursive = TRUE, showWarnings = FALSE)
+dir.create("curated", recursive = TRUE, showWarnings = FALSE)
+
 cath <- "https://www.cathdb.info/version/v4_3_0"
 sf_list_url <- paste0("https://download.cathdb.info/cath/releases/all-releases/",
     "v4_3_0/cath-classification-data/cath-superfamily-list-v4_3_0.txt")
 
-# Every rule is fixed here, before any sequence is embedded.
-n_superfamilies <- 300L # most structurally diverse superfamilies (S35 reps)
-min_dops <- 70 # CATH's threshold for an informative FunFam alignment
+n_superfamilies <- 300L
+min_dops <- 70
 kingdoms <- c("Bacteria", "Archaea")
-length_range <- c(50L, 1000L) # the TM-Vec head's training range
-max_members <- 100L # cap per FunFam, a seeded draw
-seed <- 20261008L
+length_range <- c(50L, 1000L)
+n_target_cand <- 26L
+n_target_keep <- 18L
+funfams_per_target <- 22L
+max_per_target <- 12L
+n_bg_keep <- 120L
+seed <- 20261129L
 
 fetch <- function(url, file) {
     if (!file.exists(file)) {
         for (attempt in 1:10) {
-            Sys.sleep(3)
-            r <- curl::curl_fetch_disk(url, paste0(file, ".part"))
-            if (r$status_code == 200L) break
-            # rate limited (429) or a transient server error (5xx): wait, retry
+            Sys.sleep(0.35)
+            h <- curl::new_handle(http_version = 2L, timeout = 120L)
+            r <- tryCatch(
+                curl::curl_fetch_disk(url, paste0(file, ".part"), handle = h),
+                error = function(e) list(status_code = 599L, err = conditionMessage(e))
+            )
+            if (identical(r$status_code, 200L)) break
             if (r$status_code != 429L && r$status_code < 500L) break
-            Sys.sleep(90)
+            Sys.sleep(15)
         }
-        if (r$status_code != 200L) {
+        if (!identical(r$status_code, 200L)) {
             stop("Download failed (HTTP ", r$status_code, "): ", url,
                 call. = FALSE)
         }
@@ -47,38 +52,15 @@ fetch <- function(url, file) {
     file
 }
 
-# 1. Superfamilies and one FunFam each ----------------------------------------------
-sf <- utils::read.delim(fetch(sf_list_url, file.path(dl, basename(sf_list_url))),
-    comment.char = "#", header = FALSE, quote = "",
-    col.names = c("superfamily", "s35_reps", "domains", "name"))
-sf <- head(sf[order(-sf$s35_reps, sf$superfamily), ], n_superfamilies)
-
-# The largest FunFam (most members) with DOPS >= 70 in each superfamily; one
-# per superfamily, so different FunFams are different folds or superfamilies.
-families <- do.call(rbind, lapply(sf$superfamily, function(s) {
-    f <- fetch(sprintf("%s/api/rest/superfamily/%s/funfam", cath, s),
-        file.path(dl, paste0(s, "_funfams.json")))
-    j <- jsonlite::fromJSON(f)$data
-    j <- data.frame(superfamily = s, funfam = as.integer(j$funfam_number),
-        name = j$name, members = as.integer(j$num_members_in_funfam),
-        dops = as.numeric(j$seed_dops_score))
-    j <- j[!is.na(j$dops) & j$dops >= min_dops, ]
-    j[order(-j$members, j$funfam)[1], ]
-}))
-families <- families[!is.na(families$funfam), ]
-families$family <- sprintf("%s/FF/%06d", families$superfamily, families$funfam)
-
-# 2. Domain sequences from the FunFam seed alignments --------------------------------
-# Ungapping a Stockholm row gives the domain's residues; lower case marks
-# insert columns and is kept.
 read_funfam <- function(file) {
     l <- readLines(file)
     gs <- grep("^#=GS \\S+ +DR ORG;", l, value = TRUE)
+    if (!length(gs)) return(NULL)
     org <- data.frame(domain = sub("^#=GS (\\S+) .*", "\\1", gs),
         kingdom = sub(".*DR ORG; ([^;]+);.*", "\\1", gs),
         organism = sub(".*; ([^;]+); *$", "\\1", gs))
     ac <- grep("^#=GS \\S+ +AC ", l, value = TRUE)
-    ac <- setNames(sub(".* AC +", "", ac), sub("^#=GS (\\S+) .*", "\\1", ac))
+    ac <- stats::setNames(sub(".* AC +", "", ac), sub("^#=GS (\\S+) .*", "\\1", ac))
     rows <- l[!grepl("^(#|//)", l) & nzchar(trimws(l))]
     id <- sub(" .*", "", rows)
     aln <- tapply(sub("^\\S+ +", "", rows), factor(id, unique(id)), paste,
@@ -88,121 +70,175 @@ read_funfam <- function(file) {
         sequence = unname(seq))[, c("domain", "accession", "sequence")] |>
         merge(org, by = "domain")
 }
+
+# 1. Rank superfamilies and select FunFams to inspect --------------------------
+sf <- utils::read.delim(fetch(sf_list_url, file.path(dl, basename(sf_list_url))),
+    comment.char = "#", header = FALSE, quote = "",
+    col.names = c("superfamily", "s35_reps", "domains", "name"))
+sf <- head(sf[order(-sf$s35_reps, sf$superfamily), ], n_superfamilies)
+sf_name <- stats::setNames(sf$name, sf$superfamily)
+
+ff_tables <- lapply(sf$superfamily, function(s) {
+    f <- fetch(sprintf("%s/api/rest/superfamily/%s/funfam", cath, s),
+        file.path(dl, paste0(s, "_funfams.json")))
+    j <- jsonlite::fromJSON(f)$data
+    if (!length(j)) return(NULL)
+    j <- data.frame(superfamily = s, funfam = as.integer(j$funfam_number),
+        name = j$name, members = as.integer(j$num_members_in_funfam),
+        dops = as.numeric(j$seed_dops_score))
+    j <- j[!is.na(j$dops) & j$dops >= min_dops & j$members >= 5L, ]
+    if (!nrow(j)) return(NULL)
+    j[order(-j$members, j$funfam), ]
+})
+names(ff_tables) <- sf$superfamily
+ff_counts <- vapply(ff_tables, function(x) if (is.null(x)) 0L else nrow(x), integer(1))
+
+# Prioritise prokaryotic-populated superfamilies (probe first FunFam for prokaryotic kingdoms)
+has_prok <- vapply(sf$superfamily, function(s) {
+    j <- ff_tables[[s]]
+    if (is.null(j) || ff_counts[[s]] < 12L) return(FALSE)
+    f0 <- fetch(sprintf("%s/superfamily/%s/funfam/%d/files/stockholm", cath,
+        s, j$funfam[1L]), file.path(dl, sprintf("%s_FF%06d.sto", s, j$funfam[1L])))
+    d0 <- read_funfam(f0)
+    !is.null(d0) && any(d0$kingdom %in% kingdoms)
+}, logical(1))
+
+cand_target <- head(sf$superfamily[has_prok], n_target_cand)
+cand_bg <- setdiff(sf$superfamily[ff_counts >= 1L], cand_target)
+
+families <- do.call(rbind, lapply(c(cand_target, cand_bg), function(s) {
+    j <- ff_tables[[s]]
+    if (s %in% cand_target) {
+        head(j, min(funfams_per_target, nrow(j)))
+    } else {
+        cached <- file.exists(file.path(dl, sprintf("%s_FF%06d.sto", s, j$funfam)))
+        if (any(cached)) j[which(cached)[1L], ] else j[1L, ]
+    }
+}))
+families$funfam_id <- sprintf("%s/FF/%06d", families$superfamily, families$funfam)
+
+# 2. Extract prokaryotic domain sequences --------------------------------------
 dom <- do.call(rbind, lapply(seq_len(nrow(families)), function(i) {
     f <- families[i, ]
     file <- fetch(sprintf("%s/superfamily/%s/funfam/%d/files/stockholm", cath,
         f$superfamily, f$funfam), file.path(dl, sprintf("%s_FF%06d.sto",
         f$superfamily, f$funfam)))
-    cbind(family = f$family, read_funfam(file))
+    d <- read_funfam(file)
+    if (is.null(d) || !nrow(d)) return(NULL)
+    cbind(superfamily = f$superfamily, funfam = f$funfam_id, d)
 }))
-steps <- c(seed_alignment_domains = nrow(dom))
 dom <- dom[dom$kingdom %in% kingdoms, ]
-steps[["bacteria_archaea"]] <- nrow(dom)
 dom$length <- nchar(dom$sequence)
 dom <- dom[dom$length >= length_range[1] & dom$length <= length_range[2], ]
-steps[["length_50_1000"]] <- nrow(dom)
-# 20 standard residues only (BLOSUM62 alignments in protein_similarity())
 dom <- dom[!grepl("[^ACDEFGHIKLMNPQRSTVWY]", dom$sequence), ]
-steps[["standard_residues"]] <- nrow(dom)
 dom <- dom[order(dom$domain), ]
 dom <- dom[!duplicated(dom$sequence), ]
-steps[["unique_sequences"]] <- nrow(dom)
-
-# 3. One domain per 50%-identity cluster ---------------------------------------------
-# Same settings as the Simulation 2 primary clustering. A cluster that spans
-# two FunFams is dropped; otherwise its lowest domain id represents it, so no
-# two retained domains share a 50% cluster.
-tmp <- tempfile("mmseqs")
-dir.create(tmp)
-fasta <- file.path(tmp, "domains.fasta")
-Biostrings::writeXStringSet(Biostrings::AAStringSet(setNames(dom$sequence,
-    dom$domain)), fasta)
-mmseqs_args <- c("easy-cluster", fasta, file.path(tmp, "c50"),
-    file.path(tmp, "work"), "--min-seq-id", 0.5, "-c", 0.8, "--cov-mode", 0,
-    "--cluster-mode", 0, "-s", 7.5)
-stopifnot(system2("mmseqs", mmseqs_args, stdout = FALSE, stderr = FALSE) == 0L)
-m <- utils::read.delim(file.path(tmp, "c50_cluster.tsv"), header = FALSE,
-    col.names = c("representative", "member"))
-dom$mmseqs50 <- m$representative[match(dom$domain, m$member)]
-stopifnot(!anyNA(dom$mmseqs50))
-mixed <- tapply(dom$family, dom$mmseqs50, function(v) length(unique(v)) > 1)
-dom <- dom[!mixed[dom$mmseqs50], ]
-steps[["clusters_within_one_funfam"]] <- nrow(dom)
-dom <- dom[!duplicated(dom$mmseqs50), ] # dom is sorted by domain id
-steps[["one_per_50pct_cluster"]] <- nrow(dom)
-# One domain per UniProt protein: a multi-domain protein would otherwise be
-# one accession in two FunFams (or twice in one, for repeats).
 dom <- dom[!duplicated(dom$accession), ]
-steps[["one_per_accession"]] <- nrow(dom)
+
+# 3. Deduplicate globally below 35% MMseqs2 sequence identity ------------------
+tmp <- tempfile("mmcath_sim")
+dir.create(tmp)
+fa_all <- file.path(tmp, "domains.fa")
+Biostrings::writeXStringSet(Biostrings::AAStringSet(stats::setNames(
+    dom$sequence, dom$domain)), fa_all)
+mm35_args <- c("easy-cluster", fa_all, file.path(tmp, "c35"),
+    file.path(tmp, "w1"), "--min-seq-id", 0.35, "-c", 0.8, "--cov-mode", 0,
+    "--cluster-mode", 0, "-s", 7.5)
+stopifnot(system2("mmseqs", mm35_args, stdout = FALSE, stderr = FALSE) == 0L)
+mc35 <- utils::read.delim(file.path(tmp, "c35_cluster.tsv"), header = FALSE)
+dom$c35 <- stats::setNames(mc35$V1, mc35$V2)[dom$domain]
+mixed <- tapply(dom$superfamily, dom$c35, function(v) length(unique(v)) > 1L)
+dom35 <- dom[!mixed[dom$c35], ]
+dom35 <- dom35[!duplicated(dom35$c35), ]
+
+sf_cnt <- table(dom35$superfamily)
+sel_tgt <- head(cand_target[cand_target %in% names(sf_cnt)[sf_cnt >= 10L]],
+    n_target_keep)
+stopifnot(length(sel_tgt) >= 12L)
+
+set.seed(seed)
+bg_avail <- intersect(cand_bg, names(sf_cnt)[sf_cnt >= 1L])
+sel_bg <- head(sample(bg_avail), min(n_bg_keep, length(bg_avail)))
+
+set.seed(seed)
+annotation <- rbind(
+    do.call(rbind, lapply(sel_tgt, function(s) {
+        m <- dom35[dom35$superfamily == s, , drop = FALSE]
+        transform(m[sort(sample.int(nrow(m), min(nrow(m), max_per_target))), ,
+            drop = FALSE], role = "target")
+    })),
+    do.call(rbind, lapply(sel_bg, function(s) {
+        m <- dom35[dom35$superfamily == s, , drop = FALSE]
+        transform(m[1L, , drop = FALSE], role = "background")
+    }))
+)
+annotation$family <- annotation$superfamily
+annotation$label <- unname(sf_name[annotation$superfamily])
+rownames(annotation) <- NULL
+seqs <- stats::setNames(annotation$sequence, annotation$domain)
+annotation$sequence <- NULL
+annotation$c35 <- NULL
+
+# 4. MMseqs2 30% clusters on final catalog -------------------------------------
+fa_out <- file.path(tmp, "final_domains.fa")
+Biostrings::writeXStringSet(Biostrings::AAStringSet(seqs), fa_out)
+stopifnot(system2("mmseqs", c("easy-cluster", fa_out, file.path(tmp, "mm30"),
+    file.path(tmp, "w2"), "--min-seq-id", 0.3, "-c", 0.8, "--cov-mode", 0,
+    "--cluster-mode", 0), stdout = FALSE, stderr = FALSE) == 0L)
+m30 <- utils::read.delim(file.path(tmp, "mm30_cluster.tsv"), header = FALSE,
+    col.names = c("representative", "member"))
+annotation$mmseqs30 <- m30$representative[match(annotation$domain, m30$member)]
 unlink(tmp, recursive = TRUE)
 
-# 4. FunFams with any domain left, capped ------------------------------------------
-n <- table(dom$family)
-families$candidates <- as.integer(n[families$family])
-families$candidates[is.na(families$candidates)] <- 0L
-families <- families[families$candidates > 0L, ]
-set.seed(seed)
-dom <- do.call(rbind, lapply(families$family, function(f) {
-    d <- dom[dom$family == f, ]
-    d[sort(sample.int(nrow(d), min(nrow(d), max_members))), ]
-}))
-families$kept <- as.integer(table(dom$family)[families$family])
-steps[["capped_per_funfam"]] <- nrow(dom)
-dom$label <- families$name[match(dom$family, families$family)]
-rownames(dom) <- NULL
-
-# 5. Embed every sequence with the default model -------------------------------------
-# In chunks of 500, each in a fresh worker process: on Apple GPUs (MPS) one
-# long run can exhaust device memory and fall back to the CPU.
-embed_chunked <- function(seqs, chunk = 500L) {
-    basilisk::setBasiliskShared(FALSE)
-    basilisk::setBasiliskFork(FALSE)
-    parts <- lapply(split(seq_along(seqs), ceiling(seq_along(seqs) / chunk)),
-        function(i) {
-            message("embedding ", max(i), " / ", length(seqs))
-            S4Vectors::mcols(embed_proteins(seqs[i], model = "tmvec"))$embedding
-        })
-    x <- Biostrings::AAStringSet(seqs)
-    S4Vectors::mcols(x)$embedding <- do.call(rbind, unname(parts))
-    x
+# 5. Embed with tmvec, tmvec2, and esm2-650m -----------------------------------
+Z <- matrix(NA_real_, length(seqs), 512L,
+    dimnames = list(names(seqs), paste0("d", 1:512)))
+for (cache_rds in c(out, file.path("curated", "clustering_cath.rds"))) {
+    if (file.exists(cache_rds)) {
+        prev <- readRDS(cache_rds)$proteins
+        hit <- is.na(Z[, 1L]) & (names(seqs) %in% names(prev))
+        if (any(hit)) {
+            Z[names(seqs)[hit], ] <- S4Vectors::mcols(
+                prev[names(seqs)[hit]])$embedding
+        }
+    }
 }
-x <- embed_chunked(setNames(dom$sequence, dom$domain))
-stopifnot(identical(names(x), dom$domain),
-    identical(rownames(S4Vectors::mcols(x)$embedding), dom$domain))
-S4Vectors::mcols(x)$embedding <- round(S4Vectors::mcols(x)$embedding, 6)
+miss <- is.na(Z[, 1L])
+if (any(miss)) {
+    sm <- seqs[miss]
+    o <- order(nchar(sm))
+    em <- S4Vectors::mcols(embed_proteins(sm[o], model = "tmvec",
+        progress = FALSE))$embedding
+    Z[names(sm)[o], ] <- round(em, 6)
+}
+x <- Biostrings::AAStringSet(seqs)
+S4Vectors::mcols(x)$embedding <- Z
 S4Vectors::metadata(x) <- list(model = "tmvec", head = "tmvec1-large")
 
-x_tmvec2 <- embed_proteins(setNames(dom$sequence, dom$domain), model = "tmvec2",
-    progress = FALSE)
+x_tmvec2 <- embed_proteins(seqs, model = "tmvec2", progress = FALSE)
 S4Vectors::mcols(x_tmvec2)$embedding <- round(
     S4Vectors::mcols(x_tmvec2)$embedding, 6)
-dom$sequence <- NULL
+
+x_esm <- embed_proteins(seqs, model = "esm2-650m", progress = FALSE)
+S4Vectors::mcols(x_esm)$embedding <- round(
+    S4Vectors::mcols(x_esm)$embedding, 6)
 
 saveRDS(list(
     proteins = x,
     proteins_tmvec2 = x_tmvec2,
-    annotation = dom,
-    families = families,
+    proteins_esm2_650m = x_esm,
+    annotation = annotation,
     provenance = list(
-        source = paste("CATH v4.3 FunFam seed alignments,",
-            "https://www.cathdb.info (CC BY 4.0)"),
-        alignment_url = paste0(cath,
-            "/superfamily/{superfamily}/funfam/{number}/files/stockholm"),
-        funfam_list_url = paste0(cath, "/api/rest/superfamily/{superfamily}/funfam"),
-        superfamily_list = sf_list_url,
+        source = "CATH v4.3 FunFam seed alignments, https://www.cathdb.info (CC BY 4.0)",
         accessed = format(Sys.Date()),
-        rules = list(n_superfamilies = n_superfamilies, min_dops = min_dops,
-            kingdoms = kingdoms, length_range = length_range,
-            max_members = max_members, seed = seed),
-        superfamilies = sf,
+        design = "<35% MMseqs2 identity grouped by CATH superfamily: multi-member superfamilies (>=10 domains, capped at 12) + singleton background superfamilies",
+        seed = seed,
+        models = c("tmvec", "tmvec2", "esm2-650m"),
         mmseqs_version = system2("mmseqs", "version", stdout = TRUE),
-        mmseqs = paste("mmseqs", paste(gsub(tmp, "<tmp>", mmseqs_args,
-            fixed = TRUE), collapse = " ")),
-        steps = steps,
-        model = c(key = "tmvec", known_models()[["tmvec"]]),
         embedome = as.character(utils::packageVersion("embedome")),
         session = utils::capture.output(utils::sessionInfo())
     )
 ), out, compress = "xz")
-print(steps)
-print(families)
+cat("Saved", out, "with", nrow(annotation), "domains across",
+    length(unique(annotation$family)), "superfamilies (",
+    sum(table(annotation$family) >= 10L), "target superfamilies >= 10).\n")

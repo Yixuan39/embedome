@@ -398,62 +398,167 @@ sample_mmd() on remote homologs</h3>
 
 
 <p><code>sample_mmd()</code> compares samples as abundance-weighted
-distributions over TM-Vec / TM-Vec 2 protein embeddings under a
-data-driven multi-scale Gaussian mixture kernel <span
-class="citation">(<a href="#ref-gretton2012mmd">Gretton et al. 2012</a>;
-<a href="#ref-muandet2017kme">Muandet et al. 2017</a>)</span>, requiring
-neither sequence alignments nor protein clustering. Because the Gaussian
-mixture kernel is positive definite and accumulates in blocked matrix
-products in linear memory, it induces a valid Euclidean RKHS distance
-directly usable in PCoA and PERMANOVA without solving <span
+distributions over protein embeddings under a data-driven multi-scale
+Gaussian mixture kernel <span class="citation">(<a
+href="#ref-gretton2012mmd">Gretton et al. 2012</a>; <a
+href="#ref-muandet2017kme">Muandet et al. 2017</a>)</span>, requiring
+neither sequence alignments, phylogenetic trees, nor protein clustering.
+Because the Gaussian mixture kernel is positive definite and accumulates
+in blocked matrix products in linear memory, it induces a valid
+Euclidean RKHS distance directly usable in PCoA and PERMANOVA <span
+class="citation">(<a href="#ref-anderson2001permanova">Anderson
+2001</a>)</span> without solving <span
 class="math inline">\(\binom{N}{2}\)</span> optimal-transport linear
 programs <span class="citation">(<a href="#ref-peyre2019cot">Peyré and
-Cuturi 2019</a>)</span>. This page checks two properties on simulated
-metaproteomes where enriched functions are carried by divergent homologs
-(<code>&lt; 50%</code> sequence identity), comparing both the
-lightweight default <code>tmvec2</code> (~210 MB) and <code>tmvec</code>
-(~10.9 GB):</p>
+Cuturi 2019</a>)</span>.</p>
+<p>This page evaluates both representation families in
+<code>known_models()</code> — structure-calibrated <strong>TM-Vec
+2</strong> (<code>"tmvec2"</code> default, ~210 MB <span
+class="citation">(<a href="#ref-keluskar2026tmvec2">Keluskar et al.
+2026</a>)</span>) and <strong>TM-Vec</strong> (<code>"tmvec"</code>,
+~10.9 GB <span class="citation">(<a href="#ref-hamamsy2024tmvec">Hamamsy
+et al. 2024</a>)</span>), alongside sequence-evolutionary
+<strong>ESM-2</strong> (<code>"esm2-650m"</code>, ~2.5 GB, the
+full-scale 650M-parameter model among <code>esm2-8m</code> /
+<code>esm2-150m</code> / <code>esm2-650m</code> <span
+class="citation">(<a href="#ref-lin2023esm2"><span class="nocase">Lin et
+al.</span> 2023</a>)</span>) — across the same three
+<code>&lt; 35%</code>-identity biological ground truths used in <a
+href="clustering.html">Clustering</a>:</p>
 <ol style="list-style-type: decimal">
 <li><strong>Detection power</strong>: sensitivity across perturbation
-shares <span class="math inline">\(\rho\)</span> against protein
-Bray-Curtis, MMseqs2-cluster Bray-Curtis, and <code>embedome</code> bin
-Bray-Curtis;</li>
+shares <span class="math inline">\(\rho\)</span> against protein-level
+Bray-Curtis, MMseqs2 30%-cluster Bray-Curtis <span class="citation">(<a
+href="#ref-steinegger2017mmseqs2">Steinegger and Söding
+2017</a>)</span>, and <code>embedome</code> bin Bray-Curtis
+(<code>tmvec2</code> and <code>tmvec</code> bins);</li>
 <li><strong>Null calibration</strong>: empirical Type-I error rates for
-PERMANOVA and PERMDISP under unperturbed abundances and uninformative
-random embeddings.</li>
+PERMANOVA and PERMDISP <span class="citation">(<a
+href="#ref-anderson2006permdisp">Anderson 2006</a>)</span> under
+unperturbed abundances (<span class="math inline">\(\rho = 0\%\)</span>)
+and uninformative random embeddings (<span class="math inline">\(\rho =
+5\%\)</span>).</li>
 </ol>
 <pre class="r"><code>library(embedome)
 library(ggplot2)
-library(vegan)</code></pre>
+library(vegan)
+bpparam &lt;- BiocParallel::MulticoreParam(BiocParallel::multicoreWorkers())</code></pre>
 <div id="simulation-setup" class="section level1">
 <h1>Simulation setup</h1>
+<p>All three catalogs in <a
+href="https://github.com/Yixuan39/embedome/tree/gh-pages/curated"><code>curated/</code></a>
+are deduplicated globally below <strong>35% MMseqs2 sequence
+identity</strong> (<code>-c 0.8 -s 7.5</code>) and combine multi-member
+target families (<span class="math inline">\(\ge 10\)</span> remote
+homologs each) with 120 singleton background families:</p>
+<ol style="list-style-type: decimal">
+<li><strong>NCBI COG 2024</strong>
+(<code>curated/simulation_cog.rds</code> <span class="citation">(<a
+href="#ref-galperin2025cog">Galperin et al. 2025</a>)</span>):
+full-length prokaryotic ortholog families (<code>COG</code>);</li>
+<li><strong>CATH v4.3</strong> (<code>curated/simulation_cath.rds</code>
+<span class="citation">(<a href="#ref-sillitoe2021cath">Sillitoe et al.
+2021</a>; <a href="#ref-das2015funfam">Das et al. 2015</a>)</span>):
+prokaryotic structural domains grouped by CATH superfamily;</li>
+<li><strong>Swiss-Prot EC4</strong>
+(<code>curated/simulation_ec.rds</code> <span class="citation">(<a
+href="#ref-uniprot2025">The UniProt Consortium 2025</a>)</span>):
+experimentally reviewed bacterial enzyme families
+(<code>EC4</code>).</li>
+</ol>
 <p>Each replicate draws 20 samples (<code>10</code> Group A,
 <code>10</code> Group B, negative-binomial counts around depth <span
-class="math inline">\(2 \times 10^4\)</span>) over the prokaryotic CATH
-v4.3 FunFam domain catalog <span class="citation">(<a
-href="#ref-sillitoe2021cath">Sillitoe et al. 2021</a>; <a
-href="#ref-das2015funfam">Das et al. 2015</a>)</span>
-(<code>curated/simulation_cath.rds</code>, deduplicated below 50%
-sequence identity). Every sample shares the same log-normal baseline
-proteome (<span class="math inline">\(1 - \rho\)</span>); each Group-A
-sample places share <span class="math inline">\(\rho\)</span> on a
-<strong>distinct</strong> domain of one FunFam, and each Group-B sample
-places share <span class="math inline">\(\rho\)</span> on a
-<strong>distinct</strong> domain of a second FunFam with matched
+class="math inline">\(2 \times 10^4\)</span>). Every sample shares the
+same log-normal baseline proteome (<span class="math inline">\(1 -
+\rho\)</span>); each Group-A sample places share <span
+class="math inline">\(\rho\)</span> on a <strong>distinct</strong>
+<code>&lt; 35%</code>-identity homolog of one randomly chosen family,
+and each Group-B sample places share <span
+class="math inline">\(\rho\)</span> on a <strong>distinct</strong>
+<code>&lt; 35%</code>-identity homolog of a second family with matched
 baseline abundances.</p>
-<pre class="r"><code>cath &lt;- readRDS(file.path(&quot;curated&quot;, &quot;simulation_cath.rds&quot;))
-proteins &lt;- cath$proteins
-proteins_tmvec2 &lt;- cath$proteins_tmvec2
-ann &lt;- cath$annotation
-id_col &lt;- if (&quot;domain&quot; %in% names(ann)) &quot;domain&quot; else &quot;protein&quot;
-ids_all &lt;- ann[[id_col]]
-fams_10 &lt;- names(which(table(ann$family) &gt;= 10L))
+<pre class="r"><code>cog_s  &lt;- readRDS(file.path(&quot;curated&quot;, &quot;simulation_cog.rds&quot;))
+cath_s &lt;- readRDS(file.path(&quot;curated&quot;, &quot;simulation_cath.rds&quot;))
+ec_s   &lt;- readRDS(file.path(&quot;curated&quot;, &quot;simulation_ec.rds&quot;))
 
-sim_contrast &lt;- function(rho, seed) {
+prep_sim &lt;- function(d) {
+    ann &lt;- d$annotation
+    id_col &lt;- if (&quot;domain&quot; %in% names(ann)) &quot;domain&quot; else &quot;protein&quot;
+    ids &lt;- ann[[id_col]]
+    list(
+        proteins = d$proteins,
+        proteins_tmvec2 = d$proteins_tmvec2,
+        proteins_esm = d$proteins_esm2_650m,
+        ids = ids,
+        family = ann$family,
+        fams_10 = names(which(table(ann$family) &gt;= 10L)),
+        mm30_bins = list(
+            clusters = split(ids, ann$mmseqs30),
+            membership = setNames(ann$mmseqs30, ids)
+        )
+    )
+}
+
+sim_datasets &lt;- list(
+    `NCBI COG 2024` = prep_sim(cog_s),
+    `CATH v4.3`     = prep_sim(cath_s),
+    `Swiss-Prot EC4` = prep_sim(ec_s)
+)
+
+knitr::kable(do.call(rbind, lapply(sim_datasets, function(x) {
+    c(proteins = length(x$proteins),
+      families = length(unique(x$family)),
+      target_families = length(x$fams_10),
+      mmseqs30_clusters = length(x$mm30_bins$clusters))
+})))</code></pre>
+<table>
+<colgroup>
+<col width="22%" />
+<col width="13%" />
+<col width="13%" />
+<col width="23%" />
+<col width="26%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left"></th>
+<th align="right">proteins</th>
+<th align="right">families</th>
+<th align="right">target_families</th>
+<th align="right">mmseqs30_clusters</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">NCBI COG 2024</td>
+<td align="right">357</td>
+<td align="right">140</td>
+<td align="right">20</td>
+<td align="right">303</td>
+</tr>
+<tr class="even">
+<td align="left">CATH v4.3</td>
+<td align="right">334</td>
+<td align="right">138</td>
+<td align="right">18</td>
+<td align="right">306</td>
+</tr>
+<tr class="odd">
+<td align="left">Swiss-Prot EC4</td>
+<td align="right">332</td>
+<td align="right">138</td>
+<td align="right">18</td>
+<td align="right">305</td>
+</tr>
+</tbody>
+</table>
+<pre class="r"><code>
+sim_contrast &lt;- function(ds, rho, seed) {
     set.seed(seed)
-    chosen &lt;- sample(fams_10, 2L)
+    ids_all &lt;- ds$ids
+    chosen &lt;- sample(ds$fams_10, 2L)
     pair_doms &lt;- vapply(chosen, function(f) {
-        sample(ids_all[ann$family == f], 10L)
+        sample(ids_all[ds$family == f], 10L)
     }, character(10L))
     pi &lt;- setNames(rlnorm(length(ids_all), 0, 1.2), ids_all)
     pi[pair_doms[, 2L]] &lt;- pi[pair_doms[, 1L]]
@@ -477,71 +582,182 @@ sim_contrast &lt;- function(rho, seed) {
 </div>
 <div id="power-across-perturbation-shares" class="section level1">
 <h1>1. Power across perturbation shares</h1>
-<pre class="r"><code>S_cath &lt;- protein_similarity(
-    proteins,
-    BPPARAM = BiocParallel::MulticoreParam(BiocParallel::multicoreWorkers()),
-    progress = FALSE
-)
-set.seed(1)
-bins_cath &lt;- bin_proteins(S_cath)
-mm30_bins &lt;- list(
-    clusters = split(ids_all, ann$mmseqs30),
-    membership = setNames(ann$mmseqs30, ids_all)
-)
+<pre class="r"><code>rhos &lt;- c(0.005, 0.01, 0.02, 0.05)
 
-rhos &lt;- c(0.005, 0.01, 0.02, 0.05)
-power_rows &lt;- do.call(rbind, lapply(rhos, function(rho) {
-    do.call(rbind, lapply(seq_len(30L), function(r) {
-        sim &lt;- sim_contrast(rho = rho, seed = 2000L + r)
-        rel &lt;- sim$counts / rowSums(sim$counts)
-        d_list &lt;- list(
-            `MMD (tmvec2)` = sample_mmd(sim$counts, proteins_tmvec2),
-            `MMD (tmvec)` = sample_mmd(sim$counts, proteins),
-            `Bray-Curtis (embedome bins)` = vegdist(
-                bin_glom(rel, bins_cath), &quot;bray&quot;),
-            `Bray-Curtis (MMseqs2 30%)` = vegdist(
-                bin_glom(rel, mm30_bins), &quot;bray&quot;),
-            `Bray-Curtis (protein)` = vegdist(rel, &quot;bray&quot;)
-        )
-        do.call(rbind, lapply(names(d_list), function(m) {
-            ad &lt;- adonis2(d_list[[m]] ~ sim$group, permutations = 199)
-            data.frame(rho = rho, method = m, p = ad$`Pr(&gt;F)`[1])
+power_rows &lt;- do.call(rbind, lapply(names(sim_datasets), function(ds_nm) {
+    ds &lt;- sim_datasets[[ds_nm]]
+    S_tmvec2 &lt;- protein_similarity(ds$proteins_tmvec2, BPPARAM = bpparam,
+        progress = FALSE)
+    S_tmvec  &lt;- protein_similarity(ds$proteins, BPPARAM = bpparam,
+        progress = FALSE)
+    set.seed(1)
+    bins_tmvec2 &lt;- bin_proteins(S_tmvec2)
+    set.seed(1)
+    bins_tmvec  &lt;- bin_proteins(S_tmvec)
+
+    do.call(rbind, lapply(rhos, function(rho) {
+        do.call(rbind, lapply(seq_len(30L), function(r) {
+            sim &lt;- sim_contrast(ds, rho = rho, seed = 2000L + r)
+            rel &lt;- sim$counts / rowSums(sim$counts)
+            d_list &lt;- list(
+                `MMD (tmvec2)` = sample_mmd(sim$counts, ds$proteins_tmvec2),
+                `MMD (tmvec)` = sample_mmd(sim$counts, ds$proteins),
+                `MMD (esm2-650m)` = sample_mmd(sim$counts, ds$proteins_esm),
+                `Bray-Curtis (tmvec2 bins)` = vegdist(
+                    bin_glom(rel, bins_tmvec2), &quot;bray&quot;),
+                `Bray-Curtis (tmvec bins)` = vegdist(
+                    bin_glom(rel, bins_tmvec), &quot;bray&quot;),
+                `Bray-Curtis (MMseqs2 30%)` = vegdist(
+                    bin_glom(rel, ds$mm30_bins), &quot;bray&quot;),
+                `Bray-Curtis (protein)` = vegdist(rel, &quot;bray&quot;)
+            )
+            do.call(rbind, lapply(names(d_list), function(m) {
+                set.seed(3000L + r)
+                ad &lt;- adonis2(d_list[[m]] ~ sim$group, permutations = 199)
+                data.frame(dataset = ds_nm, rho = rho, method = m,
+                    p = ad$`Pr(&gt;F)`[1], stringsAsFactors = FALSE)
+            }))
         }))
     }))
 }))
 
-agg_pow &lt;- aggregate(cbind(power = p &lt; 0.05) ~ rho + method,
+agg_pow &lt;- aggregate(cbind(power = p &lt; 0.05) ~ dataset + rho + method,
     data = power_rows, FUN = mean)
-m_levels &lt;- c(&quot;MMD (tmvec2)&quot;, &quot;MMD (tmvec)&quot;, &quot;Bray-Curtis (embedome bins)&quot;,
-    &quot;Bray-Curtis (MMseqs2 30%)&quot;, &quot;Bray-Curtis (protein)&quot;)
+m_levels &lt;- c(
+    &quot;MMD (tmvec2)&quot;, &quot;MMD (tmvec)&quot;, &quot;MMD (esm2-650m)&quot;,
+    &quot;Bray-Curtis (tmvec2 bins)&quot;, &quot;Bray-Curtis (tmvec bins)&quot;,
+    &quot;Bray-Curtis (MMseqs2 30%)&quot;, &quot;Bray-Curtis (protein)&quot;
+)
 agg_pow$method &lt;- factor(agg_pow$method, m_levels)
+agg_pow$dataset &lt;- factor(agg_pow$dataset, names(sim_datasets))
 
-ggplot(agg_pow, aes(rho * 100, power, colour = method)) +
-    geom_line(linewidth = 0.85) + geom_point(size = 2.2) +
+ggplot(agg_pow, aes(rho * 100, power, colour = method, linetype = method)) +
+    geom_line(linewidth = 0.85) +
+    geom_point(size = 2.0) +
+    facet_wrap(~ dataset, nrow = 1) +
+    scale_linetype_manual(values = c(
+        `MMD (tmvec2)` = &quot;solid&quot;,
+        `MMD (tmvec)` = &quot;solid&quot;,
+        `MMD (esm2-650m)` = &quot;solid&quot;,
+        `Bray-Curtis (tmvec2 bins)` = &quot;dashed&quot;,
+        `Bray-Curtis (tmvec bins)` = &quot;dashed&quot;,
+        `Bray-Curtis (MMseqs2 30%)` = &quot;dotdash&quot;,
+        `Bray-Curtis (protein)` = &quot;dotted&quot;
+    )) +
     scale_y_continuous(limits = c(0, 1)) +
     labs(x = &quot;Enriched family share (%)&quot;, y = &quot;Power (p &lt; 0.05)&quot;,
-        colour = NULL) +
-    theme_minimal()</code></pre>
-<p><img src="beta_benchmark_files/figure-html/power-plot-1.png" alt="PERMANOVA detection power across perturbation shares rho" width="720" /></p>
-<p>Protein-level Bray-Curtis misses the shift because no enriched
-accession is shared across samples, and MMseqs2 30% loses remote
-homologs below 30% identity. <code>sample_mmd()</code> matches bin-level
-Bray-Curtis across perturbation shares directly from continuous
-embeddings, without needing sequence alignments or clustering.</p>
+        colour = NULL, linetype = NULL) +
+    theme_minimal() +
+    theme(legend.position = &quot;bottom&quot;)</code></pre>
+<p><img src="beta_benchmark_files/figure-html/power-plot-1.png" alt="PERMANOVA detection power across perturbation shares rho on NCBI COG 2024, CATH v4.3, and Swiss-Prot EC4" width="960" /></p>
+<pre class="r"><code>pow_2pct &lt;- subset(agg_pow, rho == 0.02)
+pow_5pct &lt;- subset(agg_pow, rho == 0.05)
+fmt_cell &lt;- function(ds_nm, m) {
+    p2 &lt;- pow_2pct$power[pow_2pct$dataset == ds_nm &amp; pow_2pct$method == m]
+    p5 &lt;- pow_5pct$power[pow_5pct$dataset == ds_nm &amp; pow_5pct$method == m]
+    sprintf(&quot;%.2f / %.2f&quot;, p2, p5)
+}
+pow_summary &lt;- data.frame(
+    Method = m_levels,
+    `NCBI COG 2024` = vapply(m_levels, function(m) fmt_cell(&quot;NCBI COG 2024&quot;, m), &quot;&quot;),
+    `CATH v4.3` = vapply(m_levels, function(m) fmt_cell(&quot;CATH v4.3&quot;, m), &quot;&quot;),
+    `Swiss-Prot EC4` = vapply(m_levels, function(m) fmt_cell(&quot;Swiss-Prot EC4&quot;, m), &quot;&quot;),
+    check.names = FALSE
+)
+knitr::kable(pow_summary, row.names = FALSE,
+    caption = &quot;PERMANOVA detection power at rho = 2% / 5% (p &lt; 0.05)&quot;)</code></pre>
+<table>
+<caption>PERMANOVA detection power at rho = 2% / 5% (p &lt;
+0.05)</caption>
+<thead>
+<tr class="header">
+<th align="left">Method</th>
+<th align="left">NCBI COG 2024</th>
+<th align="left">CATH v4.3</th>
+<th align="left">Swiss-Prot EC4</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">MMD (tmvec2)</td>
+<td align="left">0.97 / 1.00</td>
+<td align="left">0.97 / 1.00</td>
+<td align="left">0.87 / 0.97</td>
+</tr>
+<tr class="even">
+<td align="left">MMD (tmvec)</td>
+<td align="left">1.00 / 1.00</td>
+<td align="left">0.90 / 1.00</td>
+<td align="left">0.93 / 1.00</td>
+</tr>
+<tr class="odd">
+<td align="left">MMD (esm2-650m)</td>
+<td align="left">0.77 / 0.97</td>
+<td align="left">0.50 / 0.87</td>
+<td align="left">0.63 / 0.93</td>
+</tr>
+<tr class="even">
+<td align="left">Bray-Curtis (tmvec2 bins)</td>
+<td align="left">0.97 / 1.00</td>
+<td align="left">0.17 / 0.63</td>
+<td align="left">0.63 / 0.90</td>
+</tr>
+<tr class="odd">
+<td align="left">Bray-Curtis (tmvec bins)</td>
+<td align="left">0.97 / 1.00</td>
+<td align="left">0.20 / 0.63</td>
+<td align="left">0.60 / 0.90</td>
+</tr>
+<tr class="even">
+<td align="left">Bray-Curtis (MMseqs2 30%)</td>
+<td align="left">0.07 / 0.23</td>
+<td align="left">0.03 / 0.13</td>
+<td align="left">0.13 / 0.20</td>
+</tr>
+<tr class="odd">
+<td align="left">Bray-Curtis (protein)</td>
+<td align="left">0.03 / 0.03</td>
+<td align="left">0.03 / 0.00</td>
+<td align="left">0.10 / 0.03</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Sequence-identity baselines fail in the twilight
+zone</strong>: protein-level Bray-Curtis misses the shift because no
+spiked accession is shared across samples, and <code>MMseqs2 30%</code>
+fragments <code>&lt; 35%</code>-identity families into mostly
+unconnected singletons.</li>
+<li><strong>Structure-calibrated vs sequence-evolutionary MMD</strong>:
+<code>MMD (esm2-650m)</code> recovers substantial evolutionary signal
+without alignments or trees, while structure-calibrated
+<code>MMD (tmvec2)</code> and <code>MMD (tmvec)</code> achieve higher
+sensitivity across low perturbation shares and divergent structural
+superfamilies (<code>CATH v4.3</code>).</li>
+<li><strong>Default <code>tmvec2</code> (~210 MB) matches
+<code>tmvec</code> (~10.9 GB)</strong>: both continuous
+<code>MMD (tmvec2)</code> and discrete
+<code>Bray-Curtis (tmvec2 bins)</code> closely track <code>tmvec</code>
+across all three databases at ~1/50th the weight size, with
+<code>sample_mmd()</code> requiring neither sequence alignments nor
+graph clustering.</li>
+</ul>
 </div>
 <div id="null-calibration" class="section level1">
 <h1>2. Null calibration</h1>
 <p>Across <span class="math inline">\(R = 100\)</span> independent null
-replicates under (i) no functional shift (<span
-class="math inline">\(\rho = 0\%\)</span>, true <code>tmvec2</code> and
-<code>tmvec</code> embeddings) and (ii) <span class="math inline">\(\rho
-= 5\%\)</span> sample-specific spikes with isotropic Gaussian noise
-embeddings, empirical false-positive rates for both PERMANOVA and
-PERMDISP remain at or near the nominal <span
+replicates per dataset under (i) no functional shift (<span
+class="math inline">\(\rho = 0\%\)</span>, true <code>tmvec2</code>,
+<code>tmvec</code>, and <code>esm2-650m</code> embeddings — including
+anisotropic sequence pLM embeddings calibrated automatically by
+<code>sample_mmd()</code>’s distance-quantile bandwidths) and (ii) <span
+class="math inline">\(\rho = 5\%\)</span> sample-specific spikes with
+isotropic Gaussian noise embeddings, empirical false-positive rates for
+both PERMANOVA and PERMDISP remain near the nominal <span
 class="math inline">\(\alpha = 5\%\)</span> level:</p>
-<pre class="r"><code>run_null &lt;- function(rho, x_base, random_embed, label) {
+<pre class="r"><code>run_null &lt;- function(ds, ds_nm, rho, x_base, random_embed, label) {
     p_mat &lt;- vapply(seq_len(100L), function(r) {
-        sim &lt;- sim_contrast(rho = rho, seed = 1000L + r)
+        sim &lt;- sim_contrast(ds, rho = rho, seed = 1000L + r)
         x_use &lt;- x_base
         if (random_embed) {
             set.seed(5000L + r)
@@ -549,12 +765,16 @@ class="math inline">\(\alpha = 5\%\)</span> level:</p>
             S4Vectors::mcols(x_use)$embedding &lt;- Z0 / sqrt(rowSums(Z0^2))
         }
         Dk &lt;- sample_mmd(sim$counts, x_use)
-        c(PERMANOVA = adonis2(Dk ~ sim$group, permutations = 199)$`Pr(&gt;F)`[1],
-          PERMDISP = permutest(betadisper(Dk, sim$group),
-              permutations = 199)$tab[1, &quot;Pr(&gt;F)&quot;])
+        set.seed(6000L + r)
+        p1 &lt;- adonis2(Dk ~ sim$group, permutations = 199)$`Pr(&gt;F)`[1]
+        set.seed(7000L + r)
+        p2 &lt;- permutest(betadisper(Dk, sim$group),
+            permutations = 199)$tab[1, &quot;Pr(&gt;F)&quot;]
+        c(PERMANOVA = p1, PERMDISP = p2)
     }, numeric(2))
     data.frame(
-        scenario = label,
+        Dataset = ds_nm,
+        Scenario = label,
         PERMANOVA = sprintf(&quot;%.1f%% (%d/%d)&quot;,
             100 * mean(p_mat[&quot;PERMANOVA&quot;, ] &lt; 0.05),
             sum(p_mat[&quot;PERMANOVA&quot;, ] &lt; 0.05), ncol(p_mat)),
@@ -565,22 +785,28 @@ class="math inline">\(\alpha = 5\%\)</span> level:</p>
     )
 }
 
-fpr_tab &lt;- rbind(
-    run_null(0, proteins_tmvec2, FALSE, &quot;Abundance null (rho = 0%, tmvec2)&quot;),
-    run_null(0, proteins, FALSE, &quot;Abundance null (rho = 0%, tmvec)&quot;),
-    run_null(0.05, proteins_tmvec2, TRUE, &quot;Random-embedding null (rho = 5%, noise)&quot;)
-)
-colnames(fpr_tab) &lt;- c(&quot;Null scenario&quot;, &quot;PERMANOVA FPR (nominal 5.0%)&quot;,
-    &quot;PERMDISP FPR (nominal 5.0%)&quot;)
+fpr_tab &lt;- do.call(rbind, lapply(names(sim_datasets), function(ds_nm) {
+    ds &lt;- sim_datasets[[ds_nm]]
+    rbind(
+        run_null(ds, ds_nm, 0, ds$proteins_tmvec2, FALSE, &quot;Abundance null (rho = 0%, tmvec2)&quot;),
+        run_null(ds, ds_nm, 0, ds$proteins, FALSE, &quot;Abundance null (rho = 0%, tmvec)&quot;),
+        run_null(ds, ds_nm, 0, ds$proteins_esm, FALSE, &quot;Abundance null (rho = 0%, esm2-650m)&quot;),
+        run_null(ds, ds_nm, 0.05, ds$proteins_tmvec2, TRUE, &quot;Random-embedding null (rho = 5%, noise)&quot;)
+    )
+}))
+colnames(fpr_tab) &lt;- c(&quot;Dataset&quot;, &quot;Null scenario&quot;,
+    &quot;PERMANOVA FPR (nominal 5.0%)&quot;, &quot;PERMDISP FPR (nominal 5.0%)&quot;)
 knitr::kable(fpr_tab, row.names = FALSE)</code></pre>
-<table style="width:100%;">
+<table>
 <colgroup>
-<col width="41%" />
-<col width="29%" />
-<col width="28%" />
+<col width="13%" />
+<col width="35%" />
+<col width="25%" />
+<col width="25%" />
 </colgroup>
 <thead>
 <tr class="header">
+<th align="left">Dataset</th>
 <th align="left">Null scenario</th>
 <th align="left">PERMANOVA FPR (nominal 5.0%)</th>
 <th align="left">PERMDISP FPR (nominal 5.0%)</th>
@@ -588,18 +814,75 @@ knitr::kable(fpr_tab, row.names = FALSE)</code></pre>
 </thead>
 <tbody>
 <tr class="odd">
+<td align="left">NCBI COG 2024</td>
 <td align="left">Abundance null (rho = 0%, tmvec2)</td>
-<td align="left">2.0% (2/100)</td>
 <td align="left">6.0% (6/100)</td>
+<td align="left">3.0% (3/100)</td>
 </tr>
 <tr class="even">
+<td align="left">NCBI COG 2024</td>
 <td align="left">Abundance null (rho = 0%, tmvec)</td>
-<td align="left">3.0% (3/100)</td>
-<td align="left">4.0% (4/100)</td>
+<td align="left">7.0% (7/100)</td>
+<td align="left">1.0% (1/100)</td>
 </tr>
 <tr class="odd">
+<td align="left">NCBI COG 2024</td>
+<td align="left">Abundance null (rho = 0%, esm2-650m)</td>
+<td align="left">8.0% (8/100)</td>
+<td align="left">2.0% (2/100)</td>
+</tr>
+<tr class="even">
+<td align="left">NCBI COG 2024</td>
+<td align="left">Random-embedding null (rho = 5%, noise)</td>
+<td align="left">6.0% (6/100)</td>
+<td align="left">3.0% (3/100)</td>
+</tr>
+<tr class="odd">
+<td align="left">CATH v4.3</td>
+<td align="left">Abundance null (rho = 0%, tmvec2)</td>
+<td align="left">7.0% (7/100)</td>
+<td align="left">0.0% (0/100)</td>
+</tr>
+<tr class="even">
+<td align="left">CATH v4.3</td>
+<td align="left">Abundance null (rho = 0%, tmvec)</td>
+<td align="left">2.0% (2/100)</td>
+<td align="left">2.0% (2/100)</td>
+</tr>
+<tr class="odd">
+<td align="left">CATH v4.3</td>
+<td align="left">Abundance null (rho = 0%, esm2-650m)</td>
+<td align="left">2.0% (2/100)</td>
+<td align="left">3.0% (3/100)</td>
+</tr>
+<tr class="even">
+<td align="left">CATH v4.3</td>
 <td align="left">Random-embedding null (rho = 5%, noise)</td>
 <td align="left">4.0% (4/100)</td>
+<td align="left">6.0% (6/100)</td>
+</tr>
+<tr class="odd">
+<td align="left">Swiss-Prot EC4</td>
+<td align="left">Abundance null (rho = 0%, tmvec2)</td>
+<td align="left">1.0% (1/100)</td>
+<td align="left">2.0% (2/100)</td>
+</tr>
+<tr class="even">
+<td align="left">Swiss-Prot EC4</td>
+<td align="left">Abundance null (rho = 0%, tmvec)</td>
+<td align="left">3.0% (3/100)</td>
+<td align="left">2.0% (2/100)</td>
+</tr>
+<tr class="odd">
+<td align="left">Swiss-Prot EC4</td>
+<td align="left">Abundance null (rho = 0%, esm2-650m)</td>
+<td align="left">3.0% (3/100)</td>
+<td align="left">3.0% (3/100)</td>
+</tr>
+<tr class="even">
+<td align="left">Swiss-Prot EC4</td>
+<td align="left">Random-embedding null (rho = 5%, noise)</td>
+<td align="left">2.0% (2/100)</td>
 <td align="left">2.0% (2/100)</td>
 </tr>
 </tbody>
@@ -638,17 +921,28 @@ knitr::kable(fpr_tab, row.names = FALSE)</code></pre>
 #&gt; [28] BiocParallel_1.44.0 dplyr_1.2.1         BiocGenerics_0.56.0
 #&gt; [31] vctrs_0.7.3         R6_2.6.1            stats4_4.5.2       
 #&gt; [34] lifecycle_1.0.5     Seqinfo_1.0.0       S4Vectors_0.48.1   
-#&gt; [37] IRanges_2.44.0      MASS_7.3-65         cluster_2.1.8.2    
-#&gt; [40] pkgconfig_2.0.3     bslib_0.11.0        pillar_1.11.1      
-#&gt; [43] gtable_0.3.6        glue_1.8.1          xfun_0.58          
-#&gt; [46] tibble_3.3.1        tidyselect_1.2.1    knitr_1.51         
-#&gt; [49] farver_2.1.2        igraph_2.3.1        htmltools_0.5.9    
-#&gt; [52] nlme_3.1-169        labeling_0.4.3      rmarkdown_2.31     
-#&gt; [55] compiler_4.5.2      S7_0.2.2</code></pre>
+#&gt; [37] IRanges_2.44.0      MASS_7.3-65         fontawesome_0.5.3  
+#&gt; [40] cluster_2.1.8.2     pkgconfig_2.0.3     bslib_0.11.0       
+#&gt; [43] pillar_1.11.1       gtable_0.3.6        glue_1.8.1         
+#&gt; [46] xfun_0.58           tibble_3.3.1        tidyselect_1.2.1   
+#&gt; [49] knitr_1.51          farver_2.1.2        igraph_2.3.1       
+#&gt; [52] htmltools_0.5.9     nlme_3.1-169        labeling_0.4.3     
+#&gt; [55] rmarkdown_2.31      compiler_4.5.2      S7_0.2.2</code></pre>
 </div>
 <div id="references" class="section level1 unnumbered">
 <h1 class="unnumbered">References</h1>
 <div id="refs" class="references csl-bib-body hanging-indent">
+<div id="ref-anderson2001permanova" class="csl-entry">
+Anderson, Marti J. 2001. <span>“A New Method for Non-Parametric
+Multivariate Analysis of Variance.”</span> <em>Austral Ecology</em> 26
+(1): 32–46. <a
+href="https://doi.org/10.1111/j.1442-9993.2001.01070.pp.x">https://doi.org/10.1111/j.1442-9993.2001.01070.pp.x</a>.
+</div>
+<div id="ref-anderson2006permdisp" class="csl-entry">
+Anderson, Marti J. 2006. <span>“Distance-Based Tests for Homogeneity of
+Multivariate Dispersions.”</span> <em>Biometrics</em> 62 (1): 245–53. <a
+href="https://doi.org/10.1111/j.1541-0420.2005.00440.x">https://doi.org/10.1111/j.1541-0420.2005.00440.x</a>.
+</div>
 <div id="ref-das2015funfam" class="csl-entry">
 Das, Sayoni, David Lee, Ian Sillitoe, Natalie L. Dawson, Jonathan G.
 Lees, and Christine A. Orengo. 2015. <span>“Functional Classification of
@@ -657,10 +951,36 @@ Function Annotation.”</span> <em>Bioinformatics</em> 31 (21): 3460–67.
 <a
 href="https://doi.org/10.1093/bioinformatics/btv398">https://doi.org/10.1093/bioinformatics/btv398</a>.
 </div>
+<div id="ref-galperin2025cog" class="csl-entry">
+Galperin, Michael Y., Roberto Vera Alvarez, Svetlana Karamycheva, et al.
+2025. <span>“<span>COG</span> Database Update 2024.”</span> <em>Nucleic
+Acids Research</em> 53 (D1): D356–63. <a
+href="https://doi.org/10.1093/nar/gkae983">https://doi.org/10.1093/nar/gkae983</a>.
+</div>
 <div id="ref-gretton2012mmd" class="csl-entry">
 Gretton, Arthur, Karsten M. Borgwardt, Malte J. Rasch, Bernhard
 Schölkopf, and Alexander Smola. 2012. <span>“A Kernel Two-Sample
 Test.”</span> <em>Journal of Machine Learning Research</em> 13: 723–73.
+</div>
+<div id="ref-hamamsy2024tmvec" class="csl-entry">
+Hamamsy, Tymor, James T. Morton, Robert Blackwell, et al. 2024.
+<span>“Protein Remote Homology Detection and Structural Alignment Using
+Deep Learning.”</span> <em>Nature Biotechnology</em> 42 (6): 975–85. <a
+href="https://doi.org/10.1038/s41587-023-01917-2">https://doi.org/10.1038/s41587-023-01917-2</a>.
+</div>
+<div id="ref-keluskar2026tmvec2" class="csl-entry">
+Keluskar, Aryan, Paarth Batra, Valentyn Bezshapkin, James T. Morton, and
+Qiyun Zhu. 2026. <span>“<span>TM-Vec</span> 2: Accelerated Protein
+Homology Detection for Structural Similarity.”</span> <em>bioRxiv</em>,
+ahead of print. <a
+href="https://doi.org/10.64898/2026.02.05.704073">https://doi.org/10.64898/2026.02.05.704073</a>.
+</div>
+<div id="ref-lin2023esm2" class="csl-entry">
+<span class="nocase">Lin, Zeming, Halil Akin, Roshan Rao, et al.</span>
+2023. <span>“Evolutionary-Scale Prediction of Atomic-Level Protein
+Structure with a Language Model.”</span> <em>Science</em> 379 (6637):
+1123–30. <a
+href="https://doi.org/10.1126/science.ade2574">https://doi.org/10.1126/science.ade2574</a>.
 </div>
 <div id="ref-muandet2017kme" class="csl-entry">
 Muandet, Krikamol, Kenji Fukumizu, Bharath Sriperumbudur, and Bernhard
@@ -680,6 +1000,19 @@ Sillitoe, Ian, Nicola Bordin, Natalie Dawson, et al. 2021.
 <span>“<span>CATH</span>: Increased Structural Coverage of Functional
 Space.”</span> <em>Nucleic Acids Research</em> 49 (D1): D266–73. <a
 href="https://doi.org/10.1093/nar/gkaa1079">https://doi.org/10.1093/nar/gkaa1079</a>.
+</div>
+<div id="ref-steinegger2017mmseqs2" class="csl-entry">
+Steinegger, Martin, and Johannes Söding. 2017.
+<span>“<span>MMseqs2</span> Enables Sensitive Protein Sequence Searching
+for the Analysis of Massive Data Sets.”</span> <em>Nature
+Biotechnology</em> 35 (11): 1026–28. <a
+href="https://doi.org/10.1038/nbt.3988">https://doi.org/10.1038/nbt.3988</a>.
+</div>
+<div id="ref-uniprot2025" class="csl-entry">
+The UniProt Consortium. 2025. <span>“<span>UniProt</span>: The Universal
+Protein Knowledgebase in 2025.”</span> <em>Nucleic Acids Research</em>
+53 (D1): D609–17. <a
+href="https://doi.org/10.1093/nar/gkae1010">https://doi.org/10.1093/nar/gkae1010</a>.
 </div>
 </div>
 </div>

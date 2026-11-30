@@ -419,9 +419,12 @@ definitions and usage of every <code>embedome</code> function, including
 <code>plot_bin_similarity()</code>, <code>plot_pcoa()</code>).</p>
 <p><strong><a href="beta_benchmark.html">Beta diversity</a></strong>:
 statistical power across perturbation shares and Type-I error
-calibration of <code>sample_mmd()</code> against protein-level,
-MMseqs2-cluster and bin-level Bray-Curtis on <code>&lt;50%</code>-id
-CATH FunFams.</p>
+calibration of <code>sample_mmd()</code> (<code>tmvec2</code>,
+<code>tmvec</code>, and <code>esm2-650m</code>) against protein-level,
+MMseqs2-cluster, and <code>embedome</code> bin Bray-Curtis across
+<code>&lt;35%</code>-identity <strong>NCBI COG 2024</strong>,
+<strong>CATH v4.3</strong>, and <strong>UniProtKB/Swiss-Prot
+EC4</strong> catalogs.</p>
 <p><strong><a href="clustering.html">Clustering</a></strong>:
 <code>embedome</code> Leiden bins compared against MMseqs2 30% clusters,
 pure E-value graphs, and alignment-free TM-Vec graphs under identical

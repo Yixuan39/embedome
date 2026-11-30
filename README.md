@@ -11,7 +11,7 @@ Navbar: Get started | Install | Reference | Beta diversity | Clustering | Case s
 | Home and Install | `index.Rmd` | |
 | Get started | `embedome.html`, rendered from `main`'s `vignettes/embedome.Rmd` | `data(simulate_cog)` |
 | Reference | `reference.Rmd` | `data(simulate_cog)` |
-| Beta diversity | `beta_benchmark.Rmd` | `curated/simulation_cath.rds` |
+| Beta diversity | `beta_benchmark.Rmd` | `curated/simulation_{cog,cath,ec}.rds` |
 | Clustering | `clustering.Rmd` | `curated/clustering_{cog,cath,ec}.rds` |
 | Case study | `case_study.Rmd` | `curated/diet_series.rds` |
 
