@@ -51,7 +51,7 @@ automatically via `basilisk`.
 ## Usage
 
 \
-[`library`](https://rdrr.io/r/base/library.html)`(`[`embedome`](https://github.com/Yixuan39/embedome)`)`\
+[`library`](https://rdrr.io/r/base/library.html)`(`[`embedome`](https://yixuan39.github.io/embedome/)`)`\
 `proteins`` ``<-`` `[`embed_proteins`](https://yixuan39.github.io/embedome/reference/embed_proteins.md)`(``"proteins.fasta"``)`` ``# default model: "tmvec2"`\
 \
 `# 1. Sample-level distance`\
@@ -70,4 +70,4 @@ automatically via `basilisk`.
 MIT ([LICENSE.md](https://yixuan39.github.io/embedome/LICENSE.md)).
 Bundled simulation data provenance (public-domain NCBI COG 2024) and
 upstream model licenses:
-[DATA_PROVENANCE.md](https://yixuan39.github.io/embedome/inst/scripts/DATA_PROVENANCE.md).
+[DATA_PROVENANCE.md](https://github.com/Yixuan39/embedome/blob/main/inst/scripts/DATA_PROVENANCE.md).

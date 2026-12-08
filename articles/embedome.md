@@ -195,7 +195,7 @@ use [`limma::voom()`](https://rdrr.io/pkg/limma/man/voom.html) on
 
 Per-accession `limma-trend` recovers `0` hits because no individual
 remote homolog has replication within a group, whereas bin-level
-`limma-trend` recovers both pure 10-member families (`GrpE` enriched in
+`limma-trend` recovers both pure target families (`GrpE` enriched in
 Group A, `TpiA` enriched in Group B) at `q < 0.05` with zero false
 positives.
 

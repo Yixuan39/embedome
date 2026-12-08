@@ -41,7 +41,7 @@ embed_proteins(
   and
   [`protein_similarity()`](https://yixuan39.github.io/embedome/reference/protein_similarity.md);
   or an ESM-2 sequence language model (`"esm2-8m"`, `"esm2-150m"`,
-  `"esm2-650m"`) for sequence-level beta diversity in
+  `"esm2-650m"`) for sequence-level sample distances in
   [`sample_mmd()`](https://yixuan39.github.io/embedome/reference/sample_mmd.md).
 
 - device:
@@ -132,6 +132,5 @@ seqs <- c(
 )
 x <- embed_proteins(seqs)
 dim(S4Vectors::mcols(x)$embedding)
-#> [1]   2 512
 # }
 ```

@@ -1,4 +1,4 @@
-# Structure-aware protein distances, clustering and beta diversity
+# Embedded omics: pairing protein representations with sample abundances
 
 Embed protein sequences with
 [`read_fasta()`](https://yixuan39.github.io/embedome/reference/read_fasta.md)
@@ -58,5 +58,17 @@ Source and issue tracker: <https://github.com/Yixuan39/embedome>
 
 ## Author
 
-Yixuan Yang <yixuanyang309@icloud.com>
+**Maintainer**: Yixuan Yang <yixuanyang309@icloud.com>
 ([ORCID](https://orcid.org/0009-0003-5064-6512))
+
+Authors:
+
+- Yixuan Yang <yixuanyang309@icloud.com>
+  ([ORCID](https://orcid.org/0009-0003-5064-6512))
+
+- J. Alfredo Blakeley-Ruiz
+  ([ORCID](https://orcid.org/0000-0001-7638-5849))
+
+- Manuel Kleiner ([ORCID](https://orcid.org/0000-0001-6904-0287))
+
+- Benjamin J. Callahan ([ORCID](https://orcid.org/0000-0002-8752-117X))

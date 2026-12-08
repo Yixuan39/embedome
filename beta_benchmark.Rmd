@@ -48,7 +48,7 @@ structure-calibrated **TM-Vec 2** (`"tmvec2"` default, ~210 MB
 alongside sequence-evolutionary **ESM-2** (`"esm2-650m"`, ~2.5 GB, the
 full-scale 650M-parameter model among `esm2-8m` / `esm2-150m` / `esm2-650m`
 [@lin2023esm2]) — across the same three `< 35%`-identity biological ground
-truths used in [Clustering](clustering.html):
+truths used in [Clustering benchmark](clustering.html):
 
 1. **Detection power**: sensitivity across perturbation shares $\rho$ against
    protein-level Bray-Curtis, MMseqs2 30%-cluster Bray-Curtis

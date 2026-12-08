@@ -21,8 +21,8 @@ This page evaluates both representation families in
 alongside sequence-evolutionary **ESM-2** (`"esm2-650m"`, ~2.5 GB, the
 full-scale 650M-parameter model among `esm2-8m` / `esm2-150m` /
 `esm2-650m` ([Lin et al. 2023](#ref-lin2023esm2))) — across the same
-three `< 35%`-identity biological ground truths used in
-[Clustering](https://yixuan39.github.io/embedome/articles/clustering.md):
+three `< 35%`-identity biological ground truths used in [Clustering
+benchmark](https://yixuan39.github.io/embedome/articles/clustering.md):
 
 1.  **Detection power**: sensitivity across perturbation shares \rho
     against protein-level Bray-Curtis, MMseqs2 30%-cluster Bray-Curtis

@@ -2,15 +2,16 @@
 
 ### Real-data workflow
 
-End-to-end metaproteomic beta diversity, catalog QC, protein binning,
-and limma differential abundance on published experimental data.
+End-to-end metaproteomic sample-level comparison, catalog QC, protein
+binning, and limma differential abundance on published experimental
+data.
 
 - [Case
   study](https://yixuan39.github.io/embedome/articles/case_study.md):
 
-  End-to-end metaproteomic beta diversity, catalog quality control,
-  protein binning, and limma-voom differential abundance across mouse
-  dietary-protein interventions.
+  End-to-end metaproteomic sample-level comparison, catalog quality
+  control, protein binning, and limma-voom differential abundance across
+  mouse dietary-protein interventions.
 
 ### Benchmarks
 

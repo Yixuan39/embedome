@@ -2,9 +2,9 @@
 title: "Case study"
 subtitle: "Mouse gut metaproteomes across a dietary-protein series"
 description: >
-  End-to-end metaproteomic beta diversity, catalog quality control, protein
-  binning, and limma-voom differential abundance across mouse dietary-protein
-  interventions.
+  End-to-end metaproteomic sample-level comparison, catalog quality control,
+  protein binning, and limma-voom differential abundance across mouse
+  dietary-protein interventions.
 bibliography: references.bib
 link-citations: true
 ---
@@ -33,10 +33,10 @@ knitr::knit_hooks$set(source = function(x, options) {
 })
 ```
 
-This page runs the `embedome` workflow on a published metaproteome: beta
-diversity with `sample_mmd()`, catalog quality control, homology-verified
-protein bins, and bin-level differential abundance with `limma` (`limma-voom`
-for spectral counts) [@law2014voom; @ritchie2015limma].
+This page runs the `embedome` workflow on a published metaproteome: sample-level
+comparison (beta diversity) with `sample_mmd()`, catalog quality control,
+homology-verified protein bins, and bin-level differential abundance with
+`limma` (`limma-voom` for spectral counts) [@law2014voom; @ritchie2015limma].
 
 ```{r libs}
 library(embedome)
@@ -56,8 +56,8 @@ dereplicated at 90% identity and every reported protein carries at least one
 unique peptide, so relatedness beyond accession identity is largely remote
 homology.
 
-- **Beta diversity** compares the six dietary protein sources (soy, casein,
-  rice, yeast, pea and egg) across all post-baseline samples.
+- **Sample-level comparison** compares the six dietary protein sources (soy,
+  casein, rice, yeast, pea and egg) across all post-baseline samples.
 - **Protein bins and differential abundance** compare **20% yeast (Yeast)
   against 20% casein (Casein)** in the 11 mice sampled on both.
 
@@ -74,7 +74,7 @@ ann      <- d$annotation
 c(samples = nrow(counts), proteins = ncol(counts))
 ```
 
-# Beta diversity across protein sources
+# Sample-level comparison across protein sources
 
 Excluding the `T0` chow baseline leaves 99 samples across six dietary protein
 sources (soy, casein, rice, yeast, pea, egg) at 20% or 40% dietary protein:
