@@ -1,16 +1,16 @@
 # Contributing to embedome
 
 Standard R package development:
-[`devtools::load_all()`](https://devtools.r-lib.org/reference/load_all.html),
-[`devtools::test()`](https://devtools.r-lib.org/reference/test.html),
-[`devtools::check()`](https://devtools.r-lib.org/reference/check.html).
+[`devtools::load_all()`](https://rdrr.io/pkg/devtools/man/load_all.html),
+[`devtools::test()`](https://rdrr.io/pkg/devtools/man/test.html),
+[`devtools::check()`](https://rdrr.io/pkg/devtools/man/check.html).
 [`BiocCheck::BiocCheck()`](https://rdrr.io/pkg/BiocCheck/man/BiocCheck.html)
 runs the Bioconductor-specific checks.
 
 ## Tests
 
-[`devtools::test()`](https://devtools.r-lib.org/reference/test.html)
-runs everything in `tests/testthat/` with the fabricated
+[`devtools::test()`](https://rdrr.io/pkg/devtools/man/test.html) runs
+everything in `tests/testthat/` with the fabricated
 `AAStringSet`/embedding fixtures in `helper-embedome.R` – no network, no
 model download. The one exception is `test-embed-model.R`, which calls
 [`embed_proteins()`](https://yixuan39.github.io/embedome/reference/embed_proteins.md)
@@ -35,20 +35,8 @@ site locally into `docs/` from `main` with `Rscript tools/build_site.R`.
 
 [`tools::buildVignettes()`](https://rdrr.io/r/tools/buildVignettes.html)
 or
-[`devtools::build_vignettes()`](https://devtools.r-lib.org/reference/build_vignettes.html).
+[`devtools::build_vignettes()`](https://rdrr.io/pkg/devtools/man/build_vignettes.html).
 `vignettes/embedome.Rmd` runs on `data(simulate_cog)` (120 proteins) and
 builds in seconds,
 [`protein_similarity()`](https://yixuan39.github.io/embedome/reference/protein_similarity.md)
 included. `inst/scripts` has the scripts that build the shipped data.
-
-The README figure is the vignette’s `pcoa` chunk; after changing it,
-from the package root with the package loaded:
-
-``` r
-
-code <- readLines(knitr::purl("vignettes/embedome.Rmd", output = tempfile()))
-end <- grep("^## ----da", code)[1] - 1L
-source(textConnection(code[seq_len(end)]))
-ggplot2::ggsave("man/figures/README-simulation-pcoa.png", width = 9,
-    height = 3.4, dpi = 150)
-```

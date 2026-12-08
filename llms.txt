@@ -6,102 +6,65 @@ coverage](https://codecov.io/gh/Yixuan39/embedome/branch/main/graph/badge.svg)](
 
 **Comparing proteins and metaproteomes in protein embedding space**
 
-`embedome` represents each sample as an abundance-weighted distribution
-over protein embeddings and compares samples with maximum mean
-discrepancy (MMD), giving a beta-diversity metric sensitive to
-structural and evolutionary relatedness rather than exact accession
-identity alone. The same embeddings group proteins into
-alignment-verified structural bins via Leiden clustering for abundance
-aggregation
-([`bin_glom()`](https://yixuan39.github.io/embedome/reference/bin_glom.md))
-and `limma` differential abundance testing (`limma-voom` for spectral
-counts; `limma-trend` for LFQ intensities).
+Identity-based measures such as protein-level Bray-Curtis or
+per-accession differential tests treat distinct protein accessions as
+unrelated even when they share fold and function. `embedome` embeds
+protein catalogs in pretrained structural or sequence representation
+space for two independent tasks:
 
-Structure-calibrated models (`tmvec2` default over Lobster-24M, ~210 MB;
-and high-capacity `tmvec` over ProtT5-XL, ~10.9 GB) predict structural
-TM-score via cosine similarity for both fold-level beta diversity
-([`sample_mmd()`](https://yixuan39.github.io/embedome/reference/sample_mmd.md))
-and protein binning
-([`protein_similarity()`](https://yixuan39.github.io/embedome/reference/protein_similarity.md),
-[`bin_proteins()`](https://yixuan39.github.io/embedome/reference/bin_proteins.md)).
-Mean-pooled ESM-2 models (`esm2-8m`, `esm2-150m`, `esm2-650m`) measure
-continuous sequence-evolutionary beta diversity — a tree-free
-counterpart to Generalized/Weighted UniFrac across whole metaproteomes.
-
-![PCoA of 20 simulated samples under MMD, Bray-Curtis on proteins and
-Bray-Curtis on bins](reference/figures/README-simulation-pcoa.png)
-
-PCoA of 20 simulated samples under MMD, Bray-Curtis on proteins and
-Bray-Curtis on bins
-
-On `data(simulate_cog)`
-([`vignette("embedome")`](https://yixuan39.github.io/embedome/articles/embedome.md)),
-20 simulated samples share 100 background NCBI COG proteins (`95%`
-expected abundance), while each Group-A sample puts `5%` expected
-abundance on its own `<30%`-identity `GrpE` (`COG0576`) homolog and each
-Group-B sample puts `5%` on its own `<30%`-identity `TpiA` (`COG0149`)
-homolog (a single-sample-per-homolog design where accession-level tests
-have no replication by construction):
-
-| Distance              | R²    | p     |
-|-----------------------|-------|-------|
-| MMD                   | 0.257 | 0.001 |
-| Bray-Curtis (protein) | 0.044 | 0.767 |
-| Bray-Curtis (bins)    | 0.227 | 0.001 |
-
-Accession-level Bray-Curtis and per-protein `limma` (`0` hits at
-`q < 0.05`) miss the shift because every enriched homolog appears in
-only one sample; MMD, bin-level Bray-Curtis, and
-[`bin_glom()`](https://yixuan39.github.io/embedome/reference/bin_glom.md) +
-`limma` (`limma-voom` on counts, `limma-trend` on LFQ intensities)
-recover both `GrpE` and `TpiA` cleanly (`q < 0.05`, zero false
-positives). See **[Get
-started](https://yixuan39.github.io/embedome/articles/embedome.html)**
-and the **[documentation and benchmark
-site](https://yixuan39.github.io/embedome/)** for function reference,
-MMD power/null benchmarks, COG/CATH/EC4 clustering benchmarks, and a
-mouse gut metaproteomics case study.
+- **Comparing samples
+  ([`sample_mmd()`](https://yixuan39.github.io/embedome/reference/sample_mmd.md))**:
+  represents each sample as a power-weighted distribution over protein
+  embeddings (`alpha = 0.5` square-root weighting by default) and
+  compares samples by maximum mean discrepancy (MMD) under a data-driven
+  multi-scale Gaussian kernel — using either structure-calibrated
+  **TM-Vec 2 / TM-Vec** (`"tmvec2"` default over Lobster-24M, ~210 MB;
+  `"tmvec"` over ProtT5-XL, ~10.9 GB) or sequence-evolutionary **ESM-2**
+  (`"esm2-8m"`, `"esm2-150m"`, `"esm2-650m"`, a tree-free metaproteomic
+  counterpart to Generalized/Weighted UniFrac).
+- **Grouping proteins
+  ([`protein_similarity()`](https://yixuan39.github.io/embedome/reference/protein_similarity.md),
+  [`bin_proteins()`](https://yixuan39.github.io/embedome/reference/bin_proteins.md),
+  [`bin_glom()`](https://yixuan39.github.io/embedome/reference/bin_glom.md))**:
+  screens candidate pairs by predicted TM-score (`min_sim = 0.5`) and
+  length compatibility (`min_length_ratio = 0.5`), verifies
+  local-alignment significance and bidirectional coverage
+  (`max_evalue = 0.01`, `min_coverage = 0.25`), weights edges by
+  topological overlap times similarity, and partitions the sparse graph
+  with Leiden for bin-level `limma` differential abundance (`limma-voom`
+  on spectral counts; `limma-trend` on linear LFQ intensities).
 
 ## Install
 
-Requires R \>= 4.5 on Linux, Apple Silicon macOS, or Windows (note:
-PyTorch \>= 2.6 does not ship Intel macOS wheels, and default PyPI
-Windows wheels are CPU-only). Python, conda, and git are **not**
-required: on first call,
+Requires R \>= 4.5 on Linux, Apple Silicon macOS, or Windows (PyTorch
+\>= 2.6 does not ship Intel macOS wheels, and default PyPI Windows
+wheels are CPU-only). Python, conda, and git are **not** required: on
+first call,
 [`embed_proteins()`](https://yixuan39.github.io/embedome/reference/embed_proteins.md)
 provisions an isolated, version-pinned Python (`3.11.9`) environment
 automatically via `basilisk`.
 
-``` r
+\
+`if`` ``(``!`[`requireNamespace`](https://rdrr.io/r/base/ns-load.html)`(``"BiocManager"``, quietly ``=`` ``TRUE``)``)`\
+`    `[`install.packages`](https://rdrr.io/r/utils/install.packages.html)`(``"BiocManager"``)`\
+`BiocManager``::`[`install`](https://rdrr.io/pkg/BiocManager/man/install.html)`(``"Yixuan39/embedome"``, dependencies ``=`` ``TRUE``)`
 
-if (!requireNamespace("BiocManager", quietly = TRUE))
-    install.packages("BiocManager")
-BiocManager::install("Yixuan39/embedome", dependencies = TRUE)
-```
+## Usage
 
-## Quick start
-
-``` r
-
-library(embedome)
-
-# From files: proteins <- embed_proteins("proteins.fasta") # default: "tmvec2"
-data(simulate_cog, package = "embedome")
-proteins <- simulate_cog$proteins # AAStringSet with mcols()$embedding
-counts   <- simulate_cog$counts   # samples x proteins (or SummarizedExperiment)
-samples  <- simulate_cog$samples
-
-# 1. Structure-aware beta diversity
-D <- sample_mmd(counts, proteins)
-vegan::adonis2(D ~ group, data = samples)
-plot_pcoa(D, color = samples$group)
-
-# 2. Alignment-verified protein bins & count aggregation
-S <- protein_similarity(proteins)
-set.seed(1)
-bins <- bin_proteins(S)
-bin_counts <- bin_glom(counts, bins)
-```
+\
+[`library`](https://rdrr.io/r/base/library.html)`(`[`embedome`](https://github.com/Yixuan39/embedome)`)`\
+`proteins`` ``<-`` `[`embed_proteins`](https://yixuan39.github.io/embedome/reference/embed_proteins.md)`(``"proteins.fasta"``)`` ``# default model: "tmvec2"`\
+\
+`# 1. Structure-aware beta diversity`\
+`D`` ``<-`` `[`sample_mmd`](https://yixuan39.github.io/embedome/reference/sample_mmd.md)`(``counts``, ``proteins``)`\
+`vegan``::`[`adonis2`](https://rdrr.io/pkg/vegan/man/adonis.html)`(``D`` ``~`` ``group``, data ``=`` ``samples``)`\
+[`plot_pcoa`](https://yixuan39.github.io/embedome/reference/plot_pcoa.md)`(``D``, color ``=`` ``samples``$``group``)`\
+\
+`# 2. Alignment-verified protein bins & abundance aggregation`\
+`S`` ``<-`` `[`protein_similarity`](https://yixuan39.github.io/embedome/reference/protein_similarity.md)`(``proteins``)`\
+[`set.seed`](https://rdrr.io/r/base/Random.html)`(``1``)`\
+`bins`` ``<-`` `[`bin_proteins`](https://yixuan39.github.io/embedome/reference/bin_proteins.md)`(``S``)`\
+`bin_counts`` ``<-`` `[`bin_glom`](https://yixuan39.github.io/embedome/reference/bin_glom.md)`(``counts``, ``bins``)`
 
 ## License
 
