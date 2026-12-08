@@ -31,14 +31,3 @@ full site locally into `docs/` from `main` with `Rscript tools/build_site.R`.
 `vignettes/embedome.Rmd` runs on `data(simulate_cog)` (120 proteins) and
 builds in seconds, `protein_similarity()` included. `inst/scripts` has the
 scripts that build the shipped data.
-
-The README figure is the vignette's `pcoa` chunk; after changing it, from
-the package root with the package loaded:
-
-```r
-code <- readLines(knitr::purl("vignettes/embedome.Rmd", output = tempfile()))
-end <- grep("^## ----da", code)[1] - 1L
-source(textConnection(code[seq_len(end)]))
-ggplot2::ggsave("man/figures/README-simulation-pcoa.png", width = 9,
-    height = 3.4, dpi = 150)
-```
