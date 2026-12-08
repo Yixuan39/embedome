@@ -26,11 +26,18 @@
 - One vignette,
   [`vignette("embedome")`](https://yixuan39.github.io/embedome/articles/embedome.md),
   on `data(simulate_cog)`: 20 simulated samples over 120 NCBI COG 2024
-  proteins with precomputed TM-Vec 2 embeddings, symmetrically
+  proteins with precomputed TM-Vec 2 embeddings and paired linear LFQ
+  intensities (`$lfq`) and spectral counts (`$counts`), symmetrically
   contrasting GrpE (`COG0576`, group A) and TpiA (`COG0149`, group B)
-  across 20 distinct 30%-identity sequence clusters. Covers
-  [`read_fasta()`](https://yixuan39.github.io/embedome/reference/read_fasta.md),
-  embeddings, catalog QC, protein bins, beta diversity and `limma`
-  differential abundance across spectral counts (`limma-voom`) and LFQ
-  intensities (`limma-trend`). `inst/extdata/simulate_cog.fasta` ships
-  the dataset’s FASTA sequences.
+  across 20 distinct 30%-identity sequence clusters. Covers sample-level
+  comparison
+  ([`sample_mmd()`](https://yixuan39.github.io/embedome/reference/sample_mmd.md),
+  [`plot_pcoa()`](https://yixuan39.github.io/embedome/reference/plot_pcoa.md)),
+  protein bins
+  ([`protein_similarity()`](https://yixuan39.github.io/embedome/reference/protein_similarity.md),
+  [`bin_proteins()`](https://yixuan39.github.io/embedome/reference/bin_proteins.md)),
+  `limma-trend` differential abundance
+  ([`bin_glom()`](https://yixuan39.github.io/embedome/reference/bin_glom.md)),
+  and intra-bin inspection
+  ([`plot_bin_similarity()`](https://yixuan39.github.io/embedome/reference/plot_bin_similarity.md)).
+  `inst/extdata/simulate_cog.fasta` ships the dataset’s FASTA sequences.

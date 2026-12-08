@@ -27,14 +27,15 @@ shows the pairwise similarities inside one bin, and
 plots principal coordinates of sample distances.
 
 [`sample_mmd()`](https://yixuan39.github.io/embedome/reference/sample_mmd.md)
-is the beta-diversity side: it represents each sample as a weighted
-distribution over the same embeddings and compares samples by maximum
-mean discrepancy under a multi-scale Gaussian kernel, accepting either a
-sample-by-protein matrix or a `SummarizedExperiment`.
+computes sample-level distances (e.g. beta diversity in metaproteomics):
+it represents each sample as a weighted distribution over the same
+embeddings and compares samples by maximum mean discrepancy under a
+multi-scale Gaussian kernel, accepting either a sample-by-protein matrix
+or a `SummarizedExperiment`.
 
 See
 [`vignette("embedome")`](https://yixuan39.github.io/embedome/articles/embedome.md)
-for beta diversity, protein bins and differential abundance.
+for sample-level comparison, protein bins and differential abundance.
 
 ## References
 

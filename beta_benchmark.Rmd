@@ -1,5 +1,5 @@
 ---
-title: "Beta diversity benchmark"
+title: "Sample-level distance benchmark"
 subtitle: "Detection power and null calibration of sample_mmd() on remote homologs"
 description: >
   Statistical power across perturbation shares and Type-I error calibration of

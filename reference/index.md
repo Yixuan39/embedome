@@ -12,10 +12,10 @@ Read amino-acid FASTA catalogs and compute pretrained structural (TM-Vec
 - [`known_models()`](https://yixuan39.github.io/embedome/reference/known_models.md)
   : Registered protein embedding models
 
-## Sample beta diversity
+## Sample-level distance
 
-Compare metaproteomes as power-weighted distributions in embedding space
-using maximum mean discrepancy (MMD).
+Compare samples as power-weighted distributions in embedding space using
+maximum mean discrepancy (MMD).
 
 - [`sample_mmd()`](https://yixuan39.github.io/embedome/reference/sample_mmd.md)
   : MMD distance between samples

@@ -88,23 +88,23 @@ alignment runs.
 
 When `max_evalue` is finite (default `0.01`), surviving candidate pairs
 are aligned locally (BLOSUM62, gap opening 11, extension 1, via
-[`pwalign::pairwiseAlignment()`](https://rdrr.io/pkg/pwalign/man/pairwiseAlignment.html))
-and dropped unless the alignment E-value is at most `max_evalue` and the
-bidirectional sequence coverage (the smaller of the two aligned residue
-spans divided by their full protein lengths) is at least `min_coverage`
-(default `0.25`). The E-value uses BLAST's search space for the shorter
-protein searched against all of `x`, from the Karlin-Altschul statistics
-of BLOSUM62 with these gaps (lambda 0.267, K 0.041) without length
-correction, composition-based statistics, or low-complexity masking.
-Because the search space scales with total catalog residues, the gate
-provides catalog-level false-positive control (edges become slightly
-stricter on larger catalogs). Requiring `min_coverage = 0.25` prevents
-short promiscuous modules (such as cell-wall anchoring or repeat domains
-shared between otherwise unrelated multi-domain proteins) from bridging
-distinct protein families, while accommodating local alignment
-end-clipping in remote homologs. Set `max_evalue = Inf` (for example
-with `min_sim = 0.65` and `k_snn = 20L`) for an alignment-free
-structural graph.
+`pwalign::pairwiseAlignment()`) and dropped unless the alignment E-value
+is at most `max_evalue` and the bidirectional sequence coverage (the
+smaller of the two aligned residue spans divided by their full protein
+lengths) is at least `min_coverage` (default `0.25`). The E-value uses
+BLAST's search space for the shorter protein searched against all of
+`x`, from the Karlin-Altschul statistics of BLOSUM62 with these gaps
+(lambda 0.267, K 0.041) without length correction, composition-based
+statistics, or low-complexity masking. Because the search space scales
+with total catalog residues, the gate provides catalog-level
+false-positive control (edges become slightly stricter on larger
+catalogs). Requiring `min_coverage = 0.25` prevents short promiscuous
+modules (such as cell-wall anchoring or repeat domains shared between
+otherwise unrelated multi-domain proteins) from bridging distinct
+protein families, while accommodating local alignment end-clipping in
+remote homologs. Set `max_evalue = Inf` (for example with
+`min_sim = 0.65` and `k_snn = 20L`) for an alignment-free structural
+graph.
 
 Passing edges are weighted by topological overlap times embedding cosine
 similarity \\s\_{ij} = \langle z_i, z_j \rangle\\: \$\$W\_{ij} =

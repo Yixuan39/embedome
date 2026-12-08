@@ -23,13 +23,16 @@ data(simulate_cog)
 
 ## Format
 
-A list of five elements:
+A list of six elements:
 
 - `proteins`: `AAStringSet` of the sequences, with TM-Vec 2 embeddings
   rounded to 4 decimals in `mcols(proteins)$embedding` (120 x 512) and
   model provenance in `metadata(proteins)`.
 
-- `counts`: integer matrix, 20 samples x 120 proteins.
+- `counts`: integer matrix, 20 samples x 120 proteins (spectral counts).
+
+- `lfq`: numeric matrix, 20 samples x 120 proteins of linear label-free
+  intensities (`0` when undetected).
 
 - `samples`: data frame with `sample`, `group` (`"A"` or `"B"`),
   `spiked_role` (`"GrpE"` or `"TpiA"`), and `spiked_protein`.

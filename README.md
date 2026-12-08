@@ -6,7 +6,7 @@ site, served at <https://yixuan39.github.io/embedome/>, together with the
 curated benchmark datasets and article `.Rmd` sources (kept off `main` so the
 Bioconductor package branch stays compact).
 
-Navbar: Get started | Reference | Articles (`Case study`, `Beta diversity`, `Clustering`) | Changelog | GitHub.
+Navbar: Get started | Reference | Articles (`Case study`, `Sample-level distance`, `Clustering`) | Changelog | GitHub.
 
 | Section | Source | Reads |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ Navbar: Get started | Reference | Articles (`Case study`, `Beta diversity`, `Clu
 | Get started (`articles/embedome.html`) | `main:vignettes/embedome.Rmd` | `data(simulate_cog)` |
 | Reference (`reference/`) | `main:man/*.Rd` & `_pkgdown.yml` | |
 | Case study (`articles/case_study.html`) | `case_study.Rmd` | `curated/diet_series.rds` |
-| Beta diversity (`articles/beta_benchmark.html`) | `beta_benchmark.Rmd` | `curated/simulation_{cog,cath,ec}.rds` |
+| Sample-level distance (`articles/beta_benchmark.html`) | `beta_benchmark.Rmd` | `curated/simulation_{cog,cath,ec}.rds` |
 | Clustering (`articles/clustering.html`) | `clustering.Rmd` | `curated/clustering_{cog,cath,ec}.rds` |
 | Changelog (`news/index.html`) | `main:NEWS.md` | |
 

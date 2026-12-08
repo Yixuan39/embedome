@@ -33,9 +33,9 @@ knitr::knit_hooks$set(source = function(x, options) {
 })
 ```
 
-For sample-level beta diversity, `sample_mmd()` works directly on continuous
+For sample-level comparison, `sample_mmd()` works directly on continuous
 protein embeddings without clustering or sequence alignment (see
-[Beta diversity](beta_benchmark.html)). When discrete protein bins are needed
+[Sample-level distance benchmark](beta_benchmark.html)). When discrete protein bins are needed
 for abundance aggregation and differential abundance (`bin_glom()` + `limma`:
 `limma-voom` for spectral counts, `limma-trend` for LFQ intensities),
 why combine TM-Vec representations with alignment and topological overlap

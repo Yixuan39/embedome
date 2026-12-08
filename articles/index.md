@@ -18,7 +18,7 @@ Statistical power, Type-I error calibration, and remote-homology
 clustering benchmarks across NCBI COG 2024, CATH v4.3, and
 UniProtKB/Swiss-Prot EC4.
 
-- [Beta diversity
+- [Sample-level distance
   benchmark](https://yixuan39.github.io/embedome/articles/beta_benchmark.md):
 
   Statistical power across perturbation shares and Type-I error
