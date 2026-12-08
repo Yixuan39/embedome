@@ -131,6 +131,17 @@ seqs <- c(
     p2 = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVE"
 )
 x <- embed_proteins(seqs)
+#> Downloading uv...
+#> Done!
+#> Using Python: /home/runner/.cache/R/reticulate/uv/python/cpython-3.11.9-linux-x86_64-gnu/bin/python3.11
+#> Creating virtual environment '/home/runner/.cache/R/basilisk/1.24.0/embedome/0.99.0/embedome-embed' ... 
+#> + /home/runner/.cache/R/reticulate/uv/python/cpython-3.11.9-linux-x86_64-gnu/bin/python3.11 -m venv /home/runner/.cache/R/basilisk/1.24.0/embedome/0.99.0/embedome-embed
+#> Done!
+#> Installing packages: pip, wheel, setuptools
+#> + /home/runner/.cache/R/basilisk/1.24.0/embedome/0.99.0/embedome-embed/bin/python -m pip install --upgrade pip wheel setuptools
+#> Installing packages: 'torch==2.6.0', 'transformers==4.46.3', 'safetensors==0.4.5', 'huggingface_hub==0.26.5', 'numpy==1.26.4', 'sentencepiece==0.2.0', 'protobuf==5.29.1'
+#> + /home/runner/.cache/R/basilisk/1.24.0/embedome/0.99.0/embedome-embed/bin/python -m pip install --upgrade --no-user 'torch==2.6.0' 'transformers==4.46.3' 'safetensors==0.4.5' 'huggingface_hub==0.26.5' 'numpy==1.26.4' 'sentencepiece==0.2.0' 'protobuf==5.29.1'
+#> Virtual environment '/home/runner/.cache/R/basilisk/1.24.0/embedome/0.99.0/embedome-embed' successfully created.
 dim(S4Vectors::mcols(x)$embedding)
 #> [1]   2 512
 # }

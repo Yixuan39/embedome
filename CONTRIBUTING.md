@@ -44,9 +44,11 @@ included. `inst/scripts` has the scripts that build the shipped data.
 The README figure is the vignette’s `pcoa` chunk; after changing it,
 from the package root with the package loaded:
 
-\
-`code`` ``<-`` `[`readLines`](https://rdrr.io/r/base/readLines.html)`(``knitr``::`[`purl`](https://rdrr.io/pkg/knitr/man/knit.html)`(``"vignettes/embedome.Rmd"``, output ``=`` `[`tempfile`](https://rdrr.io/r/base/tempfile.html)`(``)``)``)`\
-`end`` ``<-`` `[`grep`](https://rdrr.io/r/base/grep.html)`(``"^## ----da"``, ``code``)``[``1``]`` ``-`` ``1L`\
-[`source`](https://rdrr.io/r/base/source.html)`(`[`textConnection`](https://rdrr.io/r/base/textconnections.html)`(``code``[`[`seq_len`](https://rdrr.io/r/base/seq.html)`(``end``)``]``)``)`\
-`ggplot2``::`[`ggsave`](https://ggplot2.tidyverse.org/reference/ggsave.html)`(``"man/figures/README-simulation-pcoa.png"``, width ``=`` ``9``,`\
-`    height ``=`` ``3.4``, dpi ``=`` ``150``)`
+``` r
+
+code <- readLines(knitr::purl("vignettes/embedome.Rmd", output = tempfile()))
+end <- grep("^## ----da", code)[1] - 1L
+source(textConnection(code[seq_len(end)]))
+ggplot2::ggsave("man/figures/README-simulation-pcoa.png", width = 9,
+    height = 3.4, dpi = 150)
+```

@@ -66,18 +66,22 @@ functional families.
 | Remote homology    | 20 distinct MMseqs2 30%-identity clusters              |
 | Counts             | negative binomial around depth 20,000                  |
 
-\
-`if`` ``(``!`[`requireNamespace`](https://rdrr.io/r/base/ns-load.html)`(``"BiocManager"``, quietly ``=`` ``TRUE``)``)`` ``{`\
-`    `[`install.packages`](https://rdrr.io/r/utils/install.packages.html)`(``"BiocManager"``)`\
-`}`\
-`BiocManager``::`[`install`](https://bioconductor.github.io/BiocManager/reference/install.html)`(``"embedome"``, dependencies ``=`` ``TRUE``)`
+``` r
 
-\
-[`library`](https://rdrr.io/r/base/library.html)`(`[`embedome`](https://yixuan39.github.io/embedome/)`)`\
-[`library`](https://rdrr.io/r/base/library.html)`(`[`vegan`](https://vegandevs.github.io/vegan/)`)`\
-[`library`](https://rdrr.io/r/base/library.html)`(`[`ggplot2`](https://ggplot2.tidyverse.org)`)`\
-[`library`](https://rdrr.io/r/base/library.html)`(`[`limma`](https://bioinf.wehi.edu.au/limma/)`)`\
-[`data`](https://rdrr.io/r/utils/data.html)`(``simulate_cog``, package ``=`` ``"embedome"``)`
+if (!requireNamespace("BiocManager", quietly = TRUE)) {
+    install.packages("BiocManager")
+}
+BiocManager::install("embedome", dependencies = TRUE)
+```
+
+``` r
+
+library(embedome)
+library(vegan)
+library(ggplot2)
+library(limma)
+data(simulate_cog, package = "embedome")
+```
 
 ## Inputs
 
@@ -113,68 +117,74 @@ lists two representation families:
   metaproteomes (analogous to Generalized/Weighted UniFrac without
   requiring a universal phylogenetic tree).
 
-\
-`fasta`` ``<-`` `[`system.file`](https://rdrr.io/r/base/system.file.html)`(``"extdata"``, ``"simulate_cog.fasta"``, package ``=`` ``"embedome"``)`\
-`seqs`` ``<-`` `[`read_fasta`](https://yixuan39.github.io/embedome/reference/read_fasta.md)`(``fasta``)`\
-[`length`](https://rdrr.io/r/base/length.html)`(``seqs``)`\
-`#> [1] 120`\
-[`head`](https://rdrr.io/r/utils/head.html)`(`[`names`](https://rdrr.io/r/base/names.html)`(``seqs``)``, ``3``)`\
-`#> [1] "UXE58635.1"     "CDZ16608.1"     "WP_306719158.1"`\
-\
-`# not run: downloads the Python environment and weights (~210 MB) on first use`\
-`# proteins <- embed_proteins(fasta) # default model = "tmvec2"`\
-`proteins`` ``<-`` ``simulate_cog``$``proteins`\
-`proteins`\
-`#> AAStringSet object of length 120:`\
-`#>       width seq                                             names               `\
-`#>   [1]   211 ``M``N``V``D``Q``V``NS``D``C``PP``T``E``F``P``V``D``S``D``Q``I``...``G``F``R``Y``G``N``R``IL``R``P``EE``VII``F``K``Y``HK``A`` UXE58635.1`\
-`#>   [2]   218 ``M``K``TNN``E``V``T``D``NSN``K``E``V``N``E``S``G``E``V``T``...``L``Q``K``G``Y``IL``N``G``R``LI``R``P``ALVIV``N``KH`` CDZ16608.1`\
-`#>   [3]   219 ``MA``E``Q``K``D``I``N``M``EE``AV``K``ED``S``I``N``K``ED``...``E``LL``K``G``Y``M``Y``R``D``T``VV``RH``S``MVAVV``S`` WP_306719158.1`\
-`#>   [4]   186 ``M``FF``E``QT``VL``F``DDE``N``H``E``S``A``QQNS``A``...``L``R``N``G``Y``MI``G``N``R``C``L``R``TS``LVIV``N``K``L`` WP_231158789.1`\
-`#>   [5]   217 ``M``D``K``T``K``N``K``D``Q``V``K``N``D``Q``D``N``D``Y``LLL``D``...``V``S``KK``II``K``N``I``D``N``D``N``K``ED``T``K``G``DE``V`` WP_196817319.1`\
-`#>   ...   ... ...`\
-`#> [116]   251 ``M``K``QT``I``Y``NQ``L``T``E``KKR``T``G``RR``S``F``T``V``...``I``E``K``D``TS``LI``K``E``M``SN``AV``H``S``V``P``VLI`` WP_147190948.1`\
-`#> [117]   243 ``M``R``F``L``G``I``D``L``G``W``SS``G``A``S``G``L``CC``LA``W``...``Q``VL``G``N``E``Q``E``G``Y``IVV``P``HRR``S``AL``S``A`` WAS06381.1`\
-`#> [118]   706 ``M``T``D``TNT``A``P``F``D``TS``AL``G``ST``LI``D``GG``...``VVM``Q``A``S``P``F``G``L``T``A``P``L``R``A``KR``T``L``GG`` WP_002517889.1`\
-`#> [119]   250 ``ML``KR``LI``Y``S``LLVLLALML``C``T``ALL``...``Q``LL``E``L``ED``L``ST``V``PP``L``R``N``A``R``A``S``G``H`` WP_130593660.1`\
-`#> [120]   251 ``MII``QNN``EE``L``D``G``L``K``E``I``G``K``I``C``AII``...``A``Q``I``E``H``T``IVV``T``K``E``GP``LLL``T``K``L``ED`` WP_048540673.1`\
-[`dim`](https://rdrr.io/r/base/dim.html)`(``S4Vectors``::`[`mcols`](https://rdrr.io/pkg/S4Vectors/man/Vector-class.html)`(``proteins``)``$``embedding``)`\
-`#> [1] 120 512`\
-`S4Vectors``::`[`metadata`](https://rdrr.io/pkg/S4Vectors/man/Annotated-class.html)`(``proteins``)``$``model`\
-`#> [1] "tmvec2"`
+``` r
+
+fasta <- system.file("extdata", "simulate_cog.fasta", package = "embedome")
+seqs <- read_fasta(fasta)
+length(seqs)
+#> [1] 120
+head(names(seqs), 3)
+#> [1] "UXE58635.1"     "CDZ16608.1"     "WP_306719158.1"
+
+# not run: downloads the Python environment and weights (~210 MB) on first use
+# proteins <- embed_proteins(fasta) # default model = "tmvec2"
+proteins <- simulate_cog$proteins
+proteins
+#> AAStringSet object of length 120:
+#>       width seq                                             names               
+#>   [1]   211 MNVDQVNSDCPPTEFPVDSDQI...GFRYGNRILRPEEVIIFKYHKA UXE58635.1
+#>   [2]   218 MKTNNEVTDNSNKEVNESGEVT...LQKGYILNGRLIRPALVIVNKH CDZ16608.1
+#>   [3]   219 MAEQKDINMEEAVKEDSINKED...ELLKGYMYRDTVVRHSMVAVVS WP_306719158.1
+#>   [4]   186 MFFEQTVLFDDENHESAQQNSA...LRNGYMIGNRCLRTSLVIVNKL WP_231158789.1
+#>   [5]   217 MDKTKNKDQVKNDQDNDYLLLD...VSKKIIKNIDNDNKEDTKGDEV WP_196817319.1
+#>   ...   ... ...
+#> [116]   251 MKQTIYNQLTEKKRTGRRSFTV...IEKDTSLIKEMSNAVHSVPVLI WP_147190948.1
+#> [117]   243 MRFLGIDLGWSSGASGLCCLAW...QVLGNEQEGYIVVPHRRSALSA WAS06381.1
+#> [118]   706 MTDTNTAPFDTSALGSTLIDGG...VVMQASPFGLTAPLRAKRTLGG WP_002517889.1
+#> [119]   250 MLKRLIYSLLVLLALMLCTALL...QLLELEDLSTVPPLRNARASGH WP_130593660.1
+#> [120]   251 MIIQNNEELDGLKEIGKICAII...AQIEHTIVVTKEGPLLLTKLED WP_048540673.1
+dim(S4Vectors::mcols(proteins)$embedding)
+#> [1] 120 512
+S4Vectors::metadata(proteins)$model
+#> [1] "tmvec2"
+```
 
 [`plot_embedding_qc()`](https://yixuan39.github.io/embedome/reference/plot_embedding_qc.md)
 inspects each protein’s nearest-neighbour cosine similarity in blocks of
 2,048 proteins relative to the `min_sim = 0.5` same-fold threshold:
 
-\
-`annotation`` ``<-`` ``simulate_cog``$``annotation`\
-`grp_label`` ``<-`` `[`ifelse`](https://rdrr.io/r/base/ifelse.html)`(`\
-`    ``annotation``$``role`` ``==`` ``"background"``, ``"background"``, ``annotation``$``role`\
-`)`\
-[`plot_embedding_qc`](https://yixuan39.github.io/embedome/reference/plot_embedding_qc.md)`(``proteins``, min_sim ``=`` ``0.5``, group ``=`` ``grp_label``)`
+``` r
+
+annotation <- simulate_cog$annotation
+grp_label <- ifelse(
+    annotation$role == "background", "background", annotation$role
+)
+plot_embedding_qc(proteins, min_sim = 0.5, group = grp_label)
+```
 
 ![](embedome_files/figure-html/qc-embed-1.png)
 
 ### Counts, sample metadata and ground-truth annotation
 
-\
-`counts`` ``<-`` ``simulate_cog``$``counts`\
-`samples`` ``<-`` ``simulate_cog``$``samples`\
-`counts``[``1``:``3``, ``1``:``4``]`\
-`#>     UXE58635.1 CDZ16608.1 WP_306719158.1 WP_231158789.1`\
-`#> A01        922          0              0              0`\
-`#> A02          0       1482              0              0`\
-`#> A03          0          0            298              0`\
-[`head`](https://rdrr.io/r/utils/head.html)`(``samples``, ``3``)`\
-`#>     sample group spiked_role spiked_protein`\
-`#> A01    A01     A        GrpE     UXE58635.1`\
-`#> A02    A02     A        GrpE     CDZ16608.1`\
-`#> A03    A03     A        GrpE WP_306719158.1`\
-[`table`](https://rdrr.io/r/base/table.html)`(``annotation``$``role``)`\
-`#> `\
-`#> background       GrpE       TpiA `\
-`#>        100         10         10`
+``` r
+
+counts <- simulate_cog$counts
+samples <- simulate_cog$samples
+counts[1:3, 1:4]
+#>     UXE58635.1 CDZ16608.1 WP_306719158.1 WP_231158789.1
+#> A01        922          0              0              0
+#> A02          0       1482              0              0
+#> A03          0          0            298              0
+head(samples, 3)
+#>     sample group spiked_role spiked_protein
+#> A01    A01     A        GrpE     UXE58635.1
+#> A02    A02     A        GrpE     CDZ16608.1
+#> A03    A03     A        GrpE WP_306719158.1
+table(annotation$role)
+#> 
+#> background       GrpE       TpiA 
+#>        100         10         10
+```
 
 ## Protein bins
 
@@ -189,38 +199,42 @@ times predicted TM-score.
 [`bin_proteins()`](https://yixuan39.github.io/embedome/reference/bin_proteins.md)
 partitions the graph with Leiden (set a seed for exact reproducibility):
 
-\
-`S`` ``<-`` `[`protein_similarity`](https://yixuan39.github.io/embedome/reference/protein_similarity.md)`(``proteins``, progress ``=`` ``FALSE``)`\
-[`set.seed`](https://rdrr.io/r/base/Random.html)`(``1``)`\
-`bins`` ``<-`` `[`bin_proteins`](https://yixuan39.github.io/embedome/reference/bin_proteins.md)`(``S``)`\
-`bins``$``graph`\
-`#>          proteins             edges          isolated        components `\
-`#>               120                53                91                97 `\
-`#> largest_component `\
-`#>                10`\
-[`table`](https://rdrr.io/r/base/table.html)`(``size ``=`` `[`lengths`](https://rdrr.io/r/base/lengths.html)`(``bins``$``clusters``)``)`\
-`#> size`\
-`#>  1  2  4  9 10 `\
-`#> 91  3  1  1  1`
+``` r
+
+S <- protein_similarity(proteins, progress = FALSE)
+set.seed(1)
+bins <- bin_proteins(S)
+bins$graph
+#>          proteins             edges          isolated        components 
+#>               120                53                91                97 
+#> largest_component 
+#>                10
+table(size = lengths(bins$clusters))
+#> size
+#>  1  2  4  9 10 
+#> 91  3  1  1  1
+```
 
 Scoring the bins against the held-out `GrpE` and `TpiA` labels shows
 whether each 10-protein `<30%`-identity family is recovered without
 contamination from background proteins:
 
-\
-`score_role`` ``<-`` ``function``(``r``)`` ``{`\
-`    ``ids`` ``<-`` ``annotation``$``protein``[``annotation``$``role`` ``==`` ``r``]`\
-`    ``b`` ``<-`` `[`names`](https://rdrr.io/r/base/names.html)`(`[`which.max`](https://rdrr.io/r/base/which.min.html)`(`[`table`](https://rdrr.io/r/base/table.html)`(``bins``$``membership``[``ids``]``)``)``)`\
-`    `[`c`](https://rdrr.io/r/base/c.html)`(`\
-`        bin ``=`` ``b``,`\
-`        coherence ``=`` `[`round`](https://rdrr.io/r/base/Round.html)`(`[`mean`](https://rdrr.io/r/base/mean.html)`(``bins``$``membership``[``ids``]`` ``==`` ``b``)``, ``3``)``,`\
-`        purity ``=`` `[`round`](https://rdrr.io/r/base/Round.html)`(`[`mean`](https://rdrr.io/r/base/mean.html)`(``bins``$``clusters``[[``b``]``]`` `[`%in%`](https://rdrr.io/r/base/match.html)` ``ids``)``, ``3``)`\
-`    ``)`\
-`}`\
-[`rbind`](https://rdrr.io/r/base/cbind.html)`(``GrpE ``=`` ``score_role``(``"GrpE"``)``, TpiA ``=`` ``score_role``(``"TpiA"``)``)`\
-`#>      bin    coherence purity`\
-`#> GrpE "bin2" "0.9"     "1"   `\
-`#> TpiA "bin1" "1"       "1"`
+``` r
+
+score_role <- function(r) {
+    ids <- annotation$protein[annotation$role == r]
+    b <- names(which.max(table(bins$membership[ids])))
+    c(
+        bin = b,
+        coherence = round(mean(bins$membership[ids] == b), 3),
+        purity = round(mean(bins$clusters[[b]] %in% ids), 3)
+    )
+}
+rbind(GrpE = score_role("GrpE"), TpiA = score_role("TpiA"))
+#>      bin    coherence purity
+#> GrpE "bin2" "0.9"     "1"   
+#> TpiA "bin1" "1"       "1"
+```
 
 Both remote-homolog families (`GrpE` and `TpiA`) are recovered as pure
 bins.
@@ -229,10 +243,12 @@ combines the pairwise edge heatmap with the average-linkage dendrogram
 above it (colouring missing edges in light grey) so weakly attached
 outliers or merged sub-clades are immediately visible:
 
-\
-`grpe_bin`` ``<-`` ``score_role``(``"GrpE"``)``[[``"bin"``]``]`\
-`tpia_bin`` ``<-`` ``score_role``(``"TpiA"``)``[[``"bin"``]``]`\
-[`plot_bin_similarity`](https://yixuan39.github.io/embedome/reference/plot_bin_similarity.md)`(``bins``, ``grpe_bin``, ``S``)`
+``` r
+
+grpe_bin <- score_role("GrpE")[["bin"]]
+tpia_bin <- score_role("TpiA")[["bin"]]
+plot_bin_similarity(bins, grpe_bin, S)
+```
 
 ![](embedome_files/figure-html/bin-plot-1.png)
 
@@ -243,23 +259,27 @@ Three sample distances are compared on the same count table:
 (default `alpha = 0.5` square-root power weighting, three-scale Gaussian
 kernel), protein-level Bray-Curtis, and bin-level Bray-Curtis:
 
-\
-`relative`` ``<-`` ``counts`` ``/`` `[`rowSums`](https://rdrr.io/r/base/colSums.html)`(``counts``)`\
-`D`` ``<-`` `[`list`](https://rdrr.io/r/base/list.html)`(`\
-`    MMD ``=`` `[`sample_mmd`](https://yixuan39.github.io/embedome/reference/sample_mmd.md)`(``counts``, ``proteins``)``,`\
-``     `Bray-Curtis (protein)`  ```=`` `[`vegdist`](https://vegandevs.github.io/vegan/reference/vegdist.html)`(``relative``, ``"bray"``)``,`\
-``     `Bray-Curtis (bins)`  ```=`` `[`vegdist`](https://vegandevs.github.io/vegan/reference/vegdist.html)`(`[`bin_glom`](https://yixuan39.github.io/embedome/reference/bin_glom.md)`(``relative``, ``bins``)``, ``"bray"``)`\
-`)`
+``` r
+
+relative <- counts / rowSums(counts)
+D <- list(
+    MMD = sample_mmd(counts, proteins),
+    `Bray-Curtis (protein)` = vegdist(relative, "bray"),
+    `Bray-Curtis (bins)` = vegdist(bin_glom(relative, bins), "bray")
+)
+```
 
 ### PERMANOVA
 
-\
-`beta_stats`` ``<-`` `[`t`](https://rdrr.io/r/base/t.html)`(`[`vapply`](https://rdrr.io/r/base/lapply.html)`(``D``, ``function``(``d``)`` ``{`\
-`    `[`set.seed`](https://rdrr.io/r/base/Random.html)`(``1``)`\
-`    ``ad`` ``<-`` `[`adonis2`](https://vegandevs.github.io/vegan/reference/adonis.html)`(``d`` ``~`` ``group``, data ``=`` ``samples``)`\
-`    `[`c`](https://rdrr.io/r/base/c.html)`(``R2 ``=`` ``ad``$``R2``[``1``]``, p ``=`` ``ad``$``` `Pr(>F)` ```[``1``]``)`\
-`}``, `[`numeric`](https://rdrr.io/r/base/numeric.html)`(``2``)``)``)`\
-`knitr``::`[`kable`](https://rdrr.io/pkg/knitr/man/kable.html)`(``beta_stats``, digits ``=`` ``3``)`
+``` r
+
+beta_stats <- t(vapply(D, function(d) {
+    set.seed(1)
+    ad <- adonis2(d ~ group, data = samples)
+    c(R2 = ad$R2[1], p = ad$`Pr(>F)`[1])
+}, numeric(2)))
+knitr::kable(beta_stats, digits = 3)
+```
 
 |                       |    R2 |     p |
 |:----------------------|------:|------:|
@@ -282,23 +302,25 @@ computes classical principal coordinates, reports the percentage of
 positive eigenvalue variance on each axis, and outlines groups by their
 convex hulls:
 
-\
-`panels`` ``<-`` `[`lapply`](https://rdrr.io/r/base/lapply.html)`(`[`names`](https://rdrr.io/r/base/names.html)`(``D``)``, ``function``(``k``)`` ``{`\
-`    ``p`` ``<-`` `[`plot_pcoa`](https://yixuan39.github.io/embedome/reference/plot_pcoa.md)`(``D``[[``k``]``]``, color ``=`` ``samples``$``group``)`\
-`    ``lbl`` ``<-`` `[`paste0`](https://rdrr.io/r/base/paste.html)`(``k``, ``"\n"``, ``p``$``labels``$``x``, ``", "``, ``p``$``labels``$``y``)`\
-`    `[`transform`](https://rdrr.io/r/base/transform.html)`(``p``$``data``, distance ``=`` ``lbl``)`\
-`}``)`\
-`pcoa_df`` ``<-`` `[`do.call`](https://rdrr.io/r/base/do.call.html)`(``rbind``, ``panels``)`\
-`pcoa_df``$``distance`` ``<-`` `[`factor`](https://rdrr.io/r/base/factor.html)`(``pcoa_df``$``distance``, `[`unique`](https://rdrr.io/r/base/unique.html)`(``pcoa_df``$``distance``)``)`\
-`hull`` ``<-`` `[`do.call`](https://rdrr.io/r/base/do.call.html)`(``rbind``, `[`lapply`](https://rdrr.io/r/base/lapply.html)`(`[`split`](https://rdrr.io/r/base/split.html)`(``pcoa_df``, ``~`` ``distance`` ``+`` ``label``)``, ``function``(``d``)`` ``{`\
-`    ``d``[`[`chull`](https://rdrr.io/r/grDevices/chull.html)`(``d``$``PCo1``, ``d``$``PCo2``)``, ``]`\
-`}``)``)`\
-[`ggplot`](https://ggplot2.tidyverse.org/reference/ggplot.html)`(``pcoa_df``, `[`aes`](https://ggplot2.tidyverse.org/reference/aes.html)`(``PCo1``, ``PCo2``, colour ``=`` ``label``)``)`` ``+`\
-`    `[`geom_point`](https://ggplot2.tidyverse.org/reference/geom_point.html)`(``size ``=`` ``2``)`` ``+`\
-`    `[`geom_polygon`](https://ggplot2.tidyverse.org/reference/geom_polygon.html)`(``data ``=`` ``hull``, fill ``=`` ``NA``)`` ``+`\
-`    `[`facet_wrap`](https://ggplot2.tidyverse.org/reference/facet_wrap.html)`(``~``distance``, scales ``=`` ``"free"``)`` ``+`\
-`    `[`labs`](https://ggplot2.tidyverse.org/reference/labs.html)`(``x ``=`` ``"PCo1"``, y ``=`` ``"PCo2"``, colour ``=`` ``"Group"``)`` ``+`\
-`    `[`theme_minimal`](https://ggplot2.tidyverse.org/reference/ggtheme.html)`(``)`
+``` r
+
+panels <- lapply(names(D), function(k) {
+    p <- plot_pcoa(D[[k]], color = samples$group)
+    lbl <- paste0(k, "\n", p$labels$x, ", ", p$labels$y)
+    transform(p$data, distance = lbl)
+})
+pcoa_df <- do.call(rbind, panels)
+pcoa_df$distance <- factor(pcoa_df$distance, unique(pcoa_df$distance))
+hull <- do.call(rbind, lapply(split(pcoa_df, ~ distance + label), function(d) {
+    d[chull(d$PCo1, d$PCo2), ]
+}))
+ggplot(pcoa_df, aes(PCo1, PCo2, colour = label)) +
+    geom_point(size = 2) +
+    geom_polygon(data = hull, fill = NA) +
+    facet_wrap(~distance, scales = "free") +
+    labs(x = "PCo1", y = "PCo2", colour = "Group") +
+    theme_minimal()
+```
 
 ![](embedome_files/figure-html/pcoa-1.png)
 
@@ -327,31 +349,33 @@ variance moderation:
 
 ### Spectral counts (`limma-voom`)
 
-\
-`bin_counts`` ``<-`` `[`bin_glom`](https://yixuan39.github.io/embedome/reference/bin_glom.md)`(``counts``, ``bins``)`\
-\
-`run_voom`` ``<-`` ``function``(``m``)`` ``{`\
-`    ``lib`` ``<-`` `[`rowSums`](https://rdrr.io/r/base/colSums.html)`(``m``)`\
-`    ``seen`` ``<-`` `[`colMeans`](https://rdrr.io/r/base/colSums.html)`(``m`` ``>`` ``0``)`` ``>=`` ``0.1`\
-`    ``group`` ``<-`` `[`factor`](https://rdrr.io/r/base/factor.html)`(``samples``$``group``, `[`c`](https://rdrr.io/r/base/c.html)`(``"B"``, ``"A"``)``)`\
-`    ``design`` ``<-`` `[`model.matrix`](https://rdrr.io/r/stats/model.matrix.html)`(``~`` ``group``)`\
-`    ``v`` ``<-`` `[`voom`](https://rdrr.io/pkg/limma/man/voom.html)`(`[`t`](https://rdrr.io/r/base/t.html)`(``m``[``, ``seen``, drop ``=`` ``FALSE``]``)``, ``design``, lib.size ``=`` ``lib``, plot ``=`` ``FALSE``)`\
-`    ``tt`` ``<-`` `[`topTable`](https://rdrr.io/pkg/limma/man/toptable.html)`(`\
-`        `[`eBayes`](https://rdrr.io/pkg/limma/man/ebayes.html)`(`[`lmFit`](https://rdrr.io/pkg/limma/man/lmFit.html)`(``v``, ``design``)``)``, coef ``=`` ``"groupA"``, number ``=`` ``Inf``, sort.by ``=`` ``"P"`\
-`    ``)`\
-`    `[`data.frame`](https://rdrr.io/r/base/data.frame.html)`(`\
-`        feature ``=`` `[`rownames`](https://rdrr.io/r/base/colnames.html)`(``tt``)``, LFC ``=`` ``tt``$``logFC``, p ``=`` ``tt``$``P.Value``, q ``=`` ``tt``$``adj.P.Val`\
-`    ``)`\
-`}`\
-\
-`res_bins`` ``<-`` ``run_voom``(``bin_counts``)`\
-`sig_bins`` ``<-`` `[`transform`](https://rdrr.io/r/base/transform.html)`(`\
-`    ``res_bins``[``res_bins``$``q`` ``<`` ``0.05``, ``]``,`\
-`    LFC ``=`` `[`round`](https://rdrr.io/r/base/Round.html)`(``LFC``, ``2``)``,`\
-`    p ``=`` `[`formatC`](https://rdrr.io/r/base/formatc.html)`(``p``, format ``=`` ``"e"``, digits ``=`` ``2``)``,`\
-`    q ``=`` `[`formatC`](https://rdrr.io/r/base/formatc.html)`(``q``, format ``=`` ``"e"``, digits ``=`` ``2``)`\
-`)`\
-`knitr``::`[`kable`](https://rdrr.io/pkg/knitr/man/kable.html)`(``sig_bins``, row.names ``=`` ``FALSE``)`
+``` r
+
+bin_counts <- bin_glom(counts, bins)
+
+run_voom <- function(m) {
+    lib <- rowSums(m)
+    seen <- colMeans(m > 0) >= 0.1
+    group <- factor(samples$group, c("B", "A"))
+    design <- model.matrix(~ group)
+    v <- voom(t(m[, seen, drop = FALSE]), design, lib.size = lib, plot = FALSE)
+    tt <- topTable(
+        eBayes(lmFit(v, design)), coef = "groupA", number = Inf, sort.by = "P"
+    )
+    data.frame(
+        feature = rownames(tt), LFC = tt$logFC, p = tt$P.Value, q = tt$adj.P.Val
+    )
+}
+
+res_bins <- run_voom(bin_counts)
+sig_bins <- transform(
+    res_bins[res_bins$q < 0.05, ],
+    LFC = round(LFC, 2),
+    p = formatC(p, format = "e", digits = 2),
+    q = formatC(q, format = "e", digits = 2)
+)
+knitr::kable(sig_bins, row.names = FALSE)
+```
 
 | feature |    LFC | p        | q        |
 |:--------|-------:|:---------|:---------|
@@ -364,16 +388,18 @@ Both ground-truth bins — bin2 (`GrpE`, positive LFC in group A) and bin1
 At the single-protein level, every spiked homolog appears in one sample
 only (`5%` prevalence), so per-protein testing recovers nothing:
 
-\
-`design`` ``<-`` `[`model.matrix`](https://rdrr.io/r/stats/model.matrix.html)`(``~`` `[`factor`](https://rdrr.io/r/base/factor.html)`(``samples``$``group``, `[`c`](https://rdrr.io/r/base/c.html)`(``"B"``, ``"A"``)``)``)`\
-`v_prot`` ``<-`` `[`voom`](https://rdrr.io/pkg/limma/man/voom.html)`(`[`t`](https://rdrr.io/r/base/t.html)`(``counts``)``, ``design``, lib.size ``=`` `[`rowSums`](https://rdrr.io/r/base/colSums.html)`(``counts``)``, plot ``=`` ``FALSE``)`\
-`tt_prot`` ``<-`` `[`topTable`](https://rdrr.io/pkg/limma/man/toptable.html)`(`[`eBayes`](https://rdrr.io/pkg/limma/man/ebayes.html)`(`[`lmFit`](https://rdrr.io/pkg/limma/man/lmFit.html)`(``v_prot``, ``design``)``)``, coef ``=`` ``2``, number ``=`` ``Inf``)`\
-[`c`](https://rdrr.io/r/base/c.html)`(`\
-`    proteins_q_below_0.05 ``=`` `[`sum`](https://rdrr.io/r/base/sum.html)`(``tt_prot``$``adj.P.Val`` ``<`` ``0.05``)``,`\
-`    smallest_q ``=`` `[`round`](https://rdrr.io/r/base/Round.html)`(`[`min`](https://rdrr.io/r/base/Extremes.html)`(``tt_prot``$``adj.P.Val``)``, ``3``)`\
-`)`\
-`#> proteins_q_below_0.05            smallest_q `\
-`#>                 0.000                 0.884`
+``` r
+
+design <- model.matrix(~ factor(samples$group, c("B", "A")))
+v_prot <- voom(t(counts), design, lib.size = rowSums(counts), plot = FALSE)
+tt_prot <- topTable(eBayes(lmFit(v_prot, design)), coef = 2, number = Inf)
+c(
+    proteins_q_below_0.05 = sum(tt_prot$adj.P.Val < 0.05),
+    smallest_q = round(min(tt_prot$adj.P.Val), 3)
+)
+#> proteins_q_below_0.05            smallest_q 
+#>                 0.000                 0.884
+```
 
 ### LFQ intensities (`limma-trend`)
 
@@ -388,63 +414,67 @@ changes among detected samples (paired with presence/absence tests when
 a bin is wholly absent from one arm), and enable `trend = TRUE` in
 [`eBayes()`](https://rdrr.io/pkg/limma/man/ebayes.html):
 
-\
-[`set.seed`](https://rdrr.io/r/base/Random.html)`(``2``)`\
-`grpe_ids`` ``<-`` ``annotation``$``protein``[``annotation``$``role`` ``==`` ``"GrpE"``]`\
-`tpia_ids`` ``<-`` ``annotation``$``protein``[``annotation``$``role`` ``==`` ``"TpiA"``]`\
-`bg_ids`` ``<-`` ``annotation``$``protein``[``annotation``$``role`` ``==`` ``"background"``]`\
-\
-`# Each sample carries its own <30%-id GrpE and TpiA homolog on a linear LFQ`\
-`# scale (~1e7); GrpE is 4x higher in Group A and TpiA is 4x higher in Group B`\
-`lfq`` ``<-`` `[`matrix`](https://rdrr.io/r/base/matrix.html)`(``0``, `[`nrow`](https://rdrr.io/r/base/nrow.html)`(``counts``)``, `[`ncol`](https://rdrr.io/r/base/nrow.html)`(``counts``)``, dimnames ``=`` `[`dimnames`](https://rdrr.io/r/base/dimnames.html)`(``counts``)``)`\
-`lfq``[``, ``bg_ids``]`` ``<-`` `[`exp`](https://rdrr.io/r/base/Log.html)`(`[`rnorm`](https://rdrr.io/r/stats/Normal.html)`(`[`nrow`](https://rdrr.io/r/base/nrow.html)`(``lfq``)`` ``*`` `[`length`](https://rdrr.io/r/base/length.html)`(``bg_ids``)``, `[`log`](https://rdrr.io/r/base/Log.html)`(``1e7``)``, ``0.35``)``)`\
-`for`` ``(``i`` ``in`` `[`seq_len`](https://rdrr.io/r/base/seq.html)`(`[`nrow`](https://rdrr.io/r/base/nrow.html)`(``lfq``)``)``)`` ``{`\
-`    ``g_id`` ``<-`` ``grpe_ids``[``(``i`` ``-`` ``1L``)`` `[`%%`](https://rdrr.io/r/base/Arithmetic.html)` `[`length`](https://rdrr.io/r/base/length.html)`(``grpe_ids``)`` ``+`` ``1L``]`\
-`    ``t_id`` ``<-`` ``tpia_ids``[``(``i`` ``-`` ``1L``)`` `[`%%`](https://rdrr.io/r/base/Arithmetic.html)` `[`length`](https://rdrr.io/r/base/length.html)`(``tpia_ids``)`` ``+`` ``1L``]`\
-`    ``fc_a`` ``<-`` ``if`` ``(``samples``$``group``[``i``]`` ``==`` ``"A"``)`` ``4`` ``else`` ``1`\
-`    ``fc_b`` ``<-`` ``if`` ``(``samples``$``group``[``i``]`` ``==`` ``"B"``)`` ``4`` ``else`` ``1`\
-`    ``lfq``[``i``, ``g_id``]`` ``<-`` ``fc_a`` ``*`` `[`exp`](https://rdrr.io/r/base/Log.html)`(`[`rnorm`](https://rdrr.io/r/stats/Normal.html)`(``1``, `[`log`](https://rdrr.io/r/base/Log.html)`(``1e7``)``, ``0.35``)``)`\
-`    ``lfq``[``i``, ``t_id``]`` ``<-`` ``fc_b`` ``*`` `[`exp`](https://rdrr.io/r/base/Log.html)`(`[`rnorm`](https://rdrr.io/r/stats/Normal.html)`(``1``, `[`log`](https://rdrr.io/r/base/Log.html)`(``1e7``)``, ``0.35``)``)`\
-`}`\
-\
-`run_lfq_limma`` ``<-`` ``function``(``m``)`` ``{`\
-`    ``rel`` ``<-`` ``m`` ``/`` `[`rowSums`](https://rdrr.io/r/base/colSums.html)`(``m``, na.rm ``=`` ``TRUE``)`\
-`    ``rel``[``rel`` ``==`` ``0``]`` ``<-`` ``NA_real_`\
-`    ``grp`` ``<-`` `[`factor`](https://rdrr.io/r/base/factor.html)`(``samples``$``group``, `[`c`](https://rdrr.io/r/base/c.html)`(``"B"``, ``"A"``)``)`\
-`    ``keep`` ``<-`` `[`colSums`](https://rdrr.io/r/base/colSums.html)`(``!`[`is.na`](https://rdrr.io/r/base/NA.html)`(``rel``[``grp`` ``==`` ``"A"``, , drop ``=`` ``FALSE``]``)``)`` ``>=`` ``3L`` ``&`\
-`        `[`colSums`](https://rdrr.io/r/base/colSums.html)`(``!`[`is.na`](https://rdrr.io/r/base/NA.html)`(``rel``[``grp`` ``==`` ``"B"``, , drop ``=`` ``FALSE``]``)``)`` ``>=`` ``3L`\
-`    ``y`` ``<-`` `[`log2`](https://rdrr.io/r/base/Log.html)`(`[`t`](https://rdrr.io/r/base/t.html)`(``rel``[``, ``keep``, drop ``=`` ``FALSE``]``)``)`\
-`    ``des`` ``<-`` `[`model.matrix`](https://rdrr.io/r/stats/model.matrix.html)`(``~`` ``grp``)`\
-`    ``tt`` ``<-`` `[`topTable`](https://rdrr.io/pkg/limma/man/toptable.html)`(`\
-`        `[`eBayes`](https://rdrr.io/pkg/limma/man/ebayes.html)`(`[`lmFit`](https://rdrr.io/pkg/limma/man/lmFit.html)`(``y``, ``des``)``, trend ``=`` ``TRUE``)``,`\
-`        coef ``=`` ``"grpA"``, number ``=`` ``Inf``, sort.by ``=`` ``"P"`\
-`    ``)`\
-`    `[`data.frame`](https://rdrr.io/r/base/data.frame.html)`(`\
-`        feature ``=`` `[`rownames`](https://rdrr.io/r/base/colnames.html)`(``tt``)``, LFC ``=`` ``tt``$``logFC``, p ``=`` ``tt``$``P.Value``, q ``=`` ``tt``$``adj.P.Val`\
-`    ``)`\
-`}`\
-\
-`res_lfq_bins`` ``<-`` ``run_lfq_limma``(`[`bin_glom`](https://yixuan39.github.io/embedome/reference/bin_glom.md)`(``lfq``, ``bins``)``)`\
-`res_lfq_prot`` ``<-`` ``run_lfq_limma``(``lfq``)`\
-`knitr``::`[`kable`](https://rdrr.io/pkg/knitr/man/kable.html)`(`\
-`    `[`transform`](https://rdrr.io/r/base/transform.html)`(`\
-`        ``res_lfq_bins``[``res_lfq_bins``$``q`` ``<`` ``0.05``, ``]``,`\
-`        LFC ``=`` `[`round`](https://rdrr.io/r/base/Round.html)`(``LFC``, ``2``)``,`\
-`        p ``=`` `[`formatC`](https://rdrr.io/r/base/formatc.html)`(``p``, format ``=`` ``"e"``, digits ``=`` ``2``)``,`\
-`        q ``=`` `[`formatC`](https://rdrr.io/r/base/formatc.html)`(``q``, format ``=`` ``"e"``, digits ``=`` ``2``)`\
-`    ``)``,`\
-`    row.names ``=`` ``FALSE`\
-`)`
+``` r
+
+set.seed(2)
+grpe_ids <- annotation$protein[annotation$role == "GrpE"]
+tpia_ids <- annotation$protein[annotation$role == "TpiA"]
+bg_ids <- annotation$protein[annotation$role == "background"]
+
+# Each sample carries its own <30%-id GrpE and TpiA homolog on a linear LFQ
+# scale (~1e7); GrpE is 4x higher in Group A and TpiA is 4x higher in Group B
+lfq <- matrix(0, nrow(counts), ncol(counts), dimnames = dimnames(counts))
+lfq[, bg_ids] <- exp(rnorm(nrow(lfq) * length(bg_ids), log(1e7), 0.35))
+for (i in seq_len(nrow(lfq))) {
+    g_id <- grpe_ids[(i - 1L) %% length(grpe_ids) + 1L]
+    t_id <- tpia_ids[(i - 1L) %% length(tpia_ids) + 1L]
+    fc_a <- if (samples$group[i] == "A") 4 else 1
+    fc_b <- if (samples$group[i] == "B") 4 else 1
+    lfq[i, g_id] <- fc_a * exp(rnorm(1, log(1e7), 0.35))
+    lfq[i, t_id] <- fc_b * exp(rnorm(1, log(1e7), 0.35))
+}
+
+run_lfq_limma <- function(m) {
+    rel <- m / rowSums(m, na.rm = TRUE)
+    rel[rel == 0] <- NA_real_
+    grp <- factor(samples$group, c("B", "A"))
+    keep <- colSums(!is.na(rel[grp == "A", , drop = FALSE])) >= 3L &
+        colSums(!is.na(rel[grp == "B", , drop = FALSE])) >= 3L
+    y <- log2(t(rel[, keep, drop = FALSE]))
+    des <- model.matrix(~ grp)
+    tt <- topTable(
+        eBayes(lmFit(y, des), trend = TRUE),
+        coef = "grpA", number = Inf, sort.by = "P"
+    )
+    data.frame(
+        feature = rownames(tt), LFC = tt$logFC, p = tt$P.Value, q = tt$adj.P.Val
+    )
+}
+
+res_lfq_bins <- run_lfq_limma(bin_glom(lfq, bins))
+res_lfq_prot <- run_lfq_limma(lfq)
+knitr::kable(
+    transform(
+        res_lfq_bins[res_lfq_bins$q < 0.05, ],
+        LFC = round(LFC, 2),
+        p = formatC(p, format = "e", digits = 2),
+        q = formatC(q, format = "e", digits = 2)
+    ),
+    row.names = FALSE
+)
+```
 
 | feature |   LFC | p        | q        |
 |:--------|------:|:---------|:---------|
 | bin1    | -2.09 | 3.48e-17 | 3.35e-15 |
 | bin2    |  1.74 | 3.93e-12 | 1.89e-10 |
 
-\
-[`c`](https://rdrr.io/r/base/c.html)`(``protein_lfq_hits ``=`` `[`sum`](https://rdrr.io/r/base/sum.html)`(``res_lfq_prot``$``q`` ``<`` ``0.05``)``)`\
-`#> protein_lfq_hits `\
-`#>                0`
+``` r
+
+c(protein_lfq_hits = sum(res_lfq_prot$q < 0.05))
+#> protein_lfq_hits 
+#>                0
+```
 
 Each single homolog appears in only one Group-A and one Group-B sample,
 leaving per-protein `limma-trend` untestable (`0` hits), whereas
@@ -528,50 +558,55 @@ bin-level `limma-trend` recovers both bin2 (`log2FC ~ +2`) and bin1
 
 ## Session information
 
-\
-[`sessionInfo`](https://rdrr.io/r/utils/sessionInfo.html)`(``)`\
-`#> R version 4.5.2 (2025-10-31)`\
-`#> Platform: aarch64-apple-darwin20`\
-`#> Running under: macOS 27.2.1`\
-`#> `\
-`#> Matrix products: default`\
-`#> BLAS:   /System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libBLAS.dylib `\
-`#> LAPACK: /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.1`\
-`#> `\
-`#> locale:`\
-`#> [1] C.UTF-8/C.UTF-8/C.UTF-8/C/C.UTF-8/C.UTF-8`\
-`#> `\
-`#> time zone: America/New_York`\
-`#> tzcode source: internal`\
-`#> `\
-`#> attached base packages:`\
-`#> [1] stats     graphics  grDevices utils     datasets  methods   base     `\
-`#> `\
-`#> other attached packages:`\
-`#> [1] limma_3.66.0     ggplot2_4.0.3    vegan_2.7-5      permute_0.9-10  `\
-`#> [5] embedome_0.99.0  BiocStyle_2.38.0`\
-`#> `\
-`#> loaded via a namespace (and not attached):`\
-`#>  [1] gtable_0.3.6        xfun_0.58           bslib_0.11.0       `\
-`#>  [4] htmlwidgets_1.6.4   lattice_0.22-9      vctrs_0.7.3        `\
-`#>  [7] tools_4.5.2         generics_0.1.4      stats4_4.5.2       `\
-`#> [10] parallel_4.5.2      tibble_3.3.1        cluster_2.1.8.2    `\
-`#> [13] pkgconfig_2.0.3     Matrix_1.7-5        RColorBrewer_1.1-3 `\
-`#> [16] S7_0.2.2            desc_1.4.3          S4Vectors_0.48.1   `\
-`#> [19] lifecycle_1.0.5     compiler_4.5.2      farver_2.1.2       `\
-`#> [22] textshaping_1.0.5   Biostrings_2.78.0   statmod_1.5.2      `\
-`#> [25] Seqinfo_1.0.0       codetools_0.2-20    htmltools_0.5.9    `\
-`#> [28] sass_0.4.10         yaml_2.3.12         pkgdown_2.2.0      `\
-`#> [31] pillar_1.11.1       crayon_1.5.3        jquerylib_0.1.4    `\
-`#> [34] MASS_7.3-65         BiocParallel_1.44.0 cachem_1.1.0       `\
-`#> [37] nlme_3.1-169        tidyselect_1.2.1    digest_0.6.39      `\
-`#> [40] dplyr_1.2.1         bookdown_0.47       labeling_0.4.3     `\
-`#> [43] splines_4.5.2       fastmap_1.2.0       grid_4.5.2         `\
-`#> [46] cli_3.6.6           magrittr_2.0.5      withr_3.0.3        `\
-`#> [49] scales_1.4.0        pwalign_1.6.0       rmarkdown_2.31     `\
-`#> [52] XVector_0.50.0      igraph_2.3.1        otel_0.2.0         `\
-`#> [55] ragg_1.5.2          evaluate_1.0.5      knitr_1.51         `\
-`#> [58] IRanges_2.44.0      viridisLite_0.4.3   mgcv_1.9-4         `\
-`#> [61] rlang_1.3.0         glue_1.8.1          BiocManager_1.30.27`\
-`#> [64] BiocGenerics_0.56.0 jsonlite_2.0.0      R6_2.6.1           `\
-`#> [67] systemfonts_1.3.2   fs_2.1.0`
+``` r
+
+sessionInfo()
+#> R version 4.6.2 (2026-10-29)
+#> Platform: x86_64-pc-linux-gnu
+#> Running under: Ubuntu 26.04.1 LTS
+#> 
+#> Matrix products: default
+#> BLAS:   /usr/lib/x86_64-linux-gnu/openblas-pthread/libblas.so.3 
+#> LAPACK: /usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblasp-r0.3.32.so;  LAPACK version 3.12.0
+#> 
+#> locale:
+#>  [1] LC_CTYPE=C.UTF-8       LC_NUMERIC=C           LC_TIME=C.UTF-8       
+#>  [4] LC_COLLATE=C.UTF-8     LC_MONETARY=C.UTF-8    LC_MESSAGES=C.UTF-8   
+#>  [7] LC_PAPER=C.UTF-8       LC_NAME=C              LC_ADDRESS=C          
+#> [10] LC_TELEPHONE=C         LC_MEASUREMENT=C.UTF-8 LC_IDENTIFICATION=C   
+#> 
+#> time zone: UTC
+#> tzcode source: system (glibc)
+#> 
+#> attached base packages:
+#> [1] stats     graphics  grDevices utils     datasets  methods   base     
+#> 
+#> other attached packages:
+#> [1] limma_3.68.5     ggplot2_4.0.5    vegan_2.7-8      permute_0.10-1  
+#> [5] embedome_0.99.0  BiocStyle_2.40.0
+#> 
+#> loaded via a namespace (and not attached):
+#>  [1] gtable_0.3.6        xfun_0.63           bslib_0.12.0       
+#>  [4] htmlwidgets_1.6.4   lattice_0.23-1      vctrs_0.7.3        
+#>  [7] tools_4.6.2         generics_0.1.4      stats4_4.6.2       
+#> [10] parallel_4.6.2      tibble_3.3.1        cluster_2.1.8.3    
+#> [13] pkgconfig_2.0.3     Matrix_1.7-6        RColorBrewer_1.1-3 
+#> [16] S7_1.0.1            desc_1.4.3          S4Vectors_0.50.3   
+#> [19] lifecycle_1.0.5     compiler_4.6.2      farver_2.1.2       
+#> [22] textshaping_1.1.0   Biostrings_2.80.2   statmod_1.5.2      
+#> [25] Seqinfo_1.2.0       codetools_0.2-20    htmltools_0.5.9    
+#> [28] sass_0.5.0          yaml_2.3.12         pkgdown_2.2.1      
+#> [31] pillar_1.11.1       crayon_1.5.3        jquerylib_0.1.4    
+#> [34] MASS_7.3-66         BiocParallel_1.46.0 cachem_1.1.0       
+#> [37] nlme_3.1-171        tidyselect_1.2.1    digest_0.6.39      
+#> [40] dplyr_1.2.1         bookdown_0.48       labeling_0.4.3     
+#> [43] splines_4.6.2       fastmap_1.2.0       grid_4.6.2         
+#> [46] cli_3.6.6           magrittr_2.0.5      withr_3.0.3        
+#> [49] scales_1.4.0        pwalign_1.8.0       rmarkdown_2.32     
+#> [52] XVector_0.52.0      igraph_2.3.4        otel_0.3.0         
+#> [55] ragg_1.5.2          evaluate_1.0.5      knitr_1.52         
+#> [58] IRanges_2.46.0      viridisLite_0.4.3   mgcv_1.9-4         
+#> [61] rlang_1.3.0         glue_1.8.1          BiocManager_1.30.27
+#> [64] BiocGenerics_0.58.1 jsonlite_2.0.0      R6_2.6.1           
+#> [67] systemfonts_1.3.5   fs_2.1.0
+```

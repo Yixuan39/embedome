@@ -47,10 +47,12 @@ and **UniProtKB/Swiss-Prot EC4** ([The UniProt Consortium
 
 Show code
 
-\
-[`library`](https://rdrr.io/r/base/library.html)`(`[`embedome`](https://yixuan39.github.io/embedome/)`)`\
-[`library`](https://rdrr.io/r/base/library.html)`(`[`ggplot2`](https://ggplot2.tidyverse.org)`)`\
-`bp`` ``<-`` ``BiocParallel``::`[`MulticoreParam`](https://rdrr.io/pkg/BiocParallel/man/MulticoreParam-class.html)`(``BiocParallel``::`[`multicoreWorkers`](https://rdrr.io/pkg/BiocParallel/man/MulticoreParam-class.html)`(``)``)`
+``` r
+
+library(embedome)
+library(ggplot2)
+bp <- BiocParallel::MulticoreParam(BiocParallel::multicoreWorkers())
+```
 
 ## Benchmark datasets
 
@@ -78,42 +80,44 @@ and singleton decoys:
 
 Show code
 
-\
-`cog_d``  ``<-`` `[`readRDS`](https://rdrr.io/r/base/readRDS.html)`(`[`file.path`](https://rdrr.io/r/base/file.path.html)`(``"curated"``, ``"clustering_cog.rds"``)``)`\
-`cath_d`` ``<-`` `[`readRDS`](https://rdrr.io/r/base/readRDS.html)`(`[`file.path`](https://rdrr.io/r/base/file.path.html)`(``"curated"``, ``"clustering_cath.rds"``)``)`\
-`ec_d``   ``<-`` `[`readRDS`](https://rdrr.io/r/base/readRDS.html)`(`[`file.path`](https://rdrr.io/r/base/file.path.html)`(``"curated"``, ``"clustering_ec.rds"``)``)`\
-\
-`datasets`` ``<-`` `[`list`](https://rdrr.io/r/base/list.html)`(`\
-``     `NCBI COG 2024`  ```=`` `[`list`](https://rdrr.io/r/base/list.html)`(`\
-`        proteins ``=`` ``cog_d``$``proteins``,`\
-`        proteins_tmvec2 ``=`` ``cog_d``$``proteins_tmvec2``,`\
-`        label ``=`` `[`setNames`](https://rdrr.io/r/stats/setNames.html)`(``cog_d``$``annotation``$``cog``, ``cog_d``$``annotation``$``protein``)``,`\
-`        stratum ``=`` `[`setNames`](https://rdrr.io/r/stats/setNames.html)`(``cog_d``$``annotation``$``stratum``, ``cog_d``$``annotation``$``protein``)``,`\
-`        mmseqs30 ``=`` `[`setNames`](https://rdrr.io/r/stats/setNames.html)`(``cog_d``$``annotation``$``mmseqs30``, ``cog_d``$``annotation``$``protein``)``,`\
-`        hits ``=`` ``cog_d``$``hits`\
-`    ``)``,`\
-``     `CATH v4.3 FunFams`  ```=`` `[`list`](https://rdrr.io/r/base/list.html)`(`\
-`        proteins ``=`` ``cath_d``$``proteins``,`\
-`        proteins_tmvec2 ``=`` ``cath_d``$``proteins_tmvec2``,`\
-`        label ``=`` `[`setNames`](https://rdrr.io/r/stats/setNames.html)`(``cath_d``$``annotation``$``family``, ``cath_d``$``annotation``$``domain``)``,`\
-`        stratum ``=`` `[`setNames`](https://rdrr.io/r/stats/setNames.html)`(``cath_d``$``annotation``$``stratum``, ``cath_d``$``annotation``$``domain``)``,`\
-`        mmseqs30 ``=`` `[`setNames`](https://rdrr.io/r/stats/setNames.html)`(``cath_d``$``annotation``$``mmseqs30``, ``cath_d``$``annotation``$``domain``)``,`\
-`        hits ``=`` ``cath_d``$``hits`\
-`    ``)``,`\
-``     `Swiss-Prot EC4`  ```=`` `[`list`](https://rdrr.io/r/base/list.html)`(`\
-`        proteins ``=`` ``ec_d``$``proteins``,`\
-`        proteins_tmvec2 ``=`` ``ec_d``$``proteins_tmvec2``,`\
-`        label ``=`` `[`setNames`](https://rdrr.io/r/stats/setNames.html)`(``ec_d``$``annotation``$``ec4``, ``ec_d``$``annotation``$``protein``)``,`\
-`        stratum ``=`` `[`setNames`](https://rdrr.io/r/stats/setNames.html)`(``ec_d``$``annotation``$``stratum``, ``ec_d``$``annotation``$``protein``)``,`\
-`        mmseqs30 ``=`` `[`setNames`](https://rdrr.io/r/stats/setNames.html)`(``ec_d``$``annotation``$``mmseqs30``, ``ec_d``$``annotation``$``protein``)``,`\
-`        hits ``=`` ``ec_d``$``hits`\
-`    ``)`\
-`)`\
-`knitr``::`[`kable`](https://rdrr.io/pkg/knitr/man/kable.html)`(`[`do.call`](https://rdrr.io/r/base/do.call.html)`(``rbind``, `[`lapply`](https://rdrr.io/r/base/lapply.html)`(``datasets``, ``function``(``x``)`` ``{`\
-`    `[`c`](https://rdrr.io/r/base/c.html)`(``proteins ``=`` `[`length`](https://rdrr.io/r/base/length.html)`(``x``$``proteins``)``,`\
-`      families ``=`` `[`length`](https://rdrr.io/r/base/length.html)`(`[`unique`](https://rdrr.io/r/base/unique.html)`(``x``$``label``)``)``,`\
-`      mmseqs30_clusters ``=`` `[`length`](https://rdrr.io/r/base/length.html)`(`[`unique`](https://rdrr.io/r/base/unique.html)`(``x``$``mmseqs30``)``)``)`\
-`}``)``)``)`
+``` r
+
+cog_d  <- readRDS(file.path("curated", "clustering_cog.rds"))
+cath_d <- readRDS(file.path("curated", "clustering_cath.rds"))
+ec_d   <- readRDS(file.path("curated", "clustering_ec.rds"))
+
+datasets <- list(
+    `NCBI COG 2024` = list(
+        proteins = cog_d$proteins,
+        proteins_tmvec2 = cog_d$proteins_tmvec2,
+        label = setNames(cog_d$annotation$cog, cog_d$annotation$protein),
+        stratum = setNames(cog_d$annotation$stratum, cog_d$annotation$protein),
+        mmseqs30 = setNames(cog_d$annotation$mmseqs30, cog_d$annotation$protein),
+        hits = cog_d$hits
+    ),
+    `CATH v4.3 FunFams` = list(
+        proteins = cath_d$proteins,
+        proteins_tmvec2 = cath_d$proteins_tmvec2,
+        label = setNames(cath_d$annotation$family, cath_d$annotation$domain),
+        stratum = setNames(cath_d$annotation$stratum, cath_d$annotation$domain),
+        mmseqs30 = setNames(cath_d$annotation$mmseqs30, cath_d$annotation$domain),
+        hits = cath_d$hits
+    ),
+    `Swiss-Prot EC4` = list(
+        proteins = ec_d$proteins,
+        proteins_tmvec2 = ec_d$proteins_tmvec2,
+        label = setNames(ec_d$annotation$ec4, ec_d$annotation$protein),
+        stratum = setNames(ec_d$annotation$stratum, ec_d$annotation$protein),
+        mmseqs30 = setNames(ec_d$annotation$mmseqs30, ec_d$annotation$protein),
+        hits = ec_d$hits
+    )
+)
+knitr::kable(do.call(rbind, lapply(datasets, function(x) {
+    c(proteins = length(x$proteins),
+      families = length(unique(x$label)),
+      mmseqs30_clusters = length(unique(x$mmseqs30)))
+})))
+```
 
 |                   | proteins | families | mmseqs30_clusters |
 |:------------------|---------:|---------:|------------------:|
@@ -133,48 +137,50 @@ Show code
 
 Show code
 
-\
-`evalue_graph`` ``<-`` ``function``(``ids``, ``hits``)`` ``{`\
-`    ``i`` ``<-`` `[`match`](https://rdrr.io/r/base/match.html)`(``hits``$``query``, ``ids``)`\
-`    ``j`` ``<-`` `[`match`](https://rdrr.io/r/base/match.html)`(``hits``$``target``, ``ids``)`\
-`    ``A`` ``<-`` ``Matrix``::`[`sparseMatrix`](https://rdrr.io/pkg/Matrix/man/sparseMatrix.html)`(``i ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(``i``, ``j``)``, j ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(``j``, ``i``)``, x ``=`` ``1``,`\
-`        dims ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(`[`length`](https://rdrr.io/r/base/length.html)`(``ids``)``, `[`length`](https://rdrr.io/r/base/length.html)`(``ids``)``)``, dimnames ``=`` `[`list`](https://rdrr.io/r/base/list.html)`(``ids``, ``ids``)``)`\
-`    ``if`` ``(`[`length`](https://rdrr.io/r/base/length.html)`(``A``@``x``)``)`` ``A``@``x``[``]`` ``<-`` ``1`\
-`    ``Matrix``::``diag``(``A``)`` ``<-`` ``1`\
-`    ``Matrix``::`[`forceSymmetric`](https://rdrr.io/pkg/Matrix/man/forceSymmetric-methods.html)`(``A``, uplo ``=`` ``"U"``)`\
-`}`\
-\
-`run_all`` ``<-`` ``function``(``ds``)`` ``{`\
-`    ``ids`` ``<-`` `[`names`](https://rdrr.io/r/base/names.html)`(``ds``$``proteins``)`\
-`    ``A_ev`` ``<-`` ``evalue_graph``(``ids``, ``ds``$``hits``)`\
-`    ``S_fast`` ``<-`` `[`protein_similarity`](https://yixuan39.github.io/embedome/reference/protein_similarity.md)`(``ds``$``proteins``, min_sim ``=`` ``0.65``,`\
-`        max_evalue ``=`` ``Inf``, k_snn ``=`` ``20L``, progress ``=`` ``FALSE``)`\
-`    ``S_tmvec2`` ``<-`` `[`protein_similarity`](https://yixuan39.github.io/embedome/reference/protein_similarity.md)`(``ds``$``proteins_tmvec2``, BPPARAM ``=`` ``bp``,`\
-`        progress ``=`` ``FALSE``)`\
-`    ``S_rep`` ``<-`` `[`protein_similarity`](https://yixuan39.github.io/embedome/reference/protein_similarity.md)`(``ds``$``proteins``, BPPARAM ``=`` ``bp``,`\
-`        progress ``=`` ``FALSE``)`\
-`    `[`set.seed`](https://rdrr.io/r/base/Random.html)`(``1``)`\
-`    ``b_ev`` ``<-`` `[`bin_proteins`](https://yixuan39.github.io/embedome/reference/bin_proteins.md)`(``A_ev``, resolution ``=`` ``0.05``)`\
-`    `[`set.seed`](https://rdrr.io/r/base/Random.html)`(``1``)`\
-`    ``b_fast`` ``<-`` `[`bin_proteins`](https://yixuan39.github.io/embedome/reference/bin_proteins.md)`(``S_fast``, resolution ``=`` ``0.05``)`\
-`    `[`set.seed`](https://rdrr.io/r/base/Random.html)`(``1``)`\
-`    ``b_tmvec2`` ``<-`` `[`bin_proteins`](https://yixuan39.github.io/embedome/reference/bin_proteins.md)`(``S_tmvec2``, resolution ``=`` ``0.05``)`\
-`    `[`set.seed`](https://rdrr.io/r/base/Random.html)`(``1``)`\
-`    ``b_rep`` ``<-`` `[`bin_proteins`](https://yixuan39.github.io/embedome/reference/bin_proteins.md)`(``S_rep``, resolution ``=`` ``0.05``)`\
-`    `[`list`](https://rdrr.io/r/base/list.html)`(`\
-`        memberships ``=`` `[`list`](https://rdrr.io/r/base/list.html)`(`\
-``             `MMseqs2 30%`  ```=`` ``ds``$``mmseqs30``[``ids``]``,`\
-``             `E-value only`  ```=`` ``b_ev``$``membership``,`\
-``             `embedome (fast, no align)`  ```=`` ``b_fast``$``membership``,`\
-``             `embedome (tmvec2)`  ```=`` ``b_tmvec2``$``membership``,`\
-``             `embedome (tmvec)`  ```=`` ``b_rep``$``membership`\
-`        ``)``,`\
-`        S_rep ``=`` ``S_rep``,`\
-`        bins_rep ``=`` ``b_rep`\
-`    ``)`\
-`}`\
-\
-`results`` ``<-`` `[`lapply`](https://rdrr.io/r/base/lapply.html)`(``datasets``, ``run_all``)`
+``` r
+
+evalue_graph <- function(ids, hits) {
+    i <- match(hits$query, ids)
+    j <- match(hits$target, ids)
+    A <- Matrix::sparseMatrix(i = c(i, j), j = c(j, i), x = 1,
+        dims = c(length(ids), length(ids)), dimnames = list(ids, ids))
+    if (length(A@x)) A@x[] <- 1
+    Matrix::diag(A) <- 1
+    Matrix::forceSymmetric(A, uplo = "U")
+}
+
+run_all <- function(ds) {
+    ids <- names(ds$proteins)
+    A_ev <- evalue_graph(ids, ds$hits)
+    S_fast <- protein_similarity(ds$proteins, min_sim = 0.65,
+        max_evalue = Inf, k_snn = 20L, progress = FALSE)
+    S_tmvec2 <- protein_similarity(ds$proteins_tmvec2, BPPARAM = bp,
+        progress = FALSE)
+    S_rep <- protein_similarity(ds$proteins, BPPARAM = bp,
+        progress = FALSE)
+    set.seed(1)
+    b_ev <- bin_proteins(A_ev, resolution = 0.05)
+    set.seed(1)
+    b_fast <- bin_proteins(S_fast, resolution = 0.05)
+    set.seed(1)
+    b_tmvec2 <- bin_proteins(S_tmvec2, resolution = 0.05)
+    set.seed(1)
+    b_rep <- bin_proteins(S_rep, resolution = 0.05)
+    list(
+        memberships = list(
+            `MMseqs2 30%` = ds$mmseqs30[ids],
+            `E-value only` = b_ev$membership,
+            `embedome (fast, no align)` = b_fast$membership,
+            `embedome (tmvec2)` = b_tmvec2$membership,
+            `embedome (tmvec)` = b_rep$membership
+        ),
+        S_rep = S_rep,
+        bins_rep = b_rep
+    )
+}
+
+results <- lapply(datasets, run_all)
+```
 
 ## Results
 
@@ -185,36 +191,38 @@ against the held-out reference families:
 
 Show code
 
-\
-`scores`` ``<-`` ``function``(``m``, ``lab``)`` ``{`\
-`    ``tab`` ``<-`` `[`table`](https://rdrr.io/r/base/table.html)`(``m``, ``lab``[`[`names`](https://rdrr.io/r/base/names.html)`(``m``)``]``)`\
-`    ``tp`` ``<-`` `[`sum`](https://rdrr.io/r/base/sum.html)`(`[`choose`](https://rdrr.io/r/base/Special.html)`(``tab``, ``2``)``)`\
-`    ``sum_r`` ``<-`` `[`sum`](https://rdrr.io/r/base/sum.html)`(`[`choose`](https://rdrr.io/r/base/Special.html)`(`[`rowSums`](https://rdrr.io/r/base/colSums.html)`(``tab``)``, ``2``)``)`\
-`    ``sum_c`` ``<-`` `[`sum`](https://rdrr.io/r/base/sum.html)`(`[`choose`](https://rdrr.io/r/base/Special.html)`(`[`colSums`](https://rdrr.io/r/base/colSums.html)`(``tab``)``, ``2``)``)`\
-`    ``prec`` ``<-`` ``if`` ``(``sum_r`` ``>`` ``0``)`` ``tp`` ``/`` ``sum_r`` ``else`` ``1`\
-`    ``rec`` ``<-`` ``tp`` ``/`` ``sum_c`\
-`    ``n2`` ``<-`` `[`choose`](https://rdrr.io/r/base/Special.html)`(`[`length`](https://rdrr.io/r/base/length.html)`(``m``)``, ``2``)`\
-`    ``exp_tp`` ``<-`` ``sum_r`` ``*`` ``sum_c`` ``/`` ``n2`\
-`    ``ari`` ``<-`` ``(``tp`` ``-`` ``exp_tp``)`` ``/`` ``(``0.5`` ``*`` ``(``sum_r`` ``+`` ``sum_c``)`` ``-`` ``exp_tp``)`\
-`    `[`c`](https://rdrr.io/r/base/c.html)`(``clusters ``=`` `[`nrow`](https://rdrr.io/r/base/nrow.html)`(``tab``)``,`\
-`      precision ``=`` ``prec``,`\
-`      recall ``=`` ``rec``,`\
-`      F1 ``=`` ``2`` ``*`` ``prec`` ``*`` ``rec`` ``/`` ``(``prec`` ``+`` ``rec``)``,`\
-`      ARI ``=`` ``ari``)`\
-`}`\
-\
-`bench_tables`` ``<-`` `[`lapply`](https://rdrr.io/r/base/lapply.html)`(`[`names`](https://rdrr.io/r/base/names.html)`(``datasets``)``, ``function``(``nm``)`` ``{`\
-`    `[`t`](https://rdrr.io/r/base/t.html)`(`[`vapply`](https://rdrr.io/r/base/lapply.html)`(``results``[[``nm``]``]``$``memberships``, ``scores``, `[`numeric`](https://rdrr.io/r/base/numeric.html)`(``5``)``,`\
-`        lab ``=`` ``datasets``[[``nm``]``]``$``label``)``)`\
-`}``)`\
-[`names`](https://rdrr.io/r/base/names.html)`(``bench_tables``)`` ``<-`` `[`names`](https://rdrr.io/r/base/names.html)`(``datasets``)`\
-\
-`knitr``::`[`kable`](https://rdrr.io/pkg/knitr/man/kable.html)`(``bench_tables``[[``"NCBI COG 2024"``]``]``, digits ``=`` ``3``,`\
-`    caption ``=`` ``"NCBI COG 2024"``)`\
-`knitr``::`[`kable`](https://rdrr.io/pkg/knitr/man/kable.html)`(``bench_tables``[[``"CATH v4.3 FunFams"``]``]``, digits ``=`` ``3``,`\
-`    caption ``=`` ``"CATH v4.3 FunFams"``)`\
-`knitr``::`[`kable`](https://rdrr.io/pkg/knitr/man/kable.html)`(``bench_tables``[[``"Swiss-Prot EC4"``]``]``, digits ``=`` ``3``,`\
-`    caption ``=`` ``"Swiss-Prot EC4"``)`
+``` r
+
+scores <- function(m, lab) {
+    tab <- table(m, lab[names(m)])
+    tp <- sum(choose(tab, 2))
+    sum_r <- sum(choose(rowSums(tab), 2))
+    sum_c <- sum(choose(colSums(tab), 2))
+    prec <- if (sum_r > 0) tp / sum_r else 1
+    rec <- tp / sum_c
+    n2 <- choose(length(m), 2)
+    exp_tp <- sum_r * sum_c / n2
+    ari <- (tp - exp_tp) / (0.5 * (sum_r + sum_c) - exp_tp)
+    c(clusters = nrow(tab),
+      precision = prec,
+      recall = rec,
+      F1 = 2 * prec * rec / (prec + rec),
+      ARI = ari)
+}
+
+bench_tables <- lapply(names(datasets), function(nm) {
+    t(vapply(results[[nm]]$memberships, scores, numeric(5),
+        lab = datasets[[nm]]$label))
+})
+names(bench_tables) <- names(datasets)
+
+knitr::kable(bench_tables[["NCBI COG 2024"]], digits = 3,
+    caption = "NCBI COG 2024")
+knitr::kable(bench_tables[["CATH v4.3 FunFams"]], digits = 3,
+    caption = "CATH v4.3 FunFams")
+knitr::kable(bench_tables[["Swiss-Prot EC4"]], digits = 3,
+    caption = "Swiss-Prot EC4")
+```
 
 |                           | clusters | precision | recall |    F1 |   ARI |
 |:--------------------------|---------:|----------:|-------:|------:|------:|
@@ -253,25 +261,27 @@ single ingredient is insufficient on its own:
 
 Show code
 
-\
-`stratum_f1`` ``<-`` ``function``(``nm``, ``st``)`` ``{`\
-`    ``ds`` ``<-`` ``datasets``[[``nm``]``]`\
-`    ``sub_ids`` ``<-`` `[`names`](https://rdrr.io/r/base/names.html)`(``ds``$``stratum``)``[``ds``$``stratum`` ``==`` ``st``]`\
-`    `[`vapply`](https://rdrr.io/r/base/lapply.html)`(``results``[[``nm``]``]``$``memberships``, ``function``(``m``)`` ``{`\
-`        `[`scores`](https://vegandevs.github.io/vegan/reference/scores.html)`(``m``[``sub_ids``]``, ``ds``$``label``[``sub_ids``]``)``[[``"F1"``]``]`\
-`    ``}``, `[`numeric`](https://rdrr.io/r/base/numeric.html)`(``1``)``)`\
-`}`\
-\
-`challenge_tab`` ``<-`` `[`rbind`](https://rdrr.io/r/base/cbind.html)`(`\
-``     `Remote orthologs (<30% id, COG)`  ```=`` ``stratum_f1``(``"NCBI COG 2024"``, ``"remote"``)``,`\
-``     `Remote FunFams (<35% id, CATH)`  ```=`` ``stratum_f1``(``"CATH v4.3 FunFams"``, ``"remote"``)``,`\
-``     `Multi-domain fusions (COG)`  ```=`` ``stratum_f1``(``"NCBI COG 2024"``, ``"chaining"``)``,`\
-``     `Paralogous superfamilies (COG)`  ```=`` ``stratum_f1``(``"NCBI COG 2024"``, ``"paralog"``)``,`\
-``     `Paralogous EC 2.1.1.* methyltransferases (EC4)`  ```=`\
-`        ``stratum_f1``(``"Swiss-Prot EC4"``, ``"hard"``)`\
-`)`\
-`knitr``::`[`kable`](https://rdrr.io/pkg/knitr/man/kable.html)`(``challenge_tab``, digits ``=`` ``3``,`\
-`    caption ``=`` ``"Pairwise F1 within individual benchmark strata"``)`
+``` r
+
+stratum_f1 <- function(nm, st) {
+    ds <- datasets[[nm]]
+    sub_ids <- names(ds$stratum)[ds$stratum == st]
+    vapply(results[[nm]]$memberships, function(m) {
+        scores(m[sub_ids], ds$label[sub_ids])[["F1"]]
+    }, numeric(1))
+}
+
+challenge_tab <- rbind(
+    `Remote orthologs (<30% id, COG)` = stratum_f1("NCBI COG 2024", "remote"),
+    `Remote FunFams (<35% id, CATH)` = stratum_f1("CATH v4.3 FunFams", "remote"),
+    `Multi-domain fusions (COG)` = stratum_f1("NCBI COG 2024", "chaining"),
+    `Paralogous superfamilies (COG)` = stratum_f1("NCBI COG 2024", "paralog"),
+    `Paralogous EC 2.1.1.* methyltransferases (EC4)` =
+        stratum_f1("Swiss-Prot EC4", "hard")
+)
+knitr::kable(challenge_tab, digits = 3,
+    caption = "Pairwise F1 within individual benchmark strata")
+```
 
 |  | MMseqs2 30% | E-value only | embedome (fast, no align) | embedome (tmvec2) | embedome (tmvec) |
 |:---|---:|---:|---:|---:|---:|
@@ -320,15 +330,17 @@ surfaces it through the **average-linkage dendrogram** on top and
 
 Show code
 
-\
-`ec_bins`` ``<-`` ``results``[[``"Swiss-Prot EC4"``]``]``$``bins_rep`\
-`ec_S``    ``<-`` ``results``[[``"Swiss-Prot EC4"``]``]``$``S_rep`\
-`ec_lab``  ``<-`` ``datasets``[[``"Swiss-Prot EC4"``]``]``$``label`\
-`cand`` ``<-`` `[`names`](https://rdrr.io/r/base/names.html)`(``ec_bins``$``clusters``)``[`[`lengths`](https://rdrr.io/r/base/lengths.html)`(``ec_bins``$``clusters``)`` ``>=`` ``5`` ``&`\
-`    `[`lengths`](https://rdrr.io/r/base/lengths.html)`(``ec_bins``$``clusters``)`` ``<=`` ``18``]`\
-`mix_bin`` ``<-`` `[`Filter`](https://rdrr.io/r/base/funprog.html)`(``function``(``b``)`` `[`length`](https://rdrr.io/r/base/length.html)`(`[`unique`](https://rdrr.io/r/base/unique.html)`(``ec_lab``[``ec_bins``$``clusters``[[``b``]``]``]``)``)`` ``>`` ``1``,`\
-`    ``cand``)``[``1``]`\
-[`plot_bin_similarity`](https://yixuan39.github.io/embedome/reference/plot_bin_similarity.md)`(``ec_bins``, ``mix_bin``, ``ec_S``)`
+``` r
+
+ec_bins <- results[["Swiss-Prot EC4"]]$bins_rep
+ec_S    <- results[["Swiss-Prot EC4"]]$S_rep
+ec_lab  <- datasets[["Swiss-Prot EC4"]]$label
+cand <- names(ec_bins$clusters)[lengths(ec_bins$clusters) >= 5 &
+    lengths(ec_bins$clusters) <= 18]
+mix_bin <- Filter(function(b) length(unique(ec_lab[ec_bins$clusters[[b]]])) > 1,
+    cand)[1]
+plot_bin_similarity(ec_bins, mix_bin, ec_S)
+```
 
 ![plot_bin_similarity highlighting sub-clade structure and missing-edge
 blocks in a mixed
@@ -336,50 +348,55 @@ bin](clustering_files/figure-html/diagnostic-bin-1.png)
 
 Show code
 
-\
-[`sessionInfo`](https://rdrr.io/r/utils/sessionInfo.html)`(``)`
+``` r
 
-    #> R version 4.5.2 (2025-10-31)
-    #> Platform: aarch64-apple-darwin20
-    #> Running under: macOS 27.2.1
+sessionInfo()
+```
+
+    #> R version 4.6.2 (2026-10-29)
+    #> Platform: x86_64-pc-linux-gnu
+    #> Running under: Ubuntu 26.04.1 LTS
     #> 
     #> Matrix products: default
-    #> BLAS:   /System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libBLAS.dylib 
-    #> LAPACK: /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.1
+    #> BLAS:   /usr/lib/x86_64-linux-gnu/openblas-pthread/libblas.so.3 
+    #> LAPACK: /usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblasp-r0.3.32.so;  LAPACK version 3.12.0
     #> 
     #> locale:
-    #> [1] C.UTF-8/C.UTF-8/C.UTF-8/C/C.UTF-8/C.UTF-8
+    #>  [1] LC_CTYPE=C.UTF-8       LC_NUMERIC=C           LC_TIME=C.UTF-8       
+    #>  [4] LC_COLLATE=C.UTF-8     LC_MONETARY=C.UTF-8    LC_MESSAGES=C.UTF-8   
+    #>  [7] LC_PAPER=C.UTF-8       LC_NAME=C              LC_ADDRESS=C          
+    #> [10] LC_TELEPHONE=C         LC_MEASUREMENT=C.UTF-8 LC_IDENTIFICATION=C   
     #> 
-    #> time zone: America/New_York
-    #> tzcode source: internal
+    #> time zone: UTC
+    #> tzcode source: system (glibc)
     #> 
     #> attached base packages:
     #> [1] stats     graphics  grDevices utils     datasets  methods   base     
     #> 
     #> other attached packages:
-    #> [1] ggplot2_4.0.3   embedome_0.99.0
+    #> [1] ggplot2_4.0.5   embedome_0.99.0
     #> 
     #> loaded via a namespace (and not attached):
-    #>  [1] sass_0.4.10         generics_0.1.4      lattice_0.22-9     
+    #>  [1] sass_0.5.0          generics_0.1.4      lattice_0.23-1     
     #>  [4] digest_0.6.39       magrittr_2.0.5      evaluate_1.0.5     
-    #>  [7] grid_4.5.2          RColorBrewer_1.1-3  fastmap_1.2.0      
-    #> [10] jsonlite_2.0.0      Matrix_1.7-5        viridisLite_0.4.3  
-    #> [13] scales_1.4.0        Biostrings_2.78.0   codetools_0.2-20   
-    #> [16] textshaping_1.0.5   jquerylib_0.1.4     cli_3.6.6          
-    #> [19] rlang_1.3.0         crayon_1.5.3        XVector_0.50.0     
+    #>  [7] grid_4.6.2          RColorBrewer_1.1-3  fastmap_1.2.0      
+    #> [10] jsonlite_2.0.0      Matrix_1.7-6        viridisLite_0.4.3  
+    #> [13] scales_1.4.0        Biostrings_2.80.2   codetools_0.2-20   
+    #> [16] textshaping_1.1.0   jquerylib_0.1.4     cli_3.6.6          
+    #> [19] rlang_1.3.0         crayon_1.5.3        XVector_0.52.0     
     #> [22] withr_3.0.3         cachem_1.1.0        yaml_2.3.12        
-    #> [25] otel_0.2.0          tools_4.5.2         parallel_4.5.2     
-    #> [28] BiocParallel_1.44.0 dplyr_1.2.1         BiocGenerics_0.56.0
-    #> [31] vctrs_0.7.3         R6_2.6.1            stats4_4.5.2       
-    #> [34] lifecycle_1.0.5     Seqinfo_1.0.0       S4Vectors_0.48.1   
-    #> [37] fs_2.1.0            htmlwidgets_1.6.4   IRanges_2.44.0     
+    #> [25] otel_0.3.0          tools_4.6.2         parallel_4.6.2     
+    #> [28] BiocParallel_1.46.0 dplyr_1.2.1         BiocGenerics_0.58.1
+    #> [31] vctrs_0.7.3         R6_2.6.1            stats4_4.6.2       
+    #> [34] lifecycle_1.0.5     Seqinfo_1.2.0       S4Vectors_0.50.3   
+    #> [37] fs_2.1.0            htmlwidgets_1.6.4   IRanges_2.46.0     
     #> [40] ragg_1.5.2          pkgconfig_2.0.3     desc_1.4.3         
-    #> [43] pkgdown_2.2.0       bslib_0.11.0        pillar_1.11.1      
-    #> [46] gtable_0.3.6        glue_1.8.1          systemfonts_1.3.2  
-    #> [49] xfun_0.58           tibble_3.3.1        tidyselect_1.2.1   
-    #> [52] knitr_1.51          farver_2.1.2        igraph_2.3.1       
-    #> [55] htmltools_0.5.9     labeling_0.4.3      rmarkdown_2.31     
-    #> [58] compiler_4.5.2      S7_0.2.2
+    #> [43] pkgdown_2.2.1       bslib_0.12.0        pillar_1.11.1      
+    #> [46] gtable_0.3.6        glue_1.8.1          systemfonts_1.3.5  
+    #> [49] xfun_0.63           tibble_3.3.1        tidyselect_1.2.1   
+    #> [52] knitr_1.52          farver_2.1.2        igraph_2.3.4       
+    #> [55] htmltools_0.5.9     labeling_0.4.3      rmarkdown_2.32     
+    #> [58] compiler_4.6.2      S7_1.0.1
 
 ## References
 
