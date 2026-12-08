@@ -32,9 +32,6 @@
 #' Hamamsy et al. (2024). Protein remote homology detection and structural
 #' alignment using deep learning. \doi{10.1038/s41587-023-01917-2}.
 #'
-#' @author Yixuan Yang \email{yixuanyang309@icloud.com}
-#'   (\href{https://orcid.org/0009-0003-5064-6512}{ORCID})
-#'
 #' @seealso Source and issue tracker:
 #'   \url{https://github.com/Yixuan39/embedome}
 #'

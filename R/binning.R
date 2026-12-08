@@ -333,16 +333,6 @@ protein_similarity <- function(
     })
 }
 
-.alignment_evalues <- function(ij, seqs, BPPARAM) {
-    if (!nrow(ij)) return(numeric())
-    message("Aligning ", nrow(ij), " protein pairs for their E-values.")
-    pairs <- .pair_chunks(ij, BPPARAM)
-    unlist(
-        BiocParallel::bplapply(pairs, .evalue, seqs = seqs, BPPARAM = BPPARAM),
-        use.names = FALSE
-    )
-}
-
 .alignment_pass <- function(ij, seqs, max_evalue, min_coverage, BPPARAM) {
     if (!nrow(ij)) return(logical())
     message("Aligning ", nrow(ij), " protein pairs for their E-values.")

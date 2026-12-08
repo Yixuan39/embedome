@@ -231,3 +231,35 @@ test_that("plot helpers fail cleanly when Suggests packages are absent", {
     )
     expect_error(plot_tsne(as_proteins(Z)), "Rtsne")
 })
+
+test_that("QC plots cover small-N, overflow-label, 1D-PCoA, and shape-only cases", {
+    expect_error(plot_tsne(as_proteins(Z[1:3, ])), "at least 4")
+    expect_error(plot_tsne(as_proteins(Z[1:6, ]), perplexity = 10), "perplexity")
+
+    # Overflow label collision when both 'other' and '(other)' are top classes
+    n_ov <- 30L
+    Z_ov <- unit(matrix(seq_len(n_ov * 2L), n_ov, 2L,
+        dimnames = list(paste0("p", seq_len(n_ov)), NULL)))
+    top_12 <- c("other", "(other)", paste0("c", 1:10))
+    lbls <- stats::setNames(
+        c(rep(top_12, each = 2L), paste0("rare", 1:6)),
+        rownames(Z_ov)
+    )
+    res_lbl <- .resolve_tsne_labels(lbls, rownames(Z_ov))
+    expect_true("(other)*" %in% levels(res_lbl$label))
+
+    # 2-member bin ordering in plot_bin_similarity
+    S2 <- Matrix::sparseMatrix(
+        i = c(1L, 2L, 1L, 2L), j = c(1L, 2L, 2L, 1L),
+        x = c(1, 1, 0.8, 0.8), dims = c(2L, 2L),
+        dimnames = list(c("p1", "p2"), c("p1", "p2"))
+    )
+    S2 <- Matrix::forceSymmetric(S2)
+    b2 <- bin_proteins(S2)
+    expect_s3_class(plot_bin_similarity(b2, "bin1", S2), "ggplot")
+
+    # Collinear 1D distance matrix and shape-only aesthetics in plot_pcoa
+    D_1d <- stats::dist(c(s1 = 0, s2 = 1, s3 = 3))
+    p_shp <- plot_pcoa(D_1d, shape = c("g1", "g1", "g2"))
+    expect_s3_class(p_shp, "ggplot")
+})

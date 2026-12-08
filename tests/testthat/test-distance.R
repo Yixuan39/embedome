@@ -288,4 +288,30 @@ test_that("sample_mmd accepts a SummarizedExperiment and assay.type", {
     emb_rev <- S4Vectors::mcols(x[rev(rownames(se1))])$embedding
     SummarizedExperiment::rowData(se1)$embedding <- emb_rev
     expect_equal(sample_mmd(se1), sample_mmd(counts, x))
+
+    orig_req <- base::requireNamespace
+    testthat::with_mocked_bindings(
+        requireNamespace = function(package, ...) {
+            if (identical(package, "SummarizedExperiment")) FALSE
+            else orig_req(package, ...)
+        },
+        expect_error(sample_mmd(se1, x), "SummarizedExperiment"),
+        .package = "base"
+    )
+})
+
+test_that("sample_mmd handles non-numeric matrices and >5000-protein subsampling", {
+    ch <- matrix("1", 2, 2, dimnames = list(c("s1", "s2"), c("p1", "p2")))
+    expect_error(sample_mmd(ch, x), "numeric")
+
+    theta <- seq(0, pi / 2, length.out = 5005L)
+    Z_big <- cbind(cos(theta), sin(theta))
+    rownames(Z_big) <- sprintf("p%04d", seq_along(theta))
+    sig <- .default_sigma(Z_big)
+    expect_length(sig, 3L)
+    expect_true(all(is.finite(sig) & sig > 0))
+
+    Z_tiny <- rbind(p1 = c(1, 0), p2 = c(1, 1e-15))
+    Z_tiny <- Z_tiny / sqrt(rowSums(Z_tiny^2))
+    expect_error(.default_sigma(Z_tiny), "distances are zero")
 })

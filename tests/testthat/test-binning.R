@@ -525,3 +525,37 @@ test_that("protein_similarity aligns U and O as X and rejects a gapped x", {
     S4Vectors::metadata(esm_x) <- list(model = "esm2-8m", head = "esm2")
     expect_warning(protein_similarity(esm_x, max_evalue = Inf), "esm2-8m")
 })
+
+test_that("bin_glom covers non-numeric matrices and SummarizedExperiment assay naming", {
+    b <- bin_proteins(S)
+    ch <- matrix("1", 2, ncol(S), dimnames = list(c("s1", "s2"), rownames(S)))
+    expect_error(bin_glom(ch, b), "numeric")
+
+    skip_if_not_installed("SummarizedExperiment")
+    mat <- matrix(1, nrow(S), 2, dimnames = list(rownames(S), c("s1", "s2")))
+    se_named <- SummarizedExperiment::SummarizedExperiment(
+        assays = list(lfq = mat)
+    )
+    out_named <- bin_glom(se_named, b, assay.type = 1L)
+    expect_identical(SummarizedExperiment::assayNames(out_named), "lfq")
+
+    se_unnamed <- SummarizedExperiment::SummarizedExperiment(
+        assays = list(mat)
+    )
+    out_unnamed <- bin_glom(se_unnamed, b, assay.type = 1L)
+    expect_length(SummarizedExperiment::assayNames(out_unnamed), 0L)
+
+    bad_bins <- b
+    bad_bins$representatives <- 1L
+    expect_error(bin_glom(se_named, bad_bins), "bin_proteins")
+
+    orig_req <- base::requireNamespace
+    testthat::with_mocked_bindings(
+        requireNamespace = function(package, ...) {
+            if (identical(package, "SummarizedExperiment")) FALSE
+            else orig_req(package, ...)
+        },
+        expect_error(bin_glom(se_named, b), "SummarizedExperiment"),
+        .package = "base"
+    )
+})

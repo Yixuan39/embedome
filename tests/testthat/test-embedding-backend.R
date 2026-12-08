@@ -266,3 +266,88 @@ test_that(".start_embed_worker preloads libtorch_cpu on Linux and restores env",
     expect_identical(obtained, obtained_before)
     expect_identical(seen_preload, "/other/lib.so")
 })
+
+test_that("platform, cache, progress, and normalisation edge cases are handled", {
+    testthat::with_mocked_bindings(
+        Sys.info = function() c(sysname = "Darwin", machine = "x86_64"),
+        expect_error(.check_platform(), "Intel macOS"),
+        .package = "base"
+    )
+
+    var <- paste0("BASILISK_CUSTOM_PYTHON_",
+        gsub(".", "_", embedome_python, fixed = TRUE))
+    keep <- c(var, "BASILISK_EXTERNAL_DIR", "BASILISK_USE_SYSTEM_DIR", "HF_HOME")
+    old <- Sys.getenv(keep, unset = NA)
+    on.exit({
+        Sys.unsetenv(keep[is.na(old)])
+        if (any(!is.na(old))) do.call(Sys.setenv, as.list(old[!is.na(old)]))
+    }, add = TRUE)
+
+    Sys.unsetenv(c(var, "BASILISK_USE_SYSTEM_DIR"))
+    Sys.setenv(BASILISK_EXTERNAL_DIR = tempfile(), HF_HOME = "/tmp/hf")
+    expect_identical(.hf_cache_dir(), "")
+    Sys.unsetenv("HF_HOME")
+
+    testthat::with_mocked_bindings(
+        uv_run_tool = function(...) stop("no network"),
+        expect_message(.standalone_python(), "falling back to basilisk"),
+        .package = "reticulate"
+    )
+
+    tmp_w <- tempfile()
+    writeLines("weights", tmp_w)
+    good_sha <- digest::digest(tmp_w, algo = "sha256", file = TRUE)
+    removed <- character()
+    testthat::with_mocked_bindings(
+        BiocFileCache = function(...) list(),
+        bfcrpath = function(...) stats::setNames(tmp_w, "BFC1"),
+        bfcremove = function(bfc, rids) removed <<- rids,
+        {
+            expect_equal(
+                unname(.cached_weights(list(url = "u", sha256 = good_sha), "m")),
+                tmp_w
+            )
+            expect_error(
+                .cached_weights(list(url = "u", sha256 = "bad"), "m"),
+                "SHA-256"
+            )
+            expect_identical(removed, "BFC1")
+        },
+        .package = "BiocFileCache"
+    )
+
+    # Progress bar and bare-matrix return path in .run_embed_chunks
+    testthat::with_mocked_bindings(
+        .standalone_python = function(...) invisible(),
+        .start_embed_worker = function(...) NULL,
+        {
+            testthat::with_mocked_bindings(
+                basiliskRun = function(proc, fun, seqs, ...) {
+                    diag(1, length(seqs), 2L)
+                },
+                basiliskStop = function(...) invisible(NULL),
+                {
+                    out <- .run_embed_chunks(
+                        c(a = "MKV", b = "MAL"),
+                        list(spec = list(head = "tmvec2"), weights = "w"),
+                        "cpu", 2L, progress = TRUE
+                    )
+                    expect_equal(dim(out), c(2L, 2L))
+                },
+                .package = "basilisk"
+            )
+        },
+        .package = "embedome"
+    )
+
+    bad_rn <- matrix(c(1, 0, 0, 1), 2, 2, dimnames = list(c("a", "wrong"), NULL))
+    expect_error(
+        .normalize_embeddings(bad_rn, c("a", "b"), 2L, "bad"),
+        "do not match"
+    )
+    nan_z <- matrix(c(1, NaN, 0, 1), 2, 2, dimnames = list(c("a", "b"), NULL))
+    expect_error(
+        .normalize_embeddings(nan_z, c("a", "b"), 2L, "bad"),
+        "zero or non-finite"
+    )
+})

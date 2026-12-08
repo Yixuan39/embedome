@@ -1,9 +1,19 @@
 Package: embedome
 Title: Structure-Aware Protein Distances, Clustering and Beta Diversity
 Version: 0.99.0
-Authors@R: person("Yixuan", "Yang", email = "yixuanyang309@icloud.com",
-    role = c("aut", "cre"),
-    comment = c(ORCID = "0009-0003-5064-6512"))
+Authors@R: c(
+    person("Yixuan", "Yang", email = "yixuanyang309@icloud.com",
+        role = c("aut", "cre"),
+        comment = c(ORCID = "0009-0003-5064-6512")),
+    person("J. Alfredo", "Blakeley-Ruiz",
+        role = "aut",
+        comment = c(ORCID = "0000-0001-7638-5849")),
+    person("Manuel", "Kleiner",
+        role = "aut",
+        comment = c(ORCID = "0000-0001-6904-0287")),
+    person("Benjamin J.", "Callahan",
+        role = "aut",
+        comment = c(ORCID = "0000-0002-8752-117X")))
 Description: Structure-aware protein distances from pretrained protein
     embeddings, with clustering and beta diversity built on them. Embeddings
     are computed by models with frozen weights through a pinned Python

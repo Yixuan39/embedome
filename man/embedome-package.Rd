@@ -45,7 +45,15 @@ Source and issue tracker:
 \url{https://github.com/Yixuan39/embedome}
 }
 \author{
-Yixuan Yang \email{yixuanyang309@icloud.com}
-(\href{https://orcid.org/0009-0003-5064-6512}{ORCID})
+\strong{Maintainer}: Yixuan Yang \email{yixuanyang309@icloud.com} (\href{https://orcid.org/0009-0003-5064-6512}{ORCID})
+
+Authors:
+\itemize{
+  \item Yixuan Yang \email{yixuanyang309@icloud.com} (\href{https://orcid.org/0009-0003-5064-6512}{ORCID})
+  \item J. Alfredo Blakeley-Ruiz (\href{https://orcid.org/0000-0001-7638-5849}{ORCID})
+  \item Manuel Kleiner (\href{https://orcid.org/0000-0001-6904-0287}{ORCID})
+  \item Benjamin J. Callahan (\href{https://orcid.org/0000-0002-8752-117X}{ORCID})
+}
+
 }
 \keyword{internal}

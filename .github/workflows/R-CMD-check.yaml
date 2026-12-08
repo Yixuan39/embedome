@@ -65,6 +65,8 @@ jobs:
 
       - name: Compute test coverage
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && matrix.os == 'ubuntu-latest'
+        env:
+          EMBEDOME_CHECK_MODEL: tmvec2
         run: |
           covr::to_cobertura(covr::package_coverage(), filename = "cobertura.xml")
         shell: Rscript {0}
