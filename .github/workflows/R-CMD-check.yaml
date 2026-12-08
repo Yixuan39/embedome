@@ -16,6 +16,9 @@ permissions:
 
 jobs:
   R-CMD-check:
+    permissions:
+      contents: read
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -35,7 +38,7 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::rcmdcheck, any::covr, bioc::BiocCheck, local::.
+          extra-packages: any::rcmdcheck, any::covr, any::xml2, bioc::BiocCheck, local::.
           needs: check
 
       - name: BiocCheck (Linux)
@@ -60,13 +63,20 @@ jobs:
           testthat::test_package("embedome", filter = "embed-model", stop_on_failure = TRUE)
         shell: Rscript {0}
 
-      - name: Test coverage
-        if: github.event_name == 'push' && matrix.os == 'ubuntu-latest'
-        continue-on-error: true
-        run: covr::codecov()
+      - name: Compute test coverage
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && matrix.os == 'ubuntu-latest'
+        run: |
+          covr::to_cobertura(covr::package_coverage(), filename = "cobertura.xml")
         shell: Rscript {0}
-        env:
-          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+      - name: Upload test coverage to Codecov
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && matrix.os == 'ubuntu-latest'
+        uses: codecov/codecov-action@v5
+        continue-on-error: true
+        with:
+          files: ./cobertura.xml
+          token: ${{ secrets.CODECOV_TOKEN }}
+          use_oidc: ${{ secrets.CODECOV_TOKEN == '' }}
 
   site:
     # Builds the complete pkgdown documentation and benchmark site on gh-pages,

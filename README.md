@@ -1,7 +1,10 @@
 # embedome <a href="https://yixuan39.github.io/embedome/"><img src="man/figures/logo.png" align="right" height="138" alt="embedome website" /></a>
 
+<!-- badges: start -->
 [![R-CMD-check](https://github.com/Yixuan39/embedome/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/Yixuan39/embedome/actions/workflows/R-CMD-check.yaml)
-[![Codecov test coverage](https://codecov.io/gh/Yixuan39/embedome/branch/main/graph/badge.svg)](https://codecov.io/gh/Yixuan39/embedome)
+[![Codecov test coverage](https://codecov.io/gh/Yixuan39/embedome/graph/badge.svg?branch=main)](https://app.codecov.io/gh/Yixuan39/embedome)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+<!-- badges: end -->
 
 **Embedded omics: pairing protein representations with sample abundances**
 
