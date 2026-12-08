@@ -1,11 +1,12 @@
 ---
 title: "Case study"
 subtitle: "Mouse gut metaproteomes across a dietary-protein series"
+description: >
+  End-to-end metaproteomic beta diversity, catalog quality control, protein
+  binning, and limma-voom differential abundance across mouse dietary-protein
+  interventions.
 bibliography: references.bib
 link-citations: true
-output:
-  html_document:
-    code_folding: show
 ---
 
 ```{r setup, include = FALSE}
@@ -13,6 +14,23 @@ knitr::opts_chunk$set(
     collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
     message = FALSE, warning = FALSE
 )
+knitr::opts_hooks$set(fold_code = function(options) {
+    if (isTRUE(options$fold_code)) {
+        if (!identical(options$results, "hide")) options$results <- "hold"
+        if (!identical(options$fig.show, "hide")) options$fig.show <- "hold"
+    }
+    options
+})
+old_source_hook <- knitr::knit_hooks$get("source")
+knitr::knit_hooks$set(source = function(x, options) {
+    out <- old_source_hook(x, options)
+    if (isTRUE(options$fold_code)) {
+        paste0("\n<details class=\"code-fold\"><summary>Show code</summary>\n\n",
+               out, "\n\n</details>\n")
+    } else {
+        out
+    }
+})
 ```
 
 This page runs the `embedome` workflow on a published metaproteome: beta
@@ -210,7 +228,7 @@ ggplot(res[order(res$q < 0.05), ], aes(AveExpr, LFC, colour = q < 0.05)) +
     theme_minimal()
 ```
 
-```{r summarise, class.source = "fold-hide"}
+```{r summarise, fold_code = TRUE}
 summarise_labels <- function(v) {
     n <- length(v)
     v <- v[!is.na(v)]
@@ -242,7 +260,7 @@ gh92 <- names(which.max(table(bins$membership[grepl("GH92", ann_yc$cazy)])))
 
 Top bins enriched on **yeast** and on **casein**:
 
-```{r tables, class.source = "fold-hide"}
+```{r tables, fold_code = TRUE}
 knitr::kable(bin_table(head(up_yeast, 8)), caption = "Higher on Yeast")
 knitr::kable(bin_table(head(up_casein, 8)), caption = "Higher on Casein")
 ```
@@ -273,7 +291,7 @@ plot_bin_similarity(bins, shown[["Yeast"]], S)
 plot_bin_similarity(bins, shown[["Casein"]], S)
 ```
 
-```{r session, class.source = "fold-hide"}
+```{r session, fold_code = TRUE}
 sessionInfo()
 ```
 

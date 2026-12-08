@@ -1,0 +1,137 @@
+# Embed protein sequences with TM-Vec 2, TM-Vec, or ESM-2
+
+Computes protein representations in a version-pinned Python environment,
+supporting structure-calibrated TM-Vec 2 / TM-Vec embeddings (`"tmvec2"`
+default and high-capacity `"tmvec"`, whose row cosine similarity
+predicts structural TM-score) and mean-pooled ESM-2 sequence language
+model embeddings (`"esm2-8m"`, `"esm2-150m"`, `"esm2-650m"`, capturing
+sequence-level evolutionary similarity for
+[`sample_mmd()`](https://yixuan39.github.io/embedome/reference/sample_mmd.md)).
+
+## Usage
+
+``` r
+embed_proteins(
+    seqs,
+    model = "tmvec2",
+    device = c("auto", "mps", "cuda", "cpu"),
+    batch_size = 16L,
+    progress = interactive()
+)
+```
+
+## Arguments
+
+- seqs:
+
+  Named character vector or `AAStringSet` of amino-acid sequences,
+  **or** a path to a FASTA file (see
+  [`read_fasta()`](https://yixuan39.github.io/embedome/reference/read_fasta.md)).
+  Names must be unique, non-missing and non-empty. A terminal stop `*`
+  is removed; gaps, whitespace, internal stops, non-standard letters
+  like `J`, empty sequences, and missing values are rejected.
+
+- model:
+
+  A key from
+  [`known_models()`](https://yixuan39.github.io/embedome/reference/known_models.md):
+  structure-calibrated `"tmvec2"` (default, Lobster-24M + TM-Vec 2, ~210
+  MB) or `"tmvec"` (ProtT5-XL + TM-Vec, ~10.9 GB) for both
+  [`sample_mmd()`](https://yixuan39.github.io/embedome/reference/sample_mmd.md)
+  and
+  [`protein_similarity()`](https://yixuan39.github.io/embedome/reference/protein_similarity.md);
+  or an ESM-2 sequence language model (`"esm2-8m"`, `"esm2-150m"`,
+  `"esm2-650m"`) for sequence-level beta diversity in
+  [`sample_mmd()`](https://yixuan39.github.io/embedome/reference/sample_mmd.md).
+
+- device:
+
+  `"auto"` picks CUDA, then MPS, then CPU. An explicit `"mps"`, `"cuda"`
+  or `"cpu"` errors if unavailable rather than falling back. A device
+  too small for the catalog is not an error: batches that exhaust device
+  memory are split and retried, and a model or single sequence that
+  still does not fit is embedded on the CPU with a warning.
+
+- batch_size:
+
+  Maximum number of sequences per model batch, a positive integer. A
+  throughput knob, not a correctness one: lower it to reduce peak memory
+  when sharing a device with other processes.
+
+- progress:
+
+  Show a progress bar (default: in interactive sessions only).
+
+## Value
+
+An `AAStringSet` of the sequences, named by accession, with one
+unit-norm embedding row per protein in the matrix `mcols(x)$embedding`
+and model provenance recorded in `metadata(x)`. Existing `mcols()`
+columns on an `AAStringSet` input are preserved. To use embeddings from
+another model, build the same object:
+`x <- Biostrings::AAStringSet(seqs)` then
+`S4Vectors::mcols(x)$embedding <- Z` (if `Z` has rownames, they are
+validated and aligned against `names(x)`).
+
+## Details
+
+Python, conda and git do not need to be installed. On the first call a
+standalone Python (`3.11.9`) is downloaded with `uv` (through
+`reticulate`) and `basilisk` installs the pinned packages, torch
+included, into a private environment on Linux, Apple Silicon macOS, or
+Windows (note: PyTorch \>= 2.3 does not ship Intel macOS wheels, and
+default PyPI Windows torch wheels are CPU-only): up to a few GB, an
+internet connection, and several minutes, once. Later calls reuse it,
+offline. The Python backend runs in an isolated `basilisk` worker
+process so all model and accelerator memory is released when
+`embed_proteins()` returns. Model weights are cached under
+`tools::R_user_dir("embedome", "cache")` by default (respecting
+`HF_HUB_CACHE`, `HUGGINGFACE_HUB_CACHE`, or `HF_HOME` when set).
+HuggingFace weights and tokenizers are pinned to commit revisions, and
+Figshare weights are checked against a SHA-256 digest. Floating-point
+differences can still occur across devices and numerical libraries.
+
+Every sequence is embedded whole and returned in input order: nothing is
+truncated, subset, or silently dropped, and no length limit is imposed
+(all registered architectures use rotary or relative positional
+encodings that run on full-length multi-domain proteins; note that
+structural heads were trained on crops up to `training_max_length`).
+Sequences are sorted by length internally before batching to reduce
+padding and peak memory, then restored to input order. A sequence too
+large for device memory even in a batch of its own is embedded on the
+CPU with a warning; only running out of CPU memory is an error. Batches
+are capped at `batch_size` sequences (and an internal padded-token
+limit); a batch that still exceeds device memory is split and retried
+automatically.
+
+## References
+
+Keluskar et al. (2026). TM-Vec 2: Accelerated Protein Homology Detection
+for Structural Similarity. bioRxiv.
+[doi:10.64898/2026.02.05.704073](https://doi.org/10.64898/2026.02.05.704073)
+.
+
+Hamamsy et al. (2024). Protein remote homology detection and structural
+alignment using deep learning. Nature Biotechnology.
+[doi:10.1038/s41587-023-01917-2](https://doi.org/10.1038/s41587-023-01917-2)
+.
+
+Lin et al. (2023). Evolutionary-scale prediction of atomic-level protein
+structure with a language model. Science 379, 1123-1130.
+[doi:10.1126/science.ade2574](https://doi.org/10.1126/science.ade2574) .
+
+## Examples
+
+``` r
+# \donttest{
+# Not run by R CMD check: the first call installs the Python environment
+# and downloads the Lobster-24M backbone and TM-Vec 2 head weights.
+seqs <- c(
+    p1 = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+    p2 = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVE"
+)
+x <- embed_proteins(seqs)
+dim(S4Vectors::mcols(x)$embedding)
+#> [1]   2 512
+# }
+```

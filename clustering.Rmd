@@ -1,18 +1,36 @@
 ---
 title: "Clustering benchmark"
 subtitle: "Remote homology, paralogous superfamilies and multi-domain chaining"
+description: >
+  Leiden protein binning benchmark comparing embedome against MMseqs2 30%
+  clusters, E-value graphs, and alignment-free TM-Vec graphs across NCBI COG
+  2024, CATH v4.3 FunFams, and Swiss-Prot EC4.
 bibliography: references.bib
 link-citations: true
-output:
-  html_document:
-    code_folding: hide
 ---
 
 ```{r setup, include = FALSE}
 knitr::opts_chunk$set(
     collapse = TRUE, comment = "#>", fig.width = 7.2, fig.height = 5.6,
-    message = FALSE, warning = FALSE
+    message = FALSE, warning = FALSE, fold_code = TRUE
 )
+knitr::opts_hooks$set(fold_code = function(options) {
+    if (isTRUE(options$fold_code)) {
+        if (!identical(options$results, "hide")) options$results <- "hold"
+        if (!identical(options$fig.show, "hide")) options$fig.show <- "hold"
+    }
+    options
+})
+old_source_hook <- knitr::knit_hooks$get("source")
+knitr::knit_hooks$set(source = function(x, options) {
+    out <- old_source_hook(x, options)
+    if (isTRUE(options$fold_code)) {
+        paste0("\n<details class=\"code-fold\"><summary>Show code</summary>\n\n",
+               out, "\n\n</details>\n")
+    } else {
+        out
+    }
+})
 ```
 
 For sample-level beta diversity, `sample_mmd()` works directly on continuous

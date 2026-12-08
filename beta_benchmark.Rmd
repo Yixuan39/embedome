@@ -1,18 +1,36 @@
 ---
 title: "Beta diversity benchmark"
 subtitle: "Detection power and null calibration of sample_mmd() on remote homologs"
+description: >
+  Statistical power across perturbation shares and Type-I error calibration of
+  sample_mmd() (TM-Vec 2, TM-Vec, and ESM-2) against sequence-cluster and
+  embedome-bin Bray-Curtis across NCBI COG 2024, CATH v4.3, and Swiss-Prot EC4.
 bibliography: references.bib
 link-citations: true
-output:
-  html_document:
-    code_folding: hide
 ---
 
 ```{r setup, include = FALSE}
 knitr::opts_chunk$set(
     collapse = TRUE, comment = "#>", fig.width = 10, fig.height = 4.3,
-    message = FALSE, warning = FALSE
+    message = FALSE, warning = FALSE, fold_code = TRUE
 )
+knitr::opts_hooks$set(fold_code = function(options) {
+    if (isTRUE(options$fold_code)) {
+        if (!identical(options$results, "hide")) options$results <- "hold"
+        if (!identical(options$fig.show, "hide")) options$fig.show <- "hold"
+    }
+    options
+})
+old_source_hook <- knitr::knit_hooks$get("source")
+knitr::knit_hooks$set(source = function(x, options) {
+    out <- old_source_hook(x, options)
+    if (isTRUE(options$fold_code)) {
+        paste0("\n<details class=\"code-fold\"><summary>Show code</summary>\n\n",
+               out, "\n\n</details>\n")
+    } else {
+        out
+    }
+})
 ```
 
 `sample_mmd()` compares samples as abundance-weighted distributions over protein
