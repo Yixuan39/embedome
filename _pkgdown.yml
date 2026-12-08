@@ -25,9 +25,9 @@ reference:
       - embed_proteins
       - known_models
 
-  - title: Sample beta diversity
+  - title: Sample-level distance
     desc: >
-      Compare metaproteomes as power-weighted distributions in embedding space
+      Compare samples as power-weighted distributions in embedding space
       using maximum mean discrepancy (MMD).
     contents:
       - sample_mmd

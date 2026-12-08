@@ -445,8 +445,10 @@ plot_pcoa <- function(D, color = NULL, shape = NULL, hull = TRUE) {
 #'   (and `group_var` when supplied). Needs the `ggplot2` package.
 #' @examples
 #' data(simulate_cog, package = "embedome")
+#' role <- simulate_cog$annotation$role
+#' grp <- ifelse(role == "background", "background", "enriched COG")
 #' if (requireNamespace("ggplot2", quietly = TRUE)) {
-#'     plot_embedding_qc(simulate_cog$proteins)
+#'     plot_embedding_qc(simulate_cog$proteins, min_sim = 0.5, group = grp)
 #' }
 #' @export
 plot_embedding_qc <- function(x, min_sim = 0.5, group = NULL) {

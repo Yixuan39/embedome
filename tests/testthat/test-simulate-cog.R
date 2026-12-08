@@ -8,6 +8,10 @@ test_that("simulate_cog is symmetric, aligned and matches its two-COG design", {
     expect_identical(colnames(x$counts), ids)
     expect_identical(rownames(x$counts), x$samples$sample)
     expect_type(x$counts, "integer")
+    expect_identical(colnames(x$lfq), ids)
+    expect_identical(rownames(x$lfq), x$samples$sample)
+    expect_type(x$lfq, "double")
+    expect_true(all(is.finite(x$lfq) & x$lfq >= 0))
     expect_identical(S4Vectors::metadata(x$proteins)$model, "tmvec2")
     expect_identical(x$provenance$model, "embed_proteins(model = 'tmvec2')")
 

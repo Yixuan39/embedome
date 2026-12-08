@@ -20,7 +20,8 @@ MMseqs2 hit (E <= 1e-3, 80% coverage) to any of the 20 treatment proteins.
 
 `inst/scripts/make_simulate_cog.R` adds default TM-Vec 2 embeddings from
 `embed_proteins(model = "tmvec2")` (rounded to 4 decimals, preserving model
-provenance in `metadata(simulate_cog$proteins)`) and writes
+provenance in `metadata(simulate_cog$proteins)`), derives the paired linear
+label-free intensity matrix `simulate_cog$lfq` (seed `20261114`), and writes
 `data/simulate_cog.rda` and `inst/extdata/simulate_cog.fasta`. Design, model
 revisions, seeds and session info are recorded in `simulate_cog$provenance`.
 

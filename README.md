@@ -18,7 +18,8 @@ structural or sequence representation space for two independent tasks:
   structure-calibrated **TM-Vec 2 / TM-Vec** (`"tmvec2"` default over
   Lobster-24M, ~210 MB; `"tmvec"` over ProtT5-XL, ~10.9 GB) or
   sequence-evolutionary **ESM-2** (`"esm2-8m"`, `"esm2-150m"`, `"esm2-650m"`, a
-  tree-free metaproteomic counterpart to Generalized/Weighted UniFrac).
+  tree-free evolutionary sample distance analogous to Generalized/Weighted
+  UniFrac in metaproteomics).
 - **Grouping proteins (`protein_similarity()`, `bin_proteins()`, `bin_glom()`)**:
   screens candidate pairs by predicted TM-score (`min_sim = 0.5`) and length
   compatibility (`min_length_ratio = 0.5`), verifies local-alignment
@@ -48,7 +49,7 @@ BiocManager::install("Yixuan39/embedome", dependencies = TRUE)
 library(embedome)
 proteins <- embed_proteins("proteins.fasta") # default model: "tmvec2"
 
-# 1. Structure-aware beta diversity
+# 1. Sample-level distance
 D <- sample_mmd(counts, proteins)
 vegan::adonis2(D ~ group, data = samples)
 plot_pcoa(D, color = samples$group)

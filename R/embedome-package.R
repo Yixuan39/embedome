@@ -14,12 +14,13 @@
 #' the pairwise similarities inside one bin, and [plot_pcoa()] plots principal
 #' coordinates of sample distances.
 #'
-#' [sample_mmd()] is the beta-diversity side: it represents each sample as a
-#' weighted distribution over the same embeddings and compares samples by
-#' maximum mean discrepancy under a multi-scale Gaussian kernel, accepting
-#' either a sample-by-protein matrix or a `SummarizedExperiment`.
+#' [sample_mmd()] computes sample-level distances (e.g. beta diversity in
+#' metaproteomics): it represents each sample as a weighted distribution over
+#' the same embeddings and compares samples by maximum mean discrepancy under a
+#' multi-scale Gaussian kernel, accepting either a sample-by-protein matrix or
+#' a `SummarizedExperiment`.
 #'
-#' See `vignette("embedome")` for beta diversity, protein bins and
+#' See `vignette("embedome")` for sample-level comparison, protein bins and
 #' differential abundance.
 #'
 #' @references Gretton et al. (2012). A Kernel Two-Sample Test. JMLR 13,
@@ -63,11 +64,13 @@ NULL
 #' `data(simulate_cog, package = "embedome")`; the sequences alone are in
 #' `system.file("extdata", "simulate_cog.fasta", package = "embedome")`.
 #'
-#' @format A list of five elements:
+#' @format A list of six elements:
 #' - `proteins`: `AAStringSet` of the sequences, with TM-Vec 2
 #'   embeddings rounded to 4 decimals in `mcols(proteins)$embedding`
 #'   (120 x 512) and model provenance in `metadata(proteins)`.
-#' - `counts`: integer matrix, 20 samples x 120 proteins.
+#' - `counts`: integer matrix, 20 samples x 120 proteins (spectral counts).
+#' - `lfq`: numeric matrix, 20 samples x 120 proteins of linear label-free
+#'   intensities (`0` when undetected).
 #' - `samples`: data frame with `sample`, `group` (`"A"` or `"B"`),
 #'   `spiked_role` (`"GrpE"` or `"TpiA"`), and `spiked_protein`.
 #' - `annotation`: data frame, one row per protein: `protein`

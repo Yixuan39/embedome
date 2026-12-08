@@ -21,12 +21,13 @@ a catalog, \code{\link[=plot_tsne]{plot_tsne()}} maps the embeddings, \code{\lin
 the pairwise similarities inside one bin, and \code{\link[=plot_pcoa]{plot_pcoa()}} plots principal
 coordinates of sample distances.
 
-\code{\link[=sample_mmd]{sample_mmd()}} is the beta-diversity side: it represents each sample as a
-weighted distribution over the same embeddings and compares samples by
-maximum mean discrepancy under a multi-scale Gaussian kernel, accepting
-either a sample-by-protein matrix or a \code{SummarizedExperiment}.
+\code{\link[=sample_mmd]{sample_mmd()}} computes sample-level distances (e.g. beta diversity in
+metaproteomics): it represents each sample as a weighted distribution over
+the same embeddings and compares samples by maximum mean discrepancy under a
+multi-scale Gaussian kernel, accepting either a sample-by-protein matrix or
+a \code{SummarizedExperiment}.
 
-See \code{vignette("embedome")} for beta diversity, protein bins and
+See \code{vignette("embedome")} for sample-level comparison, protein bins and
 differential abundance.
 }
 \references{

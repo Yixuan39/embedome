@@ -1,12 +1,12 @@
 ---
-title: "Structure-aware beta diversity and protein bins with embedome"
+title: "Sample-level comparison and protein bins with embedome"
 author: "Yixuan Yang"
 package: embedome
 output:
   BiocStyle::html_document:
     toc_float: true
 vignette: >
-  %\VignetteIndexEntry{Structure-aware beta diversity and protein bins}
+  %\VignetteIndexEntry{Sample-level comparison and protein bins}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -17,61 +17,28 @@ knitr::opts_chunk$set(
 )
 ```
 
-# Introduction
+# Setup and data
 
-Metaproteomes are usually compared by accession: Bray-Curtis, or a test per
-protein, treats two different proteins as unrelated even when they share fold
-and function. Proteins of one function in different organisms are often too
-far apart in sequence for sequence clustering to join them. `embedome` compares
-proteins by their representations from TM-Vec 2 / TM-Vec: the TM-score measures
-structural similarity between two proteins from 0 to 1 (above ~0.5 they
-generally share a fold), and TM-Vec 2 is trained so that the cosine similarity
-of two embeddings predicts their TM-score directly from sequence.
+Standard proteomics workflows compare proteins by exact accession ID, treating
+distinct accessions as unrelated even when they share fold and function across
+organisms or strains. `embedome` pairs sample abundances with pretrained protein
+embeddings for two tasks:
 
-The embeddings serve two tasks that do not depend on each other:
+- **Sample-level comparison** (`sample_mmd()`): compares samples directly as
+  power-weighted distributions in embedding space (e.g. beta diversity in
+  metaproteomics), requiring neither sequence alignments nor clustering.
+- **Protein bins** (`protein_similarity()`, `bin_proteins()`, `bin_glom()`):
+  groups structurally homologous proteins by Leiden clustering and aggregates
+  linear abundances within bins for differential abundance testing.
 
-- **protein bins**: `protein_similarity()` and `bin_proteins()` group
-  structurally homologous proteins by Leiden clustering. This needs only the
-  proteins and their embeddings, not a count table or any sample;
-- **beta diversity**: `sample_mmd()` computes a sample-by-sample distance, the
-  maximum mean discrepancy (MMD) between power-weighted distributions over the
-  embeddings. This needs no alignments and no bins.
-
-`bin_glom()` then aggregates a count or linear intensity table (or
-`SummarizedExperiment`) within bins so `limma` can test functional bins instead
-of single accessions (`limma-voom` for spectral counts; `limma-trend` for LFQ
-intensities).
-
-## Symmetric simulated data
-
-`simulate_cog` is a symmetric two-group simulated metaproteome built from the
-NCBI COG 2024 release (Galperin et al. 2025) so that ground truth is known
-with symmetric expected richness and abundance structure. Twenty samples — ten
-in group A and ten in group B — share the same 100 background proteins drawn at
-random from other COGs (`95%` of expected abundance). What differs is which
-functional family makes up the remaining `5%`:
-
-- each **group-A** sample carries its own **GrpE** protein (`COG0576`, HSP-70
-  nucleotide exchange factor), drawn from ten *different* 30%-identity MMseqs2
-  clusters;
-- each **group-B** sample carries its own **TpiA** protein (`COG0149`,
-  triosephosphate isomerase), also drawn from ten *different* 30%-identity
-  MMseqs2 clusters.
-
-Both groups therefore share the same expected richness (100 shared background
-proteins plus 1 sample-private homolog at 5% expected abundance), and no
-protein or 30%-identity sequence cluster appears in more than one treatment
-sample. Accession-level methods see 20 unrelated singletons; structure-aware
-methods recognise two distinct 10-member functional families.
-
-| Design | Value |
-| --- | --- |
-| Samples | 20: 10 in group A, 10 in group B |
-| Background | 100 proteins from other COGs, shared (`95%` abundance) |
-| Group A enrichment | 10 GrpE proteins (`COG0576`), one per sample (`5%`) |
-| Group B enrichment | 10 TpiA proteins (`COG0149`), one per sample (`5%`) |
-| Remote homology | 20 distinct MMseqs2 30%-identity clusters |
-| Counts | negative binomial around depth 20,000 |
+`data(simulate_cog)` simulates 20 samples (`10` Group A, `10` Group B) over 120
+prokaryotic proteins from NCBI COG 2024: 100 shared background proteins, 10
+**GrpE** homologs (`COG0576`, enriched in Group A), and 10 **TpiA** homologs
+(`COG0149`, enriched in Group B). Every homolog is drawn from a distinct `<30%`
+sequence-identity MMseqs2 cluster, and each sample carries its own enriched
+accession (`~6%` of linear LFQ signal; 4 of 10 opposite-group samples detect a
+distinct homolog at 12-fold lower baseline intensity), leaving accession-level
+comparisons without cross-sample replication.
 
 ```{r install, eval = FALSE}
 if (!requireNamespace("BiocManager", quietly = TRUE)) {
@@ -80,83 +47,71 @@ if (!requireNamespace("BiocManager", quietly = TRUE)) {
 BiocManager::install("embedome", dependencies = TRUE)
 ```
 
-```{r libs, message = FALSE}
+On real data, validate and embed a FASTA catalog with `embed_proteins()` (default
+structure-calibrated `"tmvec2"` model, ~210 MB; see `?known_models` and
+`?read_fasta`). Here we load the precomputed embeddings and linear LFQ matrix
+from `simulate_cog` (`sample_mmd()` and `bin_glom()` also accept a
+`SummarizedExperiment`):
+
+```{r inputs, message = FALSE}
 library(embedome)
 library(vegan)
 library(ggplot2)
 library(limma)
+
+# From FASTA: proteins <- embed_proteins("proteins.fasta")
 data(simulate_cog, package = "embedome")
-```
-
-# Inputs
-
-A real analysis starts from a protein FASTA file, an abundance matrix, and
-sample metadata (`sample_mmd()` and `bin_glom()` also accept a
-`SummarizedExperiment` directly).
-
-## Proteins and their embeddings
-
-`read_fasta()` validates an amino-acid FASTA file (taking IDs from the first
-whitespace-delimited header token, uppercasing sequences, stripping terminal
-stops, and rejecting gaps or model-incompatible letters), and
-`embed_proteins()` returns an `AAStringSet` with unit-norm embeddings in
-`mcols(proteins)$embedding`. `known_models()` lists two representation
-families:
-
-- **Structure-calibrated models** (`"tmvec2"` default over Lobster-24M,
-  ~210 MB; high-capacity `"tmvec"` over ProtT5-XL, ~10.9 GB), whose cosine
-  similarity predicts structural TM-score for both `sample_mmd()` and
-  `protein_similarity()`;
-- **Sequence evolutionary models** (`"esm2-8m"`, `"esm2-150m"`, `"esm2-650m"`),
-  mean-pooled ESM-2 protein language models that give `sample_mmd()` a
-  tree-free evolutionary beta-diversity metric across whole metaproteomes
-  (analogous to Generalized/Weighted UniFrac without requiring a universal
-  phylogenetic tree).
-
-```{r embed}
-fasta <- system.file("extdata", "simulate_cog.fasta", package = "embedome")
-seqs <- read_fasta(fasta)
-length(seqs)
-head(names(seqs), 3)
-
-# not run: downloads the Python environment and weights (~210 MB) on first use
-# proteins <- embed_proteins(fasta) # default model = "tmvec2"
-proteins <- simulate_cog$proteins
-proteins
-dim(S4Vectors::mcols(proteins)$embedding)
-S4Vectors::metadata(proteins)$model
-```
-
-`plot_embedding_qc()` inspects each protein's nearest-neighbour cosine
-similarity in blocks of 2,048 proteins relative to the `min_sim = 0.5`
-same-fold threshold:
-
-```{r qc-embed, fig.width = 6, fig.height = 3.5}
+proteins   <- simulate_cog$proteins
+lfq        <- simulate_cog$lfq
+samples    <- simulate_cog$samples
 annotation <- simulate_cog$annotation
-grp_label <- ifelse(
-    annotation$role == "background", "background", annotation$role
-)
-plot_embedding_qc(proteins, min_sim = 0.5, group = grp_label)
+c(samples = nrow(lfq), proteins = ncol(lfq))
 ```
 
-## Counts, sample metadata and ground-truth annotation
+# Sample-level comparison
 
-```{r inputs}
-counts <- simulate_cog$counts
-samples <- simulate_cog$samples
-counts[1:3, 1:4]
-head(samples, 3)
-table(annotation$role)
+`sample_mmd()` represents each sample as a power-weighted distribution over
+unit-norm embeddings (default `alpha = 0.5` square-root weighting) under a
+three-scale Gaussian kernel (`?sample_mmd`). We compare it directly against
+protein-level Bray-Curtis on relative intensities:
+
+```{r distances}
+D <- list(
+    MMD = sample_mmd(lfq, proteins),
+    `Bray-Curtis (protein)` = vegdist(lfq / rowSums(lfq), "bray")
+)
+
+dist_stats <- t(vapply(D, function(d) {
+    set.seed(1)
+    ad <- adonis2(d ~ group, data = samples)
+    c(R2 = ad$R2[1], p = ad$`Pr(>F)`[1])
+}, numeric(2)))
+knitr::kable(dist_stats, digits = 3)
+```
+
+Protein-level Bray-Curtis misses the group shift
+($R^2 =$ `r sprintf("%.3f", dist_stats["Bray-Curtis (protein)", "R2"])`,
+$p =$ `r sprintf("%.3f", dist_stats["Bray-Curtis (protein)", "p"])`) because
+each sample carries a different homolog accession, whereas `sample_mmd()`
+separates Group A and Group B without alignments or binning
+($R^2 =$ `r sprintf("%.3f", dist_stats["MMD", "R2"])`,
+$p =$ `r sprintf("%.3f", dist_stats["MMD", "p"])`):
+
+```{r pcoa, fig.width = 4.6, fig.height = 3.6, fig.show = "hold", out.width = "49%"}
+plot_pcoa(D$MMD, color = samples$group) + ggtitle("MMD")
+plot_pcoa(D[["Bray-Curtis (protein)"]], color = samples$group) +
+    ggtitle("Bray-Curtis (protein)")
 ```
 
 # Protein bins
 
-`protein_similarity()` builds the sparse graph that `bin_proteins()` clusters.
-It screens candidate pairs for shared fold (`min_sim = 0.5`) and compatible
-length (`min_length_ratio = 0.5`), aligns only those candidates locally
-(`max_evalue = 0.01`, bidirectional sequence coverage `min_coverage = 0.25`),
-and weights passing edges by topological overlap times predicted TM-score.
-`bin_proteins()` partitions the graph with Leiden (set a seed for exact
+To identify which protein families drive the sample-level difference,
+`protein_similarity()` screens candidate pairs for shared fold (`min_sim = 0.5`)
+and compatible length (`min_length_ratio = 0.5`), verifies local alignment
+significance and bidirectional sequence coverage (`max_evalue = 0.01`,
+`min_coverage = 0.25`; parallelisable via `BPPARAM`), and weights surviving
+edges by topological overlap times similarity. `bin_proteins()` partitions the
+sparse graph with Leiden (`resolution = 0.05`; set a seed for exact
 reproducibility):
 
 ```{r bins, message = FALSE}
@@ -167,187 +122,17 @@ bins$graph
 table(size = lengths(bins$clusters))
 ```
 
-Scoring the bins against the held-out `GrpE` and `TpiA` labels shows whether
-each 10-protein `<30%`-identity family is recovered without contamination from
-background proteins:
+# Differential abundance with `limma-trend`
 
-```{r scores}
-score_role <- function(r) {
-    ids <- annotation$protein[annotation$role == r]
-    b <- names(which.max(table(bins$membership[ids])))
-    c(
-        bin = b,
-        coherence = round(mean(bins$membership[ids] == b), 3),
-        purity = round(mean(bins$clusters[[b]] %in% ids), 3)
-    )
-}
-rbind(GrpE = score_role("GrpE"), TpiA = score_role("TpiA"))
-```
-
-Both remote-homolog families (`GrpE` and `TpiA`) are recovered as pure bins.
-`plot_bin_similarity()` combines the pairwise edge heatmap with the
-average-linkage dendrogram above it (colouring missing edges in light grey) so
-weakly attached outliers or merged sub-clades are immediately visible:
-
-```{r bin-plot, fig.width = 6.6, fig.height = 5.8}
-grpe_bin <- score_role("GrpE")[["bin"]]
-tpia_bin <- score_role("TpiA")[["bin"]]
-plot_bin_similarity(bins, grpe_bin, S)
-```
-
-# Beta diversity
-
-Three sample distances are compared on the same count table: `sample_mmd()`
-(default `alpha = 0.5` square-root power weighting, three-scale Gaussian
-kernel), protein-level Bray-Curtis, and bin-level Bray-Curtis:
-
-```{r distances}
-relative <- counts / rowSums(counts)
-D <- list(
-    MMD = sample_mmd(counts, proteins),
-    `Bray-Curtis (protein)` = vegdist(relative, "bray"),
-    `Bray-Curtis (bins)` = vegdist(bin_glom(relative, bins), "bray")
-)
-```
-
-## PERMANOVA
-
-```{r permanova}
-beta_stats <- t(vapply(D, function(d) {
-    set.seed(1)
-    ad <- adonis2(d ~ group, data = samples)
-    c(R2 = ad$R2[1], p = ad$`Pr(>F)`[1])
-}, numeric(2)))
-knitr::kable(beta_stats, digits = 3)
-```
-
-Protein-level Bray-Curtis misses the functional contrast completely
-($R^2 =$ `r sprintf("%.3f", beta_stats["Bray-Curtis (protein)", "R2"])`,
-$p =$ `r sprintf("%.3f", beta_stats["Bray-Curtis (protein)", "p"])`),
-treating all 20 spiked homologs as unrelated singletons. Both `sample_mmd()`
-($R^2 =$ `r sprintf("%.3f", beta_stats["MMD", "R2"])`,
-$p =$ `r sprintf("%.3f", beta_stats["MMD", "p"])`, without alignments or
-clustering) and `Bray-Curtis (bins)`
-($R^2 =$ `r sprintf("%.3f", beta_stats["Bray-Curtis (bins)", "R2"])`,
-$p =$ `r sprintf("%.3f", beta_stats["Bray-Curtis (bins)", "p"])`)
-separate the two groups cleanly.
-
-## Principal coordinates
-
-`plot_pcoa()` computes classical principal coordinates, reports the percentage
-of positive eigenvalue variance on each axis, and outlines groups by their
-convex hulls:
-
-```{r pcoa, fig.width = 9, fig.height = 3.4}
-panels <- lapply(names(D), function(k) {
-    p <- plot_pcoa(D[[k]], color = samples$group)
-    lbl <- paste0(k, "\n", p$labels$x, ", ", p$labels$y)
-    transform(p$data, distance = lbl)
-})
-pcoa_df <- do.call(rbind, panels)
-pcoa_df$distance <- factor(pcoa_df$distance, unique(pcoa_df$distance))
-hull <- do.call(rbind, lapply(split(pcoa_df, ~ distance + label), function(d) {
-    d[chull(d$PCo1, d$PCo2), ]
-}))
-ggplot(pcoa_df, aes(PCo1, PCo2, colour = label)) +
-    geom_point(size = 2) +
-    geom_polygon(data = hull, fill = NA) +
-    facet_wrap(~distance, scales = "free") +
-    labs(x = "PCo1", y = "PCo2", colour = "Group") +
-    theme_minimal()
-```
-
-# Differential abundance with `limma`
-
-`bin_glom()` sums non-negative abundances on the linear scale, supporting both
-spectral-count and precursor/LFQ-intensity workflows in `limma` (Ritchie et al.
-2015) with modality-matched zero handling and empirical-Bayes variance
-moderation:
-
-- **Spectral / PSM counts (`limma-voom`)**: retain zeros (`0`), compute
-  full-table library sizes (`rowSums(bin_counts)`) before prevalence filtering,
-  and pass precision weights from `limma::voom()` (Law et al. 2014) to
-  `lmFit()` and `eBayes()`.
-- **LFQ / precursor intensities (`limma-trend`)**: sum linear intensities first
-  with `bin_glom()` (never sum `log2` values), normalise sample scales, set
-  undetected zeros (`0`) to `NA` rather than adding pseudocounts or calling
-  `voom()`, and fit `lmFit()` + `eBayes(..., trend = TRUE)` on `log2`
-  intensities.
-
-## Spectral counts (`limma-voom`)
+In label-free intensity (LFQ / DIA) experiments, `bin_glom()` sums linear
+intensities within each bin first (never sum `log2` values). After normalising
+sample totals, undetected zeros (`0`) are set to `NA` — avoiding artificial
+`+1` bimodal gaps — and `limma::lmFit()` + `limma::eBayes(..., trend = TRUE)`
+test `log2` intensities across bins detected in at least 3 samples per group
+(for discrete spectral counts, use `limma::voom()` on `bin_glom(counts, bins)`
+instead):
 
 ```{r da}
-bin_counts <- bin_glom(counts, bins)
-
-run_voom <- function(m) {
-    lib <- rowSums(m)
-    seen <- colMeans(m > 0) >= 0.1
-    group <- factor(samples$group, c("B", "A"))
-    design <- model.matrix(~ group)
-    v <- voom(t(m[, seen, drop = FALSE]), design, lib.size = lib, plot = FALSE)
-    tt <- topTable(
-        eBayes(lmFit(v, design)), coef = "groupA", number = Inf, sort.by = "P"
-    )
-    data.frame(
-        feature = rownames(tt), LFC = tt$logFC, p = tt$P.Value, q = tt$adj.P.Val
-    )
-}
-
-res_bins <- run_voom(bin_counts)
-sig_bins <- transform(
-    res_bins[res_bins$q < 0.05, ],
-    LFC = round(LFC, 2),
-    p = formatC(p, format = "e", digits = 2),
-    q = formatC(q, format = "e", digits = 2)
-)
-knitr::kable(sig_bins, row.names = FALSE)
-```
-
-Both ground-truth bins — `r grpe_bin` (`GrpE`, positive LFC in group A) and
-`r tpia_bin` (`TpiA`, negative LFC, enriched in group B) — are recovered at
-`q < 0.05`, with zero false positives among the 100 background proteins. At the
-single-protein level, every spiked homolog appears in one sample only (`5%`
-prevalence), so per-protein testing recovers nothing:
-
-```{r da-protein}
-design <- model.matrix(~ factor(samples$group, c("B", "A")))
-v_prot <- voom(t(counts), design, lib.size = rowSums(counts), plot = FALSE)
-tt_prot <- topTable(eBayes(lmFit(v_prot, design)), coef = 2, number = Inf)
-c(
-    proteins_q_below_0.05 = sum(tt_prot$adj.P.Val < 0.05),
-    smallest_q = round(min(tt_prot$adj.P.Val), 3)
-)
-```
-
-## LFQ intensities (`limma-trend`)
-
-In label-free intensity (LFQ / DIA) experiments, detected features span orders
-of magnitude (`1e6`--`1e9`) while undetected proteins are `0` or `NA`. Adding
-`+1` creates an artificial bimodal gap, and `voom()`'s count-based weights do
-not apply. Instead, aggregate linear intensities with `bin_glom()`, normalise
-sample totals, convert `0` to `NA` to test conditional fold changes among
-detected samples (paired with presence/absence tests when a bin is wholly
-absent from one arm), and enable `trend = TRUE` in `eBayes()`:
-
-```{r da-lfq}
-set.seed(2)
-grpe_ids <- annotation$protein[annotation$role == "GrpE"]
-tpia_ids <- annotation$protein[annotation$role == "TpiA"]
-bg_ids <- annotation$protein[annotation$role == "background"]
-
-# Each sample carries its own <30%-id GrpE and TpiA homolog on a linear LFQ
-# scale (~1e7); GrpE is 4x higher in Group A and TpiA is 4x higher in Group B
-lfq <- matrix(0, nrow(counts), ncol(counts), dimnames = dimnames(counts))
-lfq[, bg_ids] <- exp(rnorm(nrow(lfq) * length(bg_ids), log(1e7), 0.35))
-for (i in seq_len(nrow(lfq))) {
-    g_id <- grpe_ids[(i - 1L) %% length(grpe_ids) + 1L]
-    t_id <- tpia_ids[(i - 1L) %% length(tpia_ids) + 1L]
-    fc_a <- if (samples$group[i] == "A") 4 else 1
-    fc_b <- if (samples$group[i] == "B") 4 else 1
-    lfq[i, g_id] <- fc_a * exp(rnorm(1, log(1e7), 0.35))
-    lfq[i, t_id] <- fc_b * exp(rnorm(1, log(1e7), 0.35))
-}
-
 run_lfq_limma <- function(m) {
     rel <- m / rowSums(m, na.rm = TRUE)
     rel[rel == 0] <- NA_real_
@@ -365,82 +150,42 @@ run_lfq_limma <- function(m) {
     )
 }
 
-res_lfq_bins <- run_lfq_limma(bin_glom(lfq, bins))
-res_lfq_prot <- run_lfq_limma(lfq)
+res_bins <- run_lfq_limma(bin_glom(lfq, bins))
+res_prot <- run_lfq_limma(lfq)
+
+hits <- subset(res_bins, q < 0.05)
+hits$proteins <- lengths(bins$clusters[hits$feature])
+hits$content <- vapply(bins$clusters[hits$feature], function(m) {
+    paste(unique(annotation[m, "role"]), collapse = "/")
+}, "")
 knitr::kable(
     transform(
-        res_lfq_bins[res_lfq_bins$q < 0.05, ],
+        hits[, c("feature", "proteins", "content", "LFC", "p", "q")],
         LFC = round(LFC, 2),
         p = formatC(p, format = "e", digits = 2),
         q = formatC(q, format = "e", digits = 2)
     ),
     row.names = FALSE
 )
-c(protein_lfq_hits = sum(res_lfq_prot$q < 0.05))
+c(protein_level_hits = sum(res_prot$q < 0.05))
 ```
 
-Each single homolog appears in only one Group-A and one Group-B sample, leaving
-per-protein `limma-trend` untestable (`0` hits), whereas bin-level
-`limma-trend` recovers both `r grpe_bin` (`log2FC ~ +2`) and `r tpia_bin`
-(`log2FC ~ -2`) at `q < 0.05` with zero false positives.
+Per-accession `limma-trend` recovers `0` hits because no individual remote
+homolog has replication within a group, whereas bin-level `limma-trend` recovers
+both pure 10-member families (`GrpE` enriched in Group A, `TpiA` enriched in
+Group B) at `q < 0.05` with zero false positives.
 
-# Choosing parameters and cost
+# Inspecting differential bins
 
-- **`min_sim`** (default 0.5), **`min_length_ratio`** (default 0.5),
-  **`max_evalue`** (default 0.01), **`min_coverage`** (default 0.25),
-  **`k_snn`** (default `Inf`), and **`BPPARAM`** (default
-  `BiocParallel::SerialParam()`) configure `protein_similarity()`.
-  `min_sim = 0.5` keeps candidate pairs at or above TM-score's same-fold
-  boundary, skipping ~95% of alignments on typical metaproteomes;
-  `min_coverage = 0.25` requires the local alignment to span at least 25% of
-  both sequences so short promiscuous domains cannot bridge distinct
-  multi-domain families while preserving remote homologs; default `k_snn = Inf`
-  computes topological overlap across all verified edges so large homologous
-  families stay intact under Leiden CPM (finite `k_snn` such as `20L` caps node
-  degrees for small or alignment-free `max_evalue = Inf` graphs, which splits
-  families larger than `~k_snn / resolution` under CPM). Pass
-  `BPPARAM = BiocParallel::MulticoreParam(4)` (macOS/Linux) or
-  `BPPARAM = BiocParallel::SnowParam(4)` (Windows) to parallelise alignments.
-- **`resolution`** (default 0.05) of `bin_proteins()` controls bin granularity
-  under Leiden CPM: two groups share a bin only if their mean edge weight,
-  counting non-edges as 0, exceeds `resolution`.
-- **`alpha`** (default 0.5) and **`sigma`** of `sample_mmd()` control sample
-  weights and kernel bandwidths. `alpha = 0.5` uses square-root power weights,
-  `1` raw relative abundances, and `0` presence/absence. `sigma = NULL`
-  averages three Gaussian kernels at the 1%, 10% and 50% quantiles of positive
-  pairwise Euclidean distances among unique embeddings, returned as
-  `attr(, "sigma")`.
-- **Cost.** `sample_mmd()`, `protein_similarity()`, and `plot_embedding_qc()`
-  operate in 2,048-protein blocks without materialising full protein-by-protein
-  dense matrices. Always pass the proteins detected in your study rather than
-  an unfiltered search database.
+After identifying differential bins, `plot_bin_similarity()` displays the
+verified pairwise similarities inside a hit bin alongside its average-linkage
+dendrogram (marking pairs without a direct edge in light grey so weakly attached
+outliers or merged sub-clades are easy to spot):
 
-# References
-
-- Anderson (2001). A new method for non-parametric multivariate analysis of
-  variance. <https://doi.org/10.1111/j.1442-9993.2001.01070.pp.x>.
-- Galperin et al. (2025). COG database update 2024.
-  <https://doi.org/10.1093/nar/gkae983>.
-- Gretton et al. (2012). A Kernel Two-Sample Test.
-  <https://jmlr.org/papers/v13/gretton12a.html>.
-- Hamamsy et al. (2024). Protein remote homology detection and structural
-  alignment using deep learning. <https://doi.org/10.1038/s41587-023-01917-2>.
-- Karlin and Altschul (1990). Methods for assessing the statistical
-  significance of molecular sequence features by using general scoring schemes.
-  <https://doi.org/10.1073/pnas.87.6.2264>.
-- Keluskar et al. (2026). TM-Vec 2: Accelerated Protein Homology Detection for
-  Structural Similarity. <https://doi.org/10.64898/2026.02.05.704073>.
-- Law et al. (2014). voom: precision weights unlock linear model analysis tools
-  for RNA-seq read counts. <https://doi.org/10.1186/gb-2014-15-2-r29>.
-- Lin et al. (2023). Evolutionary-scale prediction of atomic-level protein
-  structure with a language model. <https://doi.org/10.1126/science.ade2574>.
-- Ritchie et al. (2015). limma powers differential expression analyses for
-  RNA-sequencing and microarray studies. <https://doi.org/10.1093/nar/gkv007>.
-- Steinegger and Söding (2017). MMseqs2 enables sensitive protein sequence
-  searching for the analysis of massive data sets.
-  <https://doi.org/10.1038/nbt.3988>.
-- Traag, Waltman and van Eck (2019). From Louvain to Leiden: guaranteeing
-  well-connected communities. <https://doi.org/10.1038/s41598-019-41695-z>.
+```{r bin-plot, fig.width = 6.4, fig.height = 5.6}
+grpe_bin <- hits$feature[hits$content == "GrpE"]
+plot_bin_similarity(bins, grpe_bin, S)
+```
 
 # Session information
 

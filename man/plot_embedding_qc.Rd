@@ -29,7 +29,9 @@ no same-fold candidate in the catalog and remain singletons in
 }
 \examples{
 data(simulate_cog, package = "embedome")
+role <- simulate_cog$annotation$role
+grp <- ifelse(role == "background", "background", "enriched COG")
 if (requireNamespace("ggplot2", quietly = TRUE)) {
-    plot_embedding_qc(simulate_cog$proteins)
+    plot_embedding_qc(simulate_cog$proteins, min_sim = 0.5, group = grp)
 }
 }
