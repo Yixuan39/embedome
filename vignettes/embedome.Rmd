@@ -1,12 +1,12 @@
 ---
-title: "Sample-level comparison and protein bins with embedome"
+title: "Pairing Protein Representations with Sample Abundances"
 author: "Yixuan Yang, J. Alfredo Blakeley-Ruiz, Manuel Kleiner, and Benjamin J. Callahan"
 package: embedome
 output:
   BiocStyle::html_document:
     toc_float: true
 vignette: >
-  %\VignetteIndexEntry{Sample-level comparison and protein bins}
+  %\VignetteIndexEntry{Pairing Protein Representations with Sample Abundances}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
