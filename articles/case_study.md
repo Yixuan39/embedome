@@ -26,7 +26,7 @@ Microbial genes were dereplicated at 90% identity and every reported
 protein carries at least one unique peptide, so relatedness beyond
 accession identity is largely remote homology.
 
-- **Sample-level comparison** compares the six dietary protein sources (soy,
+- **Beta diversity** compares the six dietary protein sources (soy,
   casein, rice, yeast, pea and egg) across all post-baseline samples.
 - **Protein bins and differential abundance** compare **20% yeast
   (Yeast) against 20% casein (Casein)** in the 11 mice sampled on both.

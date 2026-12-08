@@ -1,4 +1,4 @@
-# Sample-level comparison and protein bins with embedome
+# Pairing Protein Representations with Sample Abundances
 
 ## Setup and data
 
