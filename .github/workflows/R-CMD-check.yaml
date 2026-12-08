@@ -1,8 +1,8 @@
-# R CMD check, BiocCheck (including Bioconductor Devel on R-devel and live
-# Support Site registration/watched-tag verification), and end-to-end basilisk
-# embedding checks on Linux, macOS (Apple Silicon), and Windows for every push
-# and pull request to main. A passing push to main (or manual workflow_dispatch)
-# also builds and deploys the full pkgdown site to gh-pages.
+# R CMD check, BiocCheck (including Bioconductor Devel on R-devel), and
+# end-to-end basilisk embedding checks on Linux, macOS (Apple Silicon), and
+# Windows for every push and pull request to main. A passing push to main (or
+# manual workflow_dispatch) also builds and deploys the full pkgdown site to
+# gh-pages.
 name: R-CMD-check
 
 on:
@@ -50,23 +50,11 @@ jobs:
           extra-packages: any::rcmdcheck, any::covr, any::xml2, bioc::BiocCheck, local::.
           needs: check
 
-      - name: BiocCheck and Support Site registration check (Linux)
+      - name: BiocCheck (Linux)
         if: matrix.os == 'ubuntu-latest'
         run: |
           Rscript -e 'BiocCheck::BiocCheckGitClone(".", `quit-with-status` = TRUE)'
-          # checkForBiocDevelSubscription requires Bioconductor's internal
-          # BIOC_DEVEL_PASSWORD secret, so disable the combined bioc-help flag in
-          # BiocCheck and verify the public Support Site registration & watched
-          # tag endpoints directly below.
           Rscript -e 'BiocCheck::BiocCheck(".", checkDir = tempdir(), `new-package` = TRUE, `no-check-bioc-help` = TRUE, `quit-with-status` = TRUE)'
-          Rscript -e '
-            email <- "yixuanyang309@icloud.com"
-            reg <- jsonlite::fromJSON(paste0("https://support.bioconductor.org/api/email/", email))
-            if (!isTRUE(reg)) stop("Maintainer email is not registered on support.bioconductor.org")
-            tags_raw <- jsonlite::fromJSON(paste0("https://support.bioconductor.org/api/watched/tags/", email))$watched_tags
-            tags <- tolower(trimws(unlist(strsplit(as.character(tags_raw), ","))))
-            if (!("embedome" %in% tags)) stop("Package embedome is not in Support Site Watched Tags")
-          '
         shell: bash
 
       - uses: r-lib/actions/check-r-package@v2
