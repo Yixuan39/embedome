@@ -70,8 +70,8 @@
 </h1>
 </div>
 <p><a href="https://github.com/Yixuan39/embedome/actions/workflows/R-CMD-check.yaml" class="external-link"><img src="https://github.com/Yixuan39/embedome/actions/workflows/R-CMD-check.yaml/badge.svg" alt="R-CMD-check"></a> <a href="https://codecov.io/gh/Yixuan39/embedome" class="external-link"><img src="https://codecov.io/gh/Yixuan39/embedome/branch/main/graph/badge.svg" alt="Codecov test coverage"></a></p>
-<p><strong>Comparing proteins and metaproteomes in protein embedding space</strong></p>
-<p>Identity-based measures such as protein-level Bray-Curtis or per-accession differential tests treat distinct protein accessions as unrelated even when they share fold and function. <code>embedome</code> embeds protein catalogs in pretrained structural or sequence representation space for two independent tasks:</p>
+<p><strong>Embedded omics: pairing protein representations with sample abundances</strong></p>
+<p>Omics data are fundamentally entity representations paired with their abundances across samples. Standard workflows represent proteins only as discrete accession IDs, treating distinct accessions as unrelated even when they share similar properties. <code>embedome</code> (<em>embedded omics</em>) embeds protein catalogs in pretrained structural or sequence representation space for two independent tasks:</p>
 <ul>
 <li>
 <strong>Comparing samples (<code><a href="reference/sample_mmd.html">sample_mmd()</a></code>)</strong>: represents each sample as a power-weighted distribution over protein embeddings (<code>alpha = 0.5</code> square-root weighting by default) and compares samples by maximum mean discrepancy (MMD) under a data-driven multi-scale Gaussian kernel — using either structure-calibrated <strong>TM-Vec 2 / TM-Vec</strong> (<code>"tmvec2"</code> default over Lobster-24M, ~210 MB; <code>"tmvec"</code> over ProtT5-XL, ~10.9 GB) or sequence-evolutionary <strong>ESM-2</strong> (<code>"esm2-8m"</code>, <code>"esm2-150m"</code>, <code>"esm2-650m"</code>, a tree-free metaproteomic counterpart to Generalized/Weighted UniFrac).</li>

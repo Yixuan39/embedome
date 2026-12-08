@@ -4,11 +4,13 @@
 [![Codecov test
 coverage](https://codecov.io/gh/Yixuan39/embedome/branch/main/graph/badge.svg)](https://codecov.io/gh/Yixuan39/embedome)
 
-**Comparing proteins and metaproteomes in protein embedding space**
+**Embedded omics: pairing protein representations with sample
+abundances**
 
-Identity-based measures such as protein-level Bray-Curtis or
-per-accession differential tests treat distinct protein accessions as
-unrelated even when they share fold and function. `embedome` embeds
+Omics data are fundamentally entity representations paired with their
+abundances across samples. Standard workflows represent proteins only as
+discrete accession IDs, treating distinct accessions as unrelated even
+when they share similar properties. `embedome` (*embedded omics*) embeds
 protein catalogs in pretrained structural or sequence representation
 space for two independent tasks:
 
