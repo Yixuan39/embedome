@@ -1,4 +1,4 @@
-#' Structure-aware protein distances, clustering and beta diversity
+#' Embedded omics: pairing protein representations with sample abundances
 #'
 #' Embed protein sequences with [read_fasta()] and [embed_proteins()], which
 #' gives an `AAStringSet` with the embeddings in `mcols()`.

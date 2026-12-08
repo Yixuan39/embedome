@@ -285,7 +285,7 @@ known_models <- function() {
 #'   (default, Lobster-24M + TM-Vec 2, ~210 MB) or `"tmvec"` (ProtT5-XL +
 #'   TM-Vec, ~10.9 GB) for both [sample_mmd()] and [protein_similarity()]; or
 #'   an ESM-2 sequence language model (`"esm2-8m"`, `"esm2-150m"`,
-#'   `"esm2-650m"`) for sequence-level beta diversity in [sample_mmd()].
+#'   `"esm2-650m"`) for sequence-level sample distances in [sample_mmd()].
 #' @param device `"auto"` picks CUDA, then MPS, then CPU. An explicit
 #'   `"mps"`, `"cuda"` or `"cpu"` errors if unavailable rather than falling
 #'   back. A device too small for the catalog is not an error: batches that

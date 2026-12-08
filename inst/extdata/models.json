@@ -31,7 +31,7 @@
   "esm2-8m": {
     "head": "esm2",
     "backbone": "facebook/esm2_t6_8M_UR50D",
-    "description": "Sequence evolutionary representation (6 layers, 8M params, 320-dim, ~30 MB): fast CPU-friendly mean-pooled ESM-2 embeddings for sequence-level beta diversity in `sample_mmd()`.",
+    "description": "Sequence evolutionary representation (6 layers, 8M params, 320-dim, ~30 MB): fast CPU-friendly mean-pooled ESM-2 embeddings for sequence-level sample distances in `sample_mmd()`.",
     "license": "MIT",
     "training_max_length": 1022,
     "backbone_revision": "c731040fcd8d73dceaa04b0a8e6329b345b0f5df"
@@ -39,7 +39,7 @@
   "esm2-150m": {
     "head": "esm2",
     "backbone": "facebook/esm2_t30_150M_UR50D",
-    "description": "Sequence evolutionary representation (30 layers, 150M params, 640-dim, ~580 MB): mid-scale mean-pooled ESM-2 embeddings for sequence-level beta diversity in `sample_mmd()`.",
+    "description": "Sequence evolutionary representation (30 layers, 150M params, 640-dim, ~580 MB): mid-scale mean-pooled ESM-2 embeddings for sequence-level sample distances in `sample_mmd()`.",
     "license": "MIT",
     "training_max_length": 1022,
     "backbone_revision": "a695f6045e2e32885fa60af20c13cb35398ce30c"
@@ -47,7 +47,7 @@
   "esm2-650m": {
     "head": "esm2",
     "backbone": "facebook/esm2_t33_650M_UR50D",
-    "description": "Sequence evolutionary representation (33 layers, 650M params, 1280-dim, ~2.5 GB): full-scale mean-pooled ESM-2 embeddings for sequence-level beta diversity in `sample_mmd()`.",
+    "description": "Sequence evolutionary representation (33 layers, 650M params, 1280-dim, ~2.5 GB): full-scale mean-pooled ESM-2 embeddings for sequence-level sample distances in `sample_mmd()`.",
     "license": "MIT",
     "training_max_length": 1022,
     "backbone_revision": "08e4846e537177426273712802403f7ba8261b6c"

@@ -68,4 +68,4 @@ bin_counts <- bin_glom(counts, bins)
 
 MIT ([LICENSE.md](LICENSE.md)). Bundled simulation data provenance
 (public-domain NCBI COG 2024) and upstream model licenses:
-[DATA_PROVENANCE.md](inst/scripts/DATA_PROVENANCE.md).
+[DATA_PROVENANCE.md](https://github.com/Yixuan39/embedome/blob/main/inst/scripts/DATA_PROVENANCE.md).

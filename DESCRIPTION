@@ -1,21 +1,21 @@
 Package: embedome
-Title: Structure-Aware Protein Distances, Clustering and Beta Diversity
+Title: Embedded Omics: Pairing Protein Representations with Sample Abundances
 Version: 0.99.0
 Authors@R: c(
     person("Yixuan", "Yang", email = "yixuanyang309@icloud.com",
         role = c("aut", "cre"),
         comment = c(ORCID = "0009-0003-5064-6512")),
-    person("J. Alfredo", "Blakeley-Ruiz",
+    person(c("J.", "Alfredo"), "Blakeley-Ruiz",
         role = "aut",
         comment = c(ORCID = "0000-0001-7638-5849")),
     person("Manuel", "Kleiner",
         role = "aut",
         comment = c(ORCID = "0000-0001-6904-0287")),
-    person("Benjamin J.", "Callahan",
+    person(c("Benjamin", "J."), "Callahan",
         role = "aut",
         comment = c(ORCID = "0000-0002-8752-117X")))
-Description: Structure-aware protein distances from pretrained protein
-    embeddings, with clustering and beta diversity built on them. Embeddings
+Description: Pairs pretrained protein representations with sample abundances for
+    sample-level comparison and homology-verified protein binning. Embeddings
     are computed by models with frozen weights through a pinned Python
     environment provisioned by 'basilisk'; with the default TM-Vec 2 model the
     distance between two proteins is calibrated to a predicted TM-score, and
@@ -27,7 +27,8 @@ Description: Structure-aware protein distances from pretrained protein
     embedding
     space and of the similarities inside a bin; bin membership collapses a
     protein table or 'SummarizedExperiment' to bin level for downstream
-    testing. For beta diversity, each sample is represented as a weighted
+    testing. For sample-level comparison (such as beta diversity in
+    metaproteomics), each sample is represented as a weighted
     distribution over the same embeddings, and samples are compared by
     maximum mean discrepancy under a multi-scale Gaussian kernel, so samples
     holding different accessions of similar proteins come out close rather

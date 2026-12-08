@@ -23,7 +23,7 @@ removed; gaps, whitespace, internal stops, non-standard letters like
 (default, Lobster-24M + TM-Vec 2, ~210 MB) or \code{"tmvec"} (ProtT5-XL +
 TM-Vec, ~10.9 GB) for both \code{\link[=sample_mmd]{sample_mmd()}} and \code{\link[=protein_similarity]{protein_similarity()}}; or
 an ESM-2 sequence language model (\code{"esm2-8m"}, \code{"esm2-150m"},
-\code{"esm2-650m"}) for sequence-level beta diversity in \code{\link[=sample_mmd]{sample_mmd()}}.}
+\code{"esm2-650m"}) for sequence-level sample distances in \code{\link[=sample_mmd]{sample_mmd()}}.}
 
 \item{device}{\code{"auto"} picks CUDA, then MPS, then CPU. An explicit
 \code{"mps"}, \code{"cuda"} or \code{"cpu"} errors if unavailable rather than falling

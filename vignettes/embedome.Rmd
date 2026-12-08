@@ -1,6 +1,6 @@
 ---
 title: "Sample-level comparison and protein bins with embedome"
-author: "Yixuan Yang"
+author: "Yixuan Yang, J. Alfredo Blakeley-Ruiz, Manuel Kleiner, and Benjamin J. Callahan"
 package: embedome
 output:
   BiocStyle::html_document:
@@ -172,7 +172,7 @@ c(protein_level_hits = sum(res_prot$q < 0.05))
 
 Per-accession `limma-trend` recovers `0` hits because no individual remote
 homolog has replication within a group, whereas bin-level `limma-trend` recovers
-both pure 10-member families (`GrpE` enriched in Group A, `TpiA` enriched in
+both pure target families (`GrpE` enriched in Group A, `TpiA` enriched in
 Group B) at `q < 0.05` with zero false positives.
 
 # Inspecting differential bins

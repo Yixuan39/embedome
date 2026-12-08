@@ -4,7 +4,7 @@
 \name{embedome-package}
 \alias{embedome}
 \alias{embedome-package}
-\title{Structure-aware protein distances, clustering and beta diversity}
+\title{Embedded omics: pairing protein representations with sample abundances}
 \description{
 Embed protein sequences with \code{\link[=read_fasta]{read_fasta()}} and \code{\link[=embed_proteins]{embed_proteins()}}, which
 gives an \code{AAStringSet} with the embeddings in \code{mcols()}.

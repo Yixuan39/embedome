@@ -63,8 +63,8 @@ articles:
   - title: Real-data workflow
     navbar: Real-data workflow
     desc: >
-      End-to-end metaproteomic beta diversity, catalog QC, protein binning, and
-      limma differential abundance on published experimental data.
+      End-to-end metaproteomic sample-level comparison, catalog QC, protein
+      binning, and limma differential abundance on published experimental data.
     contents:
       - case_study
 
