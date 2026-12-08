@@ -10,7 +10,7 @@ abundances**
 Omics data are fundamentally entity representations paired with their
 abundances across samples. Standard workflows represent proteins only as
 discrete accession IDs, treating distinct accessions as unrelated even
-when they share similar properties. `embedome` (*embedded omics*) embeds
+when they have similar properties. `embedome` (*embedded omics*) embeds
 protein catalogs in pretrained structural or sequence representation
 space for two independent tasks:
 
