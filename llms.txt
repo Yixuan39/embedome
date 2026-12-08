@@ -43,27 +43,31 @@ first call,
 provisions an isolated, version-pinned Python (`3.11.9`) environment
 automatically via `basilisk`.
 
-\
-`if`` ``(``!`[`requireNamespace`](https://rdrr.io/r/base/ns-load.html)`(``"BiocManager"``, quietly ``=`` ``TRUE``)``)`\
-`    `[`install.packages`](https://rdrr.io/r/utils/install.packages.html)`(``"BiocManager"``)`\
-`BiocManager``::`[`install`](https://rdrr.io/pkg/BiocManager/man/install.html)`(``"Yixuan39/embedome"``, dependencies ``=`` ``TRUE``)`
+``` r
+
+if (!requireNamespace("BiocManager", quietly = TRUE))
+    install.packages("BiocManager")
+BiocManager::install("Yixuan39/embedome", dependencies = TRUE)
+```
 
 ## Usage
 
-\
-[`library`](https://rdrr.io/r/base/library.html)`(`[`embedome`](https://yixuan39.github.io/embedome/)`)`\
-`proteins`` ``<-`` `[`embed_proteins`](https://yixuan39.github.io/embedome/reference/embed_proteins.md)`(``"proteins.fasta"``)`` ``# default model: "tmvec2"`\
-\
-`# 1. Sample-level distance`\
-`D`` ``<-`` `[`sample_mmd`](https://yixuan39.github.io/embedome/reference/sample_mmd.md)`(``counts``, ``proteins``)`\
-`vegan``::`[`adonis2`](https://rdrr.io/pkg/vegan/man/adonis.html)`(``D`` ``~`` ``group``, data ``=`` ``samples``)`\
-[`plot_pcoa`](https://yixuan39.github.io/embedome/reference/plot_pcoa.md)`(``D``, color ``=`` ``samples``$``group``)`\
-\
-`# 2. Alignment-verified protein bins & abundance aggregation`\
-`S`` ``<-`` `[`protein_similarity`](https://yixuan39.github.io/embedome/reference/protein_similarity.md)`(``proteins``)`\
-[`set.seed`](https://rdrr.io/r/base/Random.html)`(``1``)`\
-`bins`` ``<-`` `[`bin_proteins`](https://yixuan39.github.io/embedome/reference/bin_proteins.md)`(``S``)`\
-`bin_counts`` ``<-`` `[`bin_glom`](https://yixuan39.github.io/embedome/reference/bin_glom.md)`(``counts``, ``bins``)`
+``` r
+
+library(embedome)
+proteins <- embed_proteins("proteins.fasta") # default model: "tmvec2"
+
+# 1. Sample-level distance
+D <- sample_mmd(counts, proteins)
+vegan::adonis2(D ~ group, data = samples)
+plot_pcoa(D, color = samples$group)
+
+# 2. Alignment-verified protein bins & abundance aggregation
+S <- protein_similarity(proteins)
+set.seed(1)
+bins <- bin_proteins(S)
+bin_counts <- bin_glom(counts, bins)
+```
 
 ## License
 
