@@ -1,38 +1,69 @@
+# Helper to write a mock column-major float64 binary matrix + metadata JSON,
+# matching embedome_embed.py's _run_cli() output format.
+write_mock_embed_files <- function(args, Z, warnings = character(), ok = TRUE,
+                                   error = NULL) {
+    unq <- function(s) gsub("^['\"]|['\"]$", "", s)
+    out_idx <- match("--output", args)
+    meta_idx <- match("--meta", args)
+    out_path <- unq(args[[out_idx + 1L]])
+    meta_path <- unq(args[[meta_idx + 1L]])
+    if (isTRUE(ok)) {
+        if (is.matrix(Z) && length(Z) > 0L) {
+            writeBin(as.numeric(Z), out_path, size = 8L, endian = "little")
+        } else {
+            file.create(out_path)
+        }
+        meta <- list(
+            ok = TRUE,
+            nrow = if (is.matrix(Z)) nrow(Z) else 0L,
+            ncol = if (is.matrix(Z)) ncol(Z) else 0L,
+            warnings = as.list(as.character(warnings))
+        )
+    } else {
+        meta <- list(ok = FALSE, error = error)
+    }
+    writeLines(
+        jsonlite::toJSON(meta, auto_unbox = TRUE),
+        meta_path, useBytes = TRUE
+    )
+    0L
+}
+
+read_mock_request <- function(args) {
+    unq <- function(s) gsub("^['\"]|['\"]$", "", s)
+    req_idx <- match("--request", args)
+    jsonlite::fromJSON(unq(args[[req_idx + 1L]]), simplifyVector = FALSE)
+}
+
 test_that("R dispatch preserves sequences, mcols, warnings, and validates output", {
     s <- Biostrings::AAStringSet(c(p1 = "ACDE", p2 = "KLMN"))
     S4Vectors::mcols(s)$note <- c("first", "second")
-    result <- list(Z = diag(2), warnings = character())
-    saw_shared <- NA
-    saw_fork <- NA
+    mock_Z <- diag(2)
+    mock_warn <- character()
+    mock_ok <- TRUE
+    mock_err <- NULL
+
     testthat::local_mocked_bindings(
         .check_platform = function() NULL,
-        .standalone_python = function() NULL
-    )
-    testthat::local_mocked_bindings(
-        obtainEnvironmentPath = function(...) "",
-        basiliskStart = function(env, fork = TRUE, shared = TRUE, ...) {
-            saw_fork <<- fork
-            saw_shared <<- shared
-            NULL
-        },
-        basiliskStop = function(...) NULL,
-        basiliskRun = function(
-            proc, fun, seqs, spec, weights, device, batch, cache_dir
-        ) {
-            expect_identical(seqs, as.list(unname(as.character(s))))
-            expect_identical(device, "cpu")
-            expect_identical(batch, 2L)
-            expect_type(cache_dir, "character")
-            expect_match(
-                jsonlite::fromJSON(spec)$backbone_revision,
-                "^[0-9a-f]{40}$"
+        .embed_python_binary = function() "/mock/python",
+        .invoke_embed_python = function(py, args, progress, log_file) {
+            expect_identical(py, "/mock/python")
+            req <- read_mock_request(args)
+            expect_identical(req$seqs, as.list(unname(as.character(s))))
+            expect_identical(req$ids, as.list(names(s)))
+            expect_identical(req$device, "cpu")
+            expect_identical(req$batch_size, 2L)
+            expect_type(req$cache_dir, "character")
+            expect_false(isTRUE(req$progress))
+            expect_match(req$spec$backbone_revision, "^[0-9a-f]{40}$")
+            write_mock_embed_files(
+                args, mock_Z, warnings = mock_warn, ok = mock_ok,
+                error = mock_err
             )
-            result
-        }, .package = "basilisk"
+        }
     )
+
     x <- embed_proteins(s, device = "cpu", batch_size = 2, progress = FALSE)
-    expect_false(saw_fork)
-    expect_false(saw_shared)
     expect_s4_class(x, "AAStringSet")
     expect_identical(as.character(x), as.character(s))
     expect_identical(S4Vectors::mcols(x)$note, c("first", "second"))
@@ -43,24 +74,76 @@ test_that("R dispatch preserves sequences, mcols, warnings, and validates output
     expect_identical(rownames(S4Vectors::mcols(x)$embedding), names(s))
     expect_equal(unname(S4Vectors::mcols(x)$embedding), diag(2))
 
-    # CPU-fallback notes from Python surface as real catchable R warnings
-    result <- list(Z = diag(2), warnings = "embedding on the CPU instead")
-    expect_warning(
+    # CPU-fallback notes from Python surface once (deduplicated) as R warnings
+    mock_warn <- c("embedding on the CPU instead", "embedding on the CPU instead")
+    w_seen <- character()
+    withCallingHandlers(
         embed_proteins(s, "tmvec2", "cpu", 2, progress = FALSE),
-        "CPU instead"
+        warning = function(w) {
+            w_seen <<- c(w_seen, conditionMessage(w))
+            invokeRestart("muffleWarning")
+        }
     )
+    expect_identical(w_seen, "embedding on the CPU instead")
 
-    result <- list(Z = diag(2), warnings = character())
+    mock_warn <- character()
     x_esm <- embed_proteins(s, "esm2-8m", "cpu", 2, progress = FALSE)
     expect_identical(S4Vectors::metadata(x_esm)$model, "esm2-8m")
     expect_identical(S4Vectors::metadata(x_esm)$head, "esm2")
+
     for (bad in list(matrix(0, 2, 2), matrix(NA_real_, 2, 2), diag(3))) {
-        result <- list(Z = bad, warnings = character())
+        mock_Z <- bad
         expect_error(
             embed_proteins(s, "tmvec2", "cpu", 2, progress = FALSE),
             "backend"
         )
     }
+
+    # Explicit Python error (e.g. zero-norm sequence identifier) propagates verbatim
+    mock_ok <- FALSE
+    mock_err <- "Embedding row for 'p2' (sequence 2) has zero or non-finite norm."
+    expect_error(
+        embed_proteins(s, "tmvec2", "cpu", 2, progress = FALSE),
+        "'p2' \\(sequence 2\\)"
+    )
+})
+
+test_that("crashed or truncated Python subprocess output fails cleanly", {
+    s <- c(p1 = "ACDE", p2 = "KLMN")
+    testthat::local_mocked_bindings(
+        .check_platform = function() NULL,
+        .embed_python_binary = function() "/mock/python",
+        .invoke_embed_python = function(py, args, progress, log_file) {
+            writeLines("Fatal Python import crash", log_file)
+            1L
+        }
+    )
+    expect_error(
+        embed_proteins(s, "tmvec2", "cpu", 2, progress = FALSE),
+        "Fatal Python import crash"
+    )
+
+    # Truncated binary output file is rejected by byte-length check
+    testthat::local_mocked_bindings(
+        .invoke_embed_python = function(py, args, progress, log_file) {
+            unq <- function(v) gsub("^['\"]|['\"]$", "", v)
+            out_path <- unq(args[[match("--output", args) + 1L]])
+            meta_path <- unq(args[[match("--meta", args) + 1L]])
+            writeBin(1.0, out_path, size = 8L, endian = "little")
+            writeLines(
+                jsonlite::toJSON(
+                    list(ok = TRUE, nrow = 2L, ncol = 2L, warnings = list()),
+                    auto_unbox = TRUE
+                ),
+                meta_path
+            )
+            0L
+        }
+    )
+    expect_error(
+        embed_proteins(s, "tmvec2", "cpu", 2, progress = FALSE),
+        "invalid or non-unit"
+    )
 })
 
 test_that("default HF cache uses R_user_dir unless an HF cache env var is set", {
@@ -127,16 +210,12 @@ test_that("sequences exceeding training_max_length embed without truncation", {
     s <- c(p1 = strrep("A", 1200), p2 = "KLMN")
     testthat::local_mocked_bindings(
         .check_platform = function() NULL,
-        .standalone_python = function() NULL
-    )
-    testthat::local_mocked_bindings(
-        obtainEnvironmentPath = function(...) "",
-        basiliskStart = function(...) NULL,
-        basiliskStop = function(...) NULL,
-        basiliskRun = function(proc, fun, seqs, ...) {
-            n <- length(seqs)
-            list(Z = cbind(rep(1, n), rep(0, n)), warnings = character())
-        }, .package = "basilisk"
+        .embed_python_binary = function() "/mock/python",
+        .invoke_embed_python = function(py, args, progress, log_file) {
+            req <- read_mock_request(args)
+            n <- length(req$seqs)
+            write_mock_embed_files(args, cbind(rep(1, n), rep(0, n)))
+        }
     )
     expect_silent(
         x <- embed_proteins(s, "tmvec2", "cpu", 2, progress = FALSE)
@@ -145,34 +224,24 @@ test_that("sequences exceeding training_max_length embed without truncation", {
     expect_identical(Biostrings::width(x), nchar(unname(s)))
 })
 
-test_that("chunked embedding sorts by length and restores input order", {
+test_that("column-major binary matrix round-trip preserves exact protein rows", {
     set.seed(42)
-    lens <- sample(1:250)
+    lens <- sample(1:60)
     s <- stats::setNames(strrep("A", lens), paste0("p", seq_along(lens)))
-    calls <- 0L
-    seen_lens <- integer()
+    expected_Z <- cbind(cos(lens), sin(lens))
     testthat::local_mocked_bindings(
         .check_platform = function() NULL,
-        .standalone_python = function() NULL
+        .embed_python_binary = function() "/mock/python",
+        .invoke_embed_python = function(py, args, progress, log_file) {
+            req <- read_mock_request(args)
+            n <- nchar(unlist(req$seqs))
+            write_mock_embed_files(args, cbind(cos(n), sin(n)))
+        }
     )
-    testthat::local_mocked_bindings(
-        obtainEnvironmentPath = function(...) "",
-        basiliskStart = function(...) NULL,
-        basiliskStop = function(...) NULL,
-        basiliskRun = function(proc, fun, seqs, ...) {
-            calls <<- calls + 1L
-            n <- nchar(unlist(seqs))
-            seen_lens <<- c(seen_lens, n)
-            list(Z = cbind(cos(n), sin(n)), warnings = character())
-        }, .package = "basilisk"
-    )
-    x <- embed_proteins(s, "tmvec2", "cpu", 1, progress = FALSE)
-    expect_gt(calls, 1L)
-    expect_false(is.unsorted(seen_lens))
+    x <- embed_proteins(s, "tmvec2", "cpu", 4, progress = FALSE)
     expect_identical(names(x), names(s))
     expect_identical(as.character(x), s)
-    expect_equal(unname(S4Vectors::mcols(x)$embedding),
-        cbind(cos(lens), sin(lens)))
+    expect_equal(unname(S4Vectors::mcols(x)$embedding), expected_Z)
 })
 
 test_that("all remote model artifacts have immutable revisions", {
@@ -216,55 +285,48 @@ test_that("a uv Python is handed to basilisk only before the env is built", {
     expect_identical(Sys.getenv(var), "")
 })
 
-test_that(".start_embed_worker preloads libtorch_cpu on Linux and restores env", {
-    old <- Sys.getenv("LD_PRELOAD", unset = NA_character_)
-    on.exit(
-        if (is.na(old)) {
-            Sys.unsetenv("LD_PRELOAD")
-        } else {
-            Sys.setenv(LD_PRELOAD = old)
-        },
-        add = TRUE
-    )
-    fake_env <- tempfile("env-")
-    dir.create(fake_env, recursive = TRUE)
-    on.exit(unlink(fake_env, recursive = TRUE), add = TRUE)
-    fake_env <- normalizePath(fake_env, winslash = "/")
-    lib <- file.path(
-        fake_env, "lib", "python3.11", "site-packages",
-        "torch", "lib", "libtorch_cpu.so"
-    )
-    dir.create(dirname(lib), recursive = TRUE)
-    file.create(lib)
+test_that(".embed_python_binary resolves basilisk python and cleans up temp env var", {
+    var <- paste0("BASILISK_CUSTOM_PYTHON_",
+        gsub(".", "_", embedome_python, fixed = TRUE))
+    old <- Sys.getenv(var, unset = NA_character_)
+    on.exit({
+        if (is.na(old)) Sys.unsetenv(var)
+        else do.call(Sys.setenv, stats::setNames(list(old), var))
+    }, add = TRUE)
 
-    seen_preload <- NA_character_
-    obtained <- 0L
+    fake_env <- tempfile("env-")
+    fake_py <- file.path(fake_env, "bin", "python")
+    dir.create(dirname(fake_py), recursive = TRUE)
+    file.create(fake_py)
+    on.exit(unlink(fake_env, recursive = TRUE), add = TRUE)
+
+    seen_during_obtain <- NA_character_
+    testthat::local_mocked_bindings(
+        .standalone_python = function() {
+            do.call(Sys.setenv, stats::setNames(list("/uv/python"), var))
+        }
+    )
     testthat::local_mocked_bindings(
         obtainEnvironmentPath = function(...) {
-            obtained <<- obtained + 1L
+            seen_during_obtain <<- Sys.getenv(var)
             fake_env
         },
-        basiliskStart = function(env, fork = TRUE, shared = TRUE, ...) {
-            seen_preload <<- Sys.getenv("LD_PRELOAD", unset = NA_character_)
-            NULL
-        },
+        getPythonBinary = function(envpath) fake_py,
         .package = "basilisk"
     )
 
-    Sys.unsetenv("LD_PRELOAD")
-    .start_embed_worker(sysname = "Linux")
-    expect_identical(seen_preload, lib)
-    expect_true(is.na(Sys.getenv("LD_PRELOAD", unset = NA_character_)))
+    Sys.unsetenv(var)
+    expect_identical(.embed_python_binary(), fake_py)
+    expect_identical(seen_during_obtain, "/uv/python")
+    # Temporary BASILISK_CUSTOM_PYTHON_* is cleaned up on exit
+    expect_identical(Sys.getenv(var), "")
 
-    Sys.setenv(LD_PRELOAD = "/other/lib.so")
-    .start_embed_worker(sysname = "Linux")
-    expect_identical(seen_preload, paste(lib, "/other/lib.so", sep = ":"))
-    expect_identical(Sys.getenv("LD_PRELOAD"), "/other/lib.so")
-
-    obtained_before <- obtained
-    .start_embed_worker(sysname = "Darwin")
-    expect_identical(obtained, obtained_before)
-    expect_identical(seen_preload, "/other/lib.so")
+    # Missing Python binary fails loudly
+    testthat::local_mocked_bindings(
+        getPythonBinary = function(envpath) file.path(envpath, "missing-py"),
+        .package = "basilisk"
+    )
+    expect_error(.embed_python_binary(), "Python binary not found")
 })
 
 test_that("platform, cache, progress, and normalisation edge cases are handled", {
@@ -316,26 +378,22 @@ test_that("platform, cache, progress, and normalisation edge cases are handled",
         .package = "BiocFileCache"
     )
 
-    # Progress bar and bare-matrix return path in .run_embed_chunks
+    # Progress flag forwarding in .run_embed_chunks
+    saw_progress <- NA
     testthat::with_mocked_bindings(
-        .standalone_python = function(...) invisible(),
-        .start_embed_worker = function(...) NULL,
+        .embed_python_binary = function(...) "/mock/python",
+        .invoke_embed_python = function(py, args, progress, log_file) {
+            saw_progress <<- progress
+            write_mock_embed_files(args, diag(2))
+        },
         {
-            testthat::with_mocked_bindings(
-                basiliskRun = function(proc, fun, seqs, ...) {
-                    diag(1, length(seqs), 2L)
-                },
-                basiliskStop = function(...) invisible(NULL),
-                {
-                    out <- .run_embed_chunks(
-                        c(a = "MKV", b = "MAL"),
-                        list(spec = list(head = "tmvec2"), weights = "w"),
-                        "cpu", 2L, progress = TRUE
-                    )
-                    expect_equal(dim(out), c(2L, 2L))
-                },
-                .package = "basilisk"
+            out <- .run_embed_chunks(
+                c(a = "MKV", b = "MAL"),
+                list(spec = list(head = "tmvec2"), weights = "w"),
+                "cpu", 2L, progress = TRUE
             )
+            expect_true(saw_progress)
+            expect_equal(dim(out), c(2L, 2L))
         },
         .package = "embedome"
     )

@@ -1,7 +1,8 @@
-# R CMD check, BiocCheck, and end-to-end basilisk embedding check on Linux,
-# macOS (Apple Silicon), and Windows for every push and pull request to main.
-# A passing push to main (or manual workflow_dispatch) also builds and deploys
-# the full pkgdown site to gh-pages.
+# R CMD check, BiocCheck (including Bioconductor Devel on R-devel and live
+# Support Site registration/watched-tag verification), and end-to-end basilisk
+# embedding checks on Linux, macOS (Apple Silicon), and Windows for every push
+# and pull request to main. A passing push to main (or manual workflow_dispatch)
+# also builds and deploys the full pkgdown site to gh-pages.
 name: R-CMD-check
 
 on:
@@ -22,7 +23,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            r: 'release'
+          - os: ubuntu-latest
+            r: 'devel'
+          - os: macos-latest
+            r: 'release'
+          - os: windows-latest
+            r: 'release'
     runs-on: ${{ matrix.os }}
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -33,7 +42,7 @@ jobs:
 
       - uses: r-lib/actions/setup-r@v2
         with:
-          r-version: 'release'
+          r-version: ${{ matrix.r }}
           use-public-rspm: true
 
       - uses: r-lib/actions/setup-r-dependencies@v2
@@ -41,21 +50,51 @@ jobs:
           extra-packages: any::rcmdcheck, any::covr, any::xml2, bioc::BiocCheck, local::.
           needs: check
 
-      - name: BiocCheck (Linux)
+      - name: BiocCheck and Support Site registration check (Linux)
         if: matrix.os == 'ubuntu-latest'
         run: |
           Rscript -e 'BiocCheck::BiocCheckGitClone(".", `quit-with-status` = TRUE)'
+          # checkForBiocDevelSubscription requires Bioconductor's internal
+          # BIOC_DEVEL_PASSWORD secret, so disable the combined bioc-help flag in
+          # BiocCheck and verify the public Support Site registration & watched
+          # tag endpoints directly below.
           Rscript -e 'BiocCheck::BiocCheck(".", checkDir = tempdir(), `new-package` = TRUE, `no-check-bioc-help` = TRUE, `quit-with-status` = TRUE)'
+          Rscript -e '
+            email <- "yixuanyang309@icloud.com"
+            reg <- jsonlite::fromJSON(paste0("https://support.bioconductor.org/api/email/", email))
+            if (!isTRUE(reg)) stop("Maintainer email is not registered on support.bioconductor.org")
+            tags_raw <- jsonlite::fromJSON(paste0("https://support.bioconductor.org/api/watched/tags/", email))$watched_tags
+            tags <- tolower(trimws(unlist(strsplit(as.character(tags_raw), ","))))
+            if (!("embedome" %in% tags)) stop("Package embedome is not in Support Site Watched Tags")
+          '
         shell: bash
 
       - uses: r-lib/actions/check-r-package@v2
         with:
           # no --as-cran: it runs \donttest examples, and embed_proteins()'s
-          # default model downloads ~210 MB; the step below tests tmvec2
+          # default model downloads ~210 MB; the step below tests real models
           args: 'c("--no-manual")'
           upload-snapshots: true
 
-      - name: End-to-end basilisk and default tmvec2 embedding check
+      - name: Resolve basilisk and model cache paths
+        id: embedome-dirs
+        run: |
+          out <- c(
+            paste0("basilisk=", normalizePath(basilisk::getExternalDir(), winslash = "/", mustWork = FALSE)),
+            paste0("cache=", normalizePath(tools::R_user_dir("embedome", "cache"), winslash = "/", mustWork = FALSE))
+          )
+          writeLines(out, Sys.getenv("GITHUB_OUTPUT"))
+        shell: Rscript {0}
+
+      - name: Cache basilisk environment and model weights
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ steps.embedome-dirs.outputs.basilisk }}
+            ${{ steps.embedome-dirs.outputs.cache }}
+          key: embedome-py-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('R/basilisk.R', 'inst/extdata/models.json') }}
+
+      - name: End-to-end basilisk and tmvec2 embedding check
         env:
           EMBEDOME_CHECK_MODEL: tmvec2
         run: |
@@ -63,8 +102,16 @@ jobs:
           testthat::test_package("embedome", filter = "embed-model", stop_on_failure = TRUE)
         shell: Rscript {0}
 
+      - name: End-to-end ESM-2 (esm2-8m) embedding check (Linux release)
+        if: matrix.os == 'ubuntu-latest' && matrix.r == 'release'
+        env:
+          EMBEDOME_CHECK_MODEL: esm2-8m
+        run: |
+          testthat::test_package("embedome", filter = "embed-model", stop_on_failure = TRUE)
+        shell: Rscript {0}
+
       - name: Compute test coverage
-        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && matrix.os == 'ubuntu-latest'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && matrix.os == 'ubuntu-latest' && matrix.r == 'release'
         env:
           EMBEDOME_CHECK_MODEL: tmvec2
         run: |
@@ -72,7 +119,7 @@ jobs:
         shell: Rscript {0}
 
       - name: Upload test coverage to Codecov
-        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && matrix.os == 'ubuntu-latest'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && matrix.os == 'ubuntu-latest' && matrix.r == 'release'
         uses: codecov/codecov-action@v5
         continue-on-error: true
         with:

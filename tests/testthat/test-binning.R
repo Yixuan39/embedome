@@ -317,12 +317,21 @@ test_that("min_coverage cuts short-domain bridges while keeping truncations", {
     expect_gt(S_nocov["nterm_slh", "trunc_a"], 0)
 
     # Default min_coverage = 0.25 cuts the ~16% anchor bridge while keeping the
-    # ~69% 5'-truncated homolog
-    S_def <- suppressMessages(
-        protein_similarity(x, k_snn = NULL, progress = FALSE)
+    # ~69% 5'-truncated homolog, and runs in a single alignment pass without
+    # mutating the caller's BPPARAM or printing when progress = FALSE
+    bp_custom <- BiocParallel::SerialParam(progressbar = TRUE)
+    expect_silent(
+        S_def <- protein_similarity(
+            x, BPPARAM = bp_custom, k_snn = NULL, progress = FALSE
+        )
     )
+    expect_true(BiocParallel::bpprogressbar(bp_custom))
     expect_equal(S_def["nterm_slh", "cterm_slh"], 0)
     expect_gt(S_def["nterm_slh", "trunc_a"], 0)
+    expect_message(
+        protein_similarity(x, k_snn = NULL, progress = TRUE),
+        "Aligning "
+    )
 })
 
 test_that("parallel and serial E-value gates agree and multi-pair matches single", {

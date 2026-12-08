@@ -78,8 +78,10 @@ include richness as a covariate when sampling depths differ sharply.
 \section{Memory}{
 
 Zero-abundance proteins are removed across all samples in \code{counts} first.
-Sample-by-kernel products are accumulated in blocks of 2,048 proteins rather
-than materialising the full protein-by-protein kernel at once.
+Sample-by-kernel products are accumulated in memory-bounded protein blocks
+(up to 2,048 proteins per block, scaled down automatically on large catalogs
+so each block matrix stays within ~128 MB) rather than materialising the full
+protein-by-protein kernel at once.
 }
 
 \section{Bandwidth}{
@@ -87,7 +89,7 @@ than materialising the full protein-by-protein kernel at once.
 \code{sigma = NULL} uses an equal-weight mixture of three Gaussian kernels
 (\eqn{M = 3}) set at the 1\%, 10\% and 50\% quantiles of the positive pairwise
 Euclidean distances \eqn{\lVert z_i - z_j \rVert_2 = \sqrt{2(1 - \langle z_i, z_j \rangle)}}
-between the unique retained proteins (on catalogs above 5,000 proteins,
+between the unique retained proteins (on catalogs above 4,096 proteins,
 estimated deterministically over an accession-ordered grid of 4,096
 proteins). It therefore moves when a new sample brings in new proteins; the
 bandwidth vector used is returned as \code{attr(, "sigma")}, so pass it back to

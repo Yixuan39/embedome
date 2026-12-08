@@ -23,7 +23,7 @@
         return(list(i = integer(), j = integer(), s = numeric()))
     }
     ii <- jj <- ss <- list()
-    block <- 2048L
+    block <- .block_width(n)
     starts <- seq(1L, n - 1L, by = block)
     for (b in seq_along(starts)) {
         start <- starts[[b]]
@@ -111,7 +111,7 @@
     # Blocked two-hop intersection so large hubs never materialise an n x n
     # intermediate matrix.
     inter <- numeric(length(i))
-    block <- 2048L
+    block <- .block_width(n)
     for (start in seq(1L, n, by = block)) {
         hi <- min(n, start + block - 1L)
         e <- which(i >= start & i <= hi)
@@ -137,13 +137,14 @@
 # `k_snn` verified neighbours or exhausts its candidates -- giving the
 # identical graph without aligning lower-ranked superfamily pairs.
 .filter_candidates_evalue <- function(
-    cand, seqs, max_evalue, min_coverage, k_snn, BPPARAM
+    cand, seqs, max_evalue, min_coverage, k_snn, BPPARAM, progress = FALSE
 ) {
     m <- length(cand$i)
     aa <- Biostrings::AAStringSet(chartr("UO", "XX", seqs))
     if (is.null(k_snn) || !is.finite(k_snn)) {
         keep <- .alignment_pass(
-            cbind(cand$i, cand$j), aa, max_evalue, min_coverage, BPPARAM
+            cbind(cand$i, cand$j), aa, max_evalue, min_coverage, BPPARAM,
+            progress = progress
         )
         return(list(i = cand$i[keep], j = cand$j[keep], s = cand$s[keep]))
     }
@@ -175,7 +176,7 @@
             tested[batch_e] <- TRUE
             passed[batch_e] <- .alignment_pass(
                 cbind(cand$i[batch_e], cand$j[batch_e]), aa,
-                max_evalue, min_coverage, BPPARAM
+                max_evalue, min_coverage, BPPARAM, progress = progress
             )
         }
         step <- as.integer(min(2 * as.numeric(step), m))
@@ -301,6 +302,8 @@ protein_similarity <- function(
         isTRUE(progress) || isFALSE(progress)
     )
     if (missing(BPPARAM) || !missing(progress)) {
+        old_bp_pb <- BiocParallel::bpprogressbar(BPPARAM)
+        on.exit(BiocParallel::bpprogressbar(BPPARAM) <- old_bp_pb, add = TRUE)
         BiocParallel::bpprogressbar(BPPARAM) <- progress
     }
     Z <- .embeddings(x)
@@ -317,7 +320,8 @@ protein_similarity <- function(
     cand <- .candidate_pairs(Z, nchar(seqs), min_sim, min_length_ratio)
     if (length(cand$i) && is.finite(max_evalue)) {
         cand <- .filter_candidates_evalue(
-            cand, seqs, max_evalue, min_coverage, k_snn, BPPARAM
+            cand, seqs, max_evalue, min_coverage, k_snn, BPPARAM,
+            progress = progress
         )
     }
     .snn_graph(cand$i, cand$j, cand$s, nrow(Z), rownames(Z), k_snn)
@@ -333,9 +337,13 @@ protein_similarity <- function(
     })
 }
 
-.alignment_pass <- function(ij, seqs, max_evalue, min_coverage, BPPARAM) {
+.alignment_pass <- function(
+    ij, seqs, max_evalue, min_coverage, BPPARAM, progress = FALSE
+) {
     if (!nrow(ij)) return(logical())
-    message("Aligning ", nrow(ij), " protein pairs for their E-values.")
+    if (progress) {
+        message("Aligning ", nrow(ij), " protein pairs for their E-values.")
+    }
     pairs <- .pair_chunks(ij, BPPARAM)
     unlist(
         BiocParallel::bplapply(
@@ -347,28 +355,38 @@ protein_similarity <- function(
     )
 }
 
-.verify_pair_chunk <- function(ij, seqs, max_evalue, min_coverage) {
-    ok <- .evalue(ij, seqs) <= max_evalue
-    if (min_coverage > 0 && any(ok)) {
-        ok[ok] <- .alignment_coverage(ij[ok, , drop = FALSE], seqs) >=
-            min_coverage
-    }
-    ok
+# BLAST E-values from raw BLOSUM62 gap 11/1 local alignment scores (lambda
+# 0.267, K 0.041) for the shorter protein searched against all of `seqs`.
+.scores_to_evalues <- function(score, p, s, total_res) {
+    bits <- (0.267 * score - log(0.041)) / log(2)
+    # as.numeric: in integers, length x total residues overflows past 2^31
+    # (about 4,500 proteins of 1,000 residues) and gives NA, which the gate
+    # would let through as an edge
+    as.numeric(pmin(Biostrings::width(p), Biostrings::width(s))) *
+        total_res * 2^-bits
 }
 
-# Bidirectional sequence coverage of local BLOSUM62 alignments for pairs in
-# `ij`, evaluated only on pairs already passing `max_evalue`.
-.alignment_coverage <- function(ij, seqs) {
-    p <- seqs[ij[, 1]]
-    s <- seqs[ij[, 2]]
+# Single-pass local BLOSUM62 verification when `min_coverage > 0` (deriving both
+# E-value and bidirectional residue coverage from one alignment), or score-only
+# verification when `min_coverage == 0`.
+.verify_pair_chunk <- function(ij, seqs, max_evalue, min_coverage) {
+    if (min_coverage <= 0) {
+        return(.evalue(ij, seqs) <= max_evalue)
+    }
+    p <- seqs[ij[, 1L]]
+    s <- seqs[ij[, 2L]]
     aln <- pwalign::pairwiseAlignment(
         p, s, substitutionMatrix = "BLOSUM62", type = "local",
         gapOpening = 11, gapExtension = 1
     )
-    pmin(
+    total_res <- sum(as.numeric(Biostrings::width(seqs)))
+    e_ok <- .scores_to_evalues(pwalign::score(aln), p, s, total_res) <=
+        max_evalue
+    cov <- pmin(
         Biostrings::width(pwalign::pattern(aln)) / Biostrings::width(p),
         Biostrings::width(pwalign::subject(aln)) / Biostrings::width(s)
     )
+    e_ok & (cov >= min_coverage)
 }
 
 # E-values of the local alignments of the protein pairs in `ij`, a two-column
@@ -376,18 +394,13 @@ protein_similarity <- function(
 # against all of `seqs`, from the BLOSUM62 gap 11/1 Karlin-Altschul lambda and
 # K of NCBI BLAST. Top level so workers are not sent the similarity matrix.
 .evalue <- function(ij, seqs) {
-    p <- seqs[ij[, 1]]
-    s <- seqs[ij[, 2]]
+    p <- seqs[ij[, 1L]]
+    s <- seqs[ij[, 2L]]
     score <- pwalign::pairwiseAlignment(
         p, s, substitutionMatrix = "BLOSUM62", type = "local",
         gapOpening = 11, gapExtension = 1, scoreOnly = TRUE
     )
-    bits <- (0.267 * score - log(0.041)) / log(2)
-    # as.numeric: in integers, length x total residues overflows past 2^31
-    # (about 4,500 proteins of 1,000 residues) and gives NA, which the gate
-    # would let through as an edge
-    as.numeric(pmin(Biostrings::width(p), Biostrings::width(s))) *
-        sum(as.numeric(Biostrings::width(seqs))) * 2^-bits
+    .scores_to_evalues(score, p, s, sum(as.numeric(Biostrings::width(seqs))))
 }
 
 # A protein_similarity() result, or any symmetric named similarity matrix in

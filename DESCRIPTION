@@ -24,10 +24,9 @@ Description: Pairs pretrained protein representations with sample abundances for
     protein similarity graphs combining fold-similarity screening, sequence
     length compatibility, alignment E-value and coverage verification, and
     topological overlap groups proteins into structural bins, with plots of the
-    embedding
-    space and of the similarities inside a bin; bin membership collapses a
-    protein table or 'SummarizedExperiment' to bin level for downstream
-    testing. For sample-level comparison (such as beta diversity in
+    embedding space and of the similarities inside a bin; bin membership
+    collapses a protein table or 'SummarizedExperiment' to bin level for
+    downstream testing. For sample-level comparison (such as beta diversity in
     metaproteomics), each sample is represented as a weighted
     distribution over the same embeddings, and samples are compared by
     maximum mean discrepancy under a multi-scale Gaussian kernel, so samples
@@ -43,7 +42,7 @@ StagedInstall: no
 biocViews: Proteomics, Metagenomics, Microbiome, Clustering,
     QualityControl, Alignment, Software
 Roxygen: list(markdown = TRUE)
-Depends: R (>= 4.5.0)
+Depends: R (>= 4.6.0)
 Imports:
     Matrix,
     basilisk (>= 1.22.0),

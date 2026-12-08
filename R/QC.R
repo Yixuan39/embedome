@@ -335,12 +335,13 @@ plot_bin_similarity <- function(
     }
     .check_ids(ids, "Sample")
     if (nrow(M) < 3L || !isSymmetric(M) || any(!is.finite(M)) || any(M < 0) ||
-        any(diag(M) != 0)) {
+        any(abs(diag(M)) > 1e-12)) {
         stop(
             "`D` must be a finite, non-negative symmetric distance with zero ",
             "diagonal over at least 3 samples.", call. = FALSE
         )
     }
+    diag(M) <- 0
     if (all(M == 0)) {
         pts <- matrix(0, nrow(M), 2L)
         pct <- c(0, 0)
@@ -430,9 +431,9 @@ plot_pcoa <- function(D, color = NULL, shape = NULL, hull = TRUE) {
 #' Inspect nearest-neighbour similarities across a protein catalog
 #'
 #' Computes each protein's highest cosine similarity to another protein in `x`
-#' in blocks of 2,048 proteins and plots a stacked histogram alongside the
-#' fold-similarity threshold `min_sim`. Proteins to the left of `min_sim` have
-#' no same-fold candidate in the catalog and remain singletons in
+#' in memory-bounded blocks (up to 2,048 proteins) and plots a stacked histogram
+#' alongside the fold-similarity threshold `min_sim`. Proteins to the left of
+#' `min_sim` have no same-fold candidate in the catalog and remain singletons in
 #' [bin_proteins()].
 #'
 #' @param x Proteins with embeddings from [embed_proteins()], at least 2.
@@ -475,7 +476,7 @@ plot_embedding_qc <- function(x, min_sim = 0.5, group = NULL) {
         stop("plot_embedding_qc() needs at least 2 proteins.", call. = FALSE)
     }
     nn <- rep(-Inf, n)
-    block <- 2048L
+    block <- .block_width(n)
     for (start in seq(1L, n, by = block)) {
         idx <- start:min(n, start + block - 1L)
         S_blk <- tcrossprod(Z[idx, , drop = FALSE], Z)

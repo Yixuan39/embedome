@@ -300,16 +300,19 @@ test_that("sample_mmd accepts a SummarizedExperiment and assay.type", {
     )
 })
 
-test_that("sample_mmd handles non-numeric matrices and >5000-protein subsampling", {
+test_that("sample_mmd handles non-numeric matrices, >4096 subsampling, and adaptive blocks", {
     ch <- matrix("1", 2, 2, dimnames = list(c("s1", "s2"), c("p1", "p2")))
     expect_error(sample_mmd(ch, x), "numeric")
 
-    theta <- seq(0, pi / 2, length.out = 5005L)
+    theta <- seq(0, pi / 2, length.out = 4200L)
     Z_big <- cbind(cos(theta), sin(theta))
     rownames(Z_big) <- sprintf("p%04d", seq_along(theta))
     sig <- .default_sigma(Z_big)
     expect_length(sig, 3L)
     expect_true(all(is.finite(sig) & sig > 0))
+
+    expect_identical(.block_width(500L), 2048L)
+    expect_lte(.block_width(200000L) * 200000 * 8, 2^27)
 
     Z_tiny <- rbind(p1 = c(1, 0), p2 = c(1, 1e-15))
     Z_tiny <- Z_tiny / sqrt(rowSums(Z_tiny^2))

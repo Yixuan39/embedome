@@ -174,6 +174,9 @@ test_that("plot_pcoa plots coordinates, variance shares and convex hulls", {
     sim_m <- matrix(c(1, 0.5, 0.2, 0.5, 1, 0.3, 0.2, 0.3, 1), 3, 3,
         dimnames = list(c("s1", "s2", "s3"), c("s1", "s2", "s3")))
     expect_error(plot_pcoa(sim_m), "zero diagonal")
+    eps_m <- as.matrix(D)
+    diag(eps_m) <- 1e-15
+    expect_s3_class(plot_pcoa(eps_m, hull = FALSE), "ggplot")
     expect_error(plot_pcoa("bad"), "dist")
     expect_error(plot_pcoa(stats::dist(pts[1:2, ])), "at least 3")
     expect_error(plot_pcoa(D, color = c("A", "B")), "length 6")

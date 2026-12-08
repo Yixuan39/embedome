@@ -1,16 +1,18 @@
 """Protein-embedding backend for the embedome R package.
 
-Called from R through reticulate inside a basilisk environment; `embed()` is the
-only entry point. Supports structure-calibrated TM-Vec architectures
-(`tmvec2` over Lobster-24M and `tmvec1-large` over ProtT5-XL) alongside
-mean-pooled `esm2` sequence language models, returning L2-normalised float64
-rows and any device-fallback warnings.
+Invoked as a standalone Python subprocess inside the basilisk environment
+defined in `R/basilisk.R`; `embed()` is the core entry point and `_run_cli()`
+handles binary matrix IPC with R. Supports structure-calibrated TM-Vec
+architectures (`tmvec2` over Lobster-24M and `tmvec1-large` over ProtT5-XL)
+alongside mean-pooled `esm2` sequence language models, returning L2-normalised
+float64 rows and any deduplicated device-fallback warnings.
 """
 
 import gc
 import json
 import os
 import re
+import sys
 from functools import lru_cache
 
 # Must precede the torch import: on macOS a second OpenMP runtime in the process
@@ -313,10 +315,27 @@ def _run_with_oom_retry(batch, run_ref, on_cpu_fallback, empty_cache):
         )
 
 
+def _render_progress(done, total, prev_pct, width=50):
+    if total <= 0:
+        return prev_pct
+    pct = int(100 * done // total)
+    if pct == prev_pct and done < total:
+        return prev_pct
+    filled = int(width * done // total)
+    bar = "=" * filled + " " * (width - filled)
+    end = "\n" if done >= total else ""
+    sys.stderr.write("\r  |{}| {:3d}%{}".format(bar, pct, end))
+    sys.stderr.flush()
+    return pct
+
+
 @torch.no_grad()
-def embed(seqs, spec_json, weights, device, batch_size, cache_dir=""):
+def embed(
+    seqs, spec_json, weights, device, batch_size,
+    cache_dir="", ids=None, progress=False,
+):
     """Embed a list of amino-acid strings into L2-normalised float64 rows."""
-    spec = json.loads(spec_json)
+    spec = json.loads(spec_json) if isinstance(spec_json, str) else dict(spec_json)
     head, backbone = spec["head"], spec["backbone"]
     for key in ("backbone_revision", "head_revision"):
         if key in spec and not re.fullmatch(r"[0-9a-f]{40}", spec[key]):
@@ -325,12 +344,17 @@ def embed(seqs, spec_json, weights, device, batch_size, cache_dir=""):
     if head == "tmvec2" and "head_revision" not in spec:
         raise ValueError("tmvec2 requires a pinned head_revision")
     seqs = list(seqs)
+    ids = list(ids) if ids is not None else None
     batch_size = int(batch_size)
     cdir = str(cache_dir or "")
     if cdir:
         os.makedirs(cdir, exist_ok=True)
     device = resolve_device(device)
     notes = []
+
+    def add_note(msg):
+        if msg not in notes:
+            notes.append(msg)
 
     def make_run(dev):
         if head == "tmvec1-large":
@@ -357,7 +381,7 @@ def embed(seqs, spec_json, weights, device, batch_size, cache_dir=""):
         load_oom = True
     if load_oom:
         _clear_model_caches(device)
-        notes.append(
+        add_note(
             "model does not fit in {} memory; embedding on the CPU instead, "
             "which is much slower".format(device))
         device = "cpu"
@@ -373,7 +397,7 @@ def embed(seqs, spec_json, weights, device, batch_size, cache_dir=""):
             raise MemoryError(
                 "a {}-residue sequence does not fit in host memory "
                 "even in a batch of 1".format(len(batch[0])))
-        notes.append(
+        add_note(
             "a {}-residue sequence does not fit in {} memory; "
             "embedding it on the CPU instead, which is much slower"
             .format(len(batch[0]), device))
@@ -395,22 +419,80 @@ def embed(seqs, spec_json, weights, device, batch_size, cache_dir=""):
     ordered = [seqs[i] for i in order]
     lengths = [len(s) for s in ordered]
 
+    total = len(ordered)
+    prev_pct = _render_progress(0, total, -1) if progress else -1
     pieces = []
     for start, stop in _batches(lengths, batch_size):
         pieces.extend(_run_with_oom_retry(
             ordered[start:stop], run_ref, fallback_to_cpu, empty_cache
         ))
         empty_cache()
+        if progress:
+            prev_pct = _render_progress(stop, total, prev_pct)
 
     out = np.concatenate(pieces).astype(np.float64, copy=False)
     inv = np.empty(len(order), dtype=np.intp)
     inv[order] = np.arange(len(order))
     out = out[inv]
-    out = out / np.linalg.norm(out, axis=1, keepdims=True)
+    norms = np.linalg.norm(out, axis=1, keepdims=True)
+    bad = np.where(~np.isfinite(norms[:, 0]) | (norms[:, 0] == 0))[0]
+    if len(bad):
+        idx0 = int(bad[0])
+        who = (
+            "'{}' (sequence {})".format(ids[idx0], idx0 + 1)
+            if ids is not None and idx0 < len(ids)
+            else "sequence {}".format(idx0 + 1)
+        )
+        raise RuntimeError(
+            "Embedding row for {} has zero or non-finite norm.".format(who)
+        )
+    out = out / norms
     return {"embeddings": out, "warnings": notes}
 
 
+def _run_cli(argv):
+    if len(argv) != 7 or argv[1] != "--request" or argv[3] != "--output" or argv[5] != "--meta":
+        raise SystemExit(
+            "Usage: embedome_embed.py --request <req.json> --output <out.bin> --meta <meta.json>"
+        )
+    req_path, out_path, meta_path = argv[2], argv[4], argv[6]
+    try:
+        with open(req_path, encoding="utf-8") as handle:
+            req = json.load(handle)
+        res = embed(
+            seqs=req["seqs"],
+            spec_json=req["spec"],
+            weights=req["weights"],
+            device=req["device"],
+            batch_size=req["batch_size"],
+            cache_dir=req.get("cache_dir", ""),
+            ids=req.get("ids"),
+            progress=bool(req.get("progress", False)),
+        )
+        emb = res["embeddings"]
+        # Store emb.T in C-order (== emb in column-major order) so R reads the
+        # raw float64 vector straight into matrix(raw_vec, nrow, ncol).
+        np.ascontiguousarray(emb.T, dtype="<f8").tofile(out_path)
+        meta = {
+            "ok": True,
+            "nrow": int(emb.shape[0]),
+            "ncol": int(emb.shape[1]),
+            "warnings": list(res["warnings"]),
+        }
+        with open(meta_path, "w", encoding="utf-8") as handle:
+            json.dump(meta, handle)
+    except Exception as exc:
+        with open(meta_path, "w", encoding="utf-8") as handle:
+            json.dump({"ok": False, "error": str(exc)}, handle)
+        sys.exit(1)
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        _run_cli(sys.argv)
+        sys.exit(0)
+
+    import tempfile
     import weakref
 
     assert list(_batches([10] * 17, 16)) == [(0, 16), (16, 17)]
@@ -441,6 +523,22 @@ if __name__ == "__main__":
     out = _run_with_oom_retry(["AA", "BB"], [_flaky_run], None, lambda: None)
     assert len(out) == 2
     assert alive_on_retry == [False, False]
+
+    # Verify zero-norm rows report the offending sequence identifier.
+    zero_vec = np.array([[1.0, 0.0], [0.0, 0.0]], dtype=np.float64)
+    z_norms = np.linalg.norm(zero_vec, axis=1, keepdims=True)
+    assert list(np.where(~np.isfinite(z_norms[:, 0]) | (z_norms[:, 0] == 0))[0]) == [1]
+
+    # Verify column-major binary serialisation layout matches R's matrix order.
+    sample_mat = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], dtype=np.float64)
+    with tempfile.NamedTemporaryFile(delete=False) as tf:
+        bin_name = tf.name
+    try:
+        np.ascontiguousarray(sample_mat.T, dtype="<f8").tofile(bin_name)
+        flat = np.fromfile(bin_name, dtype="<f8")
+        assert list(flat) == [1.0, 4.0, 2.0, 5.0, 3.0, 6.0]
+    finally:
+        os.unlink(bin_name)
 
     dummy = nn.Module()
     dummy._seq_len_cached = 1188

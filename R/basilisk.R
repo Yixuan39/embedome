@@ -11,12 +11,10 @@
 # basilisk is also why DESCRIPTION sets `StagedInstall: no`: its environments
 # cannot carry a staged install path. R CMD check's NOTE about it is expected.
 #
-# This file is sourced standalone by configureBasiliskEnv() from ./configure,
-# so it must not assume the rest of the package is loaded. There is
-# deliberately no configure.win: R runs it through sh, which Windows has only
-# with Rtools or git, so it made a GitHub install fail on a bare Windows
-# machine. `embedome_env` carries no leading dot on purpose:
-# configureBasiliskEnv() collects environments with ls(), which skips
+# This file is sourced standalone by configureBasiliskEnv() from ./configure
+# and ./configure.win (when BASILISK_USE_SYSTEM_DIR=1), so it must not assume
+# the rest of the package is loaded. `embedome_env` carries no leading dot on
+# purpose: configureBasiliskEnv() collects environments with ls(), which skips
 # dot-prefixed names, and would silently build nothing.
 #
 # One environment, not one per model: every entry in inst/extdata/models.json
@@ -37,11 +35,9 @@ embedome_env <- basilisk::BasiliskEnvironment(
         "safetensors==0.4.5",
         "huggingface_hub==0.26.5",
         "numpy==1.26.4",
-        # Rostlab/prot_t5_xl_uniref50 ships only a SentencePiece
-        # `spiece.model`, so transformers has to convert it into a fast
-        # tokenizer at load time and needs both of these to do it. Without
-        # protobuf the conversion silently falls back to a TikToken extractor
-        # and dies on a file that is not one.
+        # Rostlab/prot_t5_xl_uniref50 ships a SentencePiece `spiece.model`,
+        # which transformers' T5Tokenizer requires sentencepiece and protobuf
+        # to load cleanly.
         "sentencepiece==0.2.0",
         "protobuf==5.29.1"
     )
@@ -111,38 +107,28 @@ embedome_env <- basilisk::BasiliskEnvironment(
     invisible()
 }
 
-# On Linux, R linked against OpenBLAS >= 0.3.26 exposes cblas_sgemm_batch in
-# the global ELF symbol table, hijacking PyTorch's statically linked Intel MKL
-# cblas_sgemm_batch inside libtorch_cpu.so and segfaulting batched attention
-# matmuls. Preloading libtorch_cpu.so into the isolated PSOCK worker process
-# (via a temporary LD_PRELOAD restored right after spawn) prevents interposition
-# without affecting the parent R session.
-.start_embed_worker <- function(sysname = Sys.info()[["sysname"]]) {
-    if (identical(sysname, "Linux")) {
-        envpath <- basilisk::obtainEnvironmentPath(embedome_env)
-        libs <- if (nzchar(envpath)) {
-            Sys.glob(file.path(
-                envpath, "lib*", "python*", "site-packages",
-                "torch", "lib", "libtorch_cpu.so"
-            ))
-        }
-        if (length(libs)) {
-            old <- Sys.getenv("LD_PRELOAD", unset = NA_character_)
-            on.exit(
-                if (is.na(old)) {
-                    Sys.unsetenv("LD_PRELOAD")
-                } else {
-                    Sys.setenv(LD_PRELOAD = old)
-                },
-                add = TRUE
-            )
-            preload <- if (!is.na(old) && nzchar(old)) {
-                paste(libs[[1L]], old, sep = ":")
-            } else {
-                libs[[1L]]
-            }
-            Sys.setenv(LD_PRELOAD = preload)
-        }
+# Resolves the Python executable of the pinned basilisk environment so
+# embedome_embed.py can run as a standalone OS subprocess. Because libR and R's
+# BLAS/OpenMP libraries are never loaded into that Python process, Linux
+# OpenBLAS symbol interposition (cblas_sgemm_batch) and duplicate OpenMP
+# runtimes cannot collide with PyTorch.
+.embed_python_binary <- function() {
+    var <- paste0(
+        "BASILISK_CUSTOM_PYTHON_",
+        gsub(".", "_", embedome_python, fixed = TRUE)
+    )
+    was_unset <- !nzchar(Sys.getenv(var))
+    .standalone_python()
+    if (was_unset && nzchar(Sys.getenv(var))) {
+        on.exit(Sys.unsetenv(var), add = TRUE)
     }
-    basilisk::basiliskStart(embedome_env, fork = FALSE, shared = FALSE)
+    envpath <- basilisk::obtainEnvironmentPath(embedome_env)
+    py <- basilisk::getPythonBinary(envpath)
+    if (!nzchar(py) || !file.exists(py)) {
+        stop(
+            "Python binary not found in basilisk environment: ", py,
+            call. = FALSE
+        )
+    }
+    py
 }

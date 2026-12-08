@@ -104,6 +104,12 @@
     list(P = as.matrix(P %*% A), Z = Z_u)
 }
 
+# Column width for blocked n x block matrix products (~128 MB per double matrix
+# on very large catalogs, capped at 2,048 columns for cache locality).
+.block_width <- function(n) {
+    max(1L, min(2048L, as.integer(floor(2^24 / max(as.numeric(n), 1)))))
+}
+
 # Exact -0.5 * ||z_i - z_j||^2 for near-coincident pairs, computed in bounded
 # chunks to avoid large intermediate difference matrices.
 .exact_half_sqdist <- function(Z1, Z2, i, j) {
@@ -125,7 +131,7 @@
     r <- nrow(Z)
     if (r < 2L) return(c(1, 1, 1))
     Z <- Z[order(rownames(Z)), , drop = FALSE]
-    if (r > 5000L) {
+    if (r > 4096L) {
         idx <- unique(round(seq(1L, r, length.out = 4096L)))
         Z <- Z[idx, , drop = FALSE]
     }
@@ -180,14 +186,16 @@
 #'
 #' @section Memory:
 #' Zero-abundance proteins are removed across all samples in `counts` first.
-#' Sample-by-kernel products are accumulated in blocks of 2,048 proteins rather
-#' than materialising the full protein-by-protein kernel at once.
+#' Sample-by-kernel products are accumulated in memory-bounded protein blocks
+#' (up to 2,048 proteins per block, scaled down automatically on large catalogs
+#' so each block matrix stays within ~128 MB) rather than materialising the full
+#' protein-by-protein kernel at once.
 #'
 #' @section Bandwidth:
 #' `sigma = NULL` uses an equal-weight mixture of three Gaussian kernels
 #' (\eqn{M = 3}) set at the 1%, 10% and 50% quantiles of the positive pairwise
 #' Euclidean distances \eqn{\lVert z_i - z_j \rVert_2 = \sqrt{2(1 - \langle z_i, z_j \rangle)}}
-#' between the unique retained proteins (on catalogs above 5,000 proteins,
+#' between the unique retained proteins (on catalogs above 4,096 proteins,
 #' estimated deterministically over an accession-ordered grid of 4,096
 #' proteins). It therefore moves when a new sample brings in new proteins; the
 #' bandwidth vector used is returned as `attr(, "sigma")`, so pass it back to
@@ -257,7 +265,7 @@ sample_mmd <- function(
     r <- ncol(P)
     PK <- matrix(0, nrow(P), r)
     inv_s2 <- 1 / sigma^2
-    block <- 2048L
+    block <- .block_width(r)
     for (start in seq(1L, r, by = block)) {
         idx <- start:min(r, start + block - 1L)
         Z_blk <- Z[idx, , drop = FALSE]

@@ -1,6 +1,6 @@
-# The only test that runs a real model: embed_proteins() through the basilisk
-# Python environment, which downloads the environment and the model weights
-# (up to a few GB) on first use. Every other test uses the fabricated
+# The only test that runs a real model: embed_proteins() through the standalone
+# basilisk Python subprocess, which downloads the environment and the model
+# weights (up to a few GB) on first use. Every other test uses the fabricated
 # embeddings of helper-embedome.R. It is skipped unless the EMBEDOME_CHECK_MODEL
 # environment variable names a model from known_models(), set in the shell
 # that runs the tests, e.g.:
@@ -23,17 +23,23 @@ test_that("a registered model embeds in order, unit-norm, batch-invariant", {
     expect_equal(z1[1, ], z1[3, ], tolerance = 1e-6)
     expect_equal(z1, z3, tolerance = 1e-5)
 
-    # Run embedded Python helper self-checks (batching, OOM tensor release,
-    # MPS buffer-size detection, Lobster expected missing keys) in basilisk env.
-    proc <- basilisk::basiliskStart(
-        embedome:::embedome_env, fork = FALSE, shared = FALSE
-    )
-    on.exit(basilisk::basiliskStop(proc), add = TRUE)
-    py_ok <- basilisk::basiliskRun(proc, function(script) {
-        reticulate::py_run_file(script)
-        TRUE
-    }, script = system.file(
+    # Regression check against stored 4-decimal-rounded simulate_cog embeddings
+    if (identical(model, "tmvec2")) {
+        data("simulate_cog", package = "embedome", envir = environment())
+        ref <- simulate_cog$proteins[1:2]
+        chk <- embed_proteins(as.character(ref), "tmvec2", "cpu", 2,
+            progress = FALSE)
+        max_diff <- max(abs(
+            S4Vectors::mcols(chk)$embedding - S4Vectors::mcols(ref)$embedding
+        ))
+        expect_lte(max_diff, 1e-4)
+    }
+
+    # Run embedded Python helper self-checks in the standalone basilisk Python.
+    py <- embedome:::.embed_python_binary()
+    script <- system.file(
         "python", "embedome_embed.py", package = "embedome", mustWork = TRUE
-    ))
-    expect_true(py_ok)
+    )
+    py_out <- system2(py, shQuote(script), stdout = TRUE, stderr = TRUE)
+    expect_identical(utils::tail(trimws(py_out), 1L), "ok")
 })

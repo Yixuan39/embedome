@@ -1,6 +1,8 @@
 # Auto detect text files and perform LF normalization
 * text=auto
 
-# Source data is stored verbatim: never normalize line endings in data/,
-# these are the irreplaceable inputs the curation reports parse.
+# Shell configure scripts must retain Unix LF line endings on Windows checkouts
+configure* text eol=lf
+
+# Binary package data is stored verbatim
 data/** -text

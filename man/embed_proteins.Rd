@@ -59,11 +59,11 @@ sequence-level evolutionary similarity for \code{\link[=sample_mmd]{sample_mmd()
 Python, conda and git do not need to be installed. On the first call a
 standalone Python (\verb{3.11.9}) is downloaded with \code{uv} (through \code{reticulate})
 and \code{basilisk} installs the pinned packages, torch included, into a private
-environment on Linux, Apple Silicon macOS, or Windows (note: PyTorch >= 2.3
+environment on Linux, Apple Silicon macOS, or Windows (note: PyTorch >= 2.6
 does not ship Intel macOS wheels, and default PyPI Windows torch wheels are
 CPU-only): up to a few GB, an internet connection, and several minutes,
 once. Later calls reuse it, offline. The Python backend runs in an isolated
-\code{basilisk} worker process so all model and accelerator memory is released
+subprocess so all model and accelerator memory is released
 when \code{embed_proteins()} returns. Model weights are cached under
 \code{tools::R_user_dir("embedome", "cache")} by default (respecting
 \code{HF_HUB_CACHE}, \code{HUGGINGFACE_HUB_CACHE}, or \code{HF_HOME} when set).

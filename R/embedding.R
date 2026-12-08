@@ -181,63 +181,105 @@ known_models <- function() {
     list(spec = spec, weights = weights)
 }
 
-# Runs in the basilisk process, so Python is touched only here.
-.embed_worker <- function(seqs, spec, weights, device, batch_size, cache_dir) {
-    py <- reticulate::import_from_path(
-        "embedome_embed",
-        path = system.file("python", package = "embedome", mustWork = TRUE)
+# Invokes the standalone basilisk Python executable on embedome_embed.py.
+.invoke_embed_python <- function(py, args, progress, log_file) {
+    system2(
+        py, args = args,
+        stdout = log_file, stderr = if (progress) "" else log_file
     )
-    res <- py$embed(seqs, spec, weights, device, batch_size, cache_dir)
-    list(Z = res$embeddings, warnings = as.character(res$warnings))
+}
+
+# Reads and validates the binary float64 matrix and JSON metadata written by
+# embedome_embed.py.
+.read_embed_output <- function(out_file, meta_file, log_file, n_expected) {
+    if (!file.exists(meta_file)) {
+        msg <- if (file.exists(log_file)) {
+            paste(
+                utils::tail(readLines(log_file, warn = FALSE), 20L),
+                collapse = "\n"
+            )
+        } else {
+            ""
+        }
+        stop(
+            "Embedding Python subprocess failed",
+            if (nzchar(msg)) c(":\n", msg) else ".",
+            call. = FALSE
+        )
+    }
+    meta <- jsonlite::fromJSON(meta_file, simplifyVector = TRUE)
+    if (!isTRUE(meta$ok)) {
+        err <- if (is.character(meta$error) && nzchar(meta$error)) {
+            meta$error
+        } else {
+            "Embedding Python subprocess failed."
+        }
+        stop(err, call. = FALSE)
+    }
+    for (w in unique(as.character(meta$warnings))) {
+        if (nzchar(w)) warning(w, call. = FALSE)
+    }
+    nr <- as.integer(meta$nrow)
+    nc <- as.integer(meta$ncol)
+    n_vals <- as.numeric(nr) * as.numeric(nc)
+    if (is.na(nr) || is.na(nc) || nr != n_expected || nc < 1L ||
+        !file.exists(out_file) || file.info(out_file)$size != n_vals * 8) {
+        stop(
+            "Embedding backend returned invalid or non-unit rows.",
+            call. = FALSE
+        )
+    }
+    z <- matrix(
+        readBin(
+            out_file, what = "double", n = n_vals,
+            size = 8L, endian = "little"
+        ),
+        nrow = nr, ncol = nc
+    )
+    if (any(!is.finite(z)) || any(abs(rowSums(z^2) - 1) > 1e-6)) {
+        stop(
+            "Embedding backend returned invalid or non-unit rows.",
+            call. = FALSE
+        )
+    }
+    z
 }
 
 .run_embed_chunks <- function(seqs, resolved, device, batch_size, progress) {
     .check_platform()
     cache_dir <- .hf_cache_dir()
-    .standalone_python()
-    # Fresh isolated worker process (no fork, so macOS Metal/MPS initialises
-    # safely): model stays loaded across chunks, and all PyTorch / OpenMP /
-    # accelerator memory is returned to the OS on exit.
-    proc <- .start_embed_worker()
-    on.exit(basilisk::basiliskStop(proc), add = TRUE)
-    spec <- as.character(jsonlite::toJSON(resolved$spec, auto_unbox = TRUE))
+    py <- .embed_python_binary()
+    script <- system.file(
+        "python", "embedome_embed.py", package = "embedome", mustWork = TRUE
+    )
+    req_file <- tempfile("embedome-req-", fileext = ".json")
+    out_file <- tempfile("embedome-out-", fileext = ".bin")
+    meta_file <- tempfile("embedome-meta-", fileext = ".json")
+    log_file <- tempfile("embedome-log-", fileext = ".txt")
+    on.exit(unlink(c(req_file, out_file, meta_file, log_file)), add = TRUE)
 
-    # Sorted shortest-first so batches pad little, then restored to input order.
-    # Sent in ~100 chunks, each a multiple of `batch_size`, so the progress
-    # bar moves; the model stays loaded in `proc` between chunks.
-    n <- length(seqs)
-    ord <- order(nchar(seqs))
-    seqs_ord <- seqs[ord]
-    chunk <- batch_size * ceiling(n / (100 * batch_size))
-    chunks <- split(seq_len(n), ceiling(seq_len(n) / chunk))
-    if (progress) {
-        pb <- utils::txtProgressBar(max = n, style = 3, file = stderr())
-        on.exit(close(pb), add = TRUE)
-    }
-    Z <- lapply(chunks, function(idx) {
-        res <- basilisk::basiliskRun(
-            proc, .embed_worker, as.list(unname(seqs_ord[idx])), spec,
-            resolved$weights, device, batch_size, cache_dir
-        )
-        if (is.list(res)) {
-            for (w in res$warnings) warning(w, call. = FALSE)
-            z <- res$Z
-        } else {
-            z <- res
-        }
-        if (!is.matrix(z) || !is.numeric(z) || nrow(z) != length(idx) ||
-            ncol(z) < 1L || any(!is.finite(z)) ||
-            any(abs(rowSums(z^2) - 1) > 1e-6)) {
-            stop(
-                "Embedding backend returned invalid or non-unit rows.",
-                call. = FALSE
-            )
-        }
-        if (progress) utils::setTxtProgressBar(pb, max(idx))
-        z
-    })
-    Z <- do.call(rbind, unname(Z))
-    Z[order(ord), , drop = FALSE]
+    payload <- list(
+        seqs = as.list(unname(seqs)),
+        ids = as.list(names(seqs)),
+        spec = resolved$spec,
+        weights = unname(as.character(resolved$weights)),
+        device = device,
+        batch_size = as.integer(batch_size),
+        cache_dir = cache_dir,
+        progress = isTRUE(progress)
+    )
+    writeLines(
+        jsonlite::toJSON(payload, auto_unbox = TRUE),
+        req_file, useBytes = TRUE
+    )
+    args <- c(
+        shQuote(script),
+        "--request", shQuote(req_file),
+        "--output", shQuote(out_file),
+        "--meta", shQuote(meta_file)
+    )
+    .invoke_embed_python(py, args, progress, log_file)
+    .read_embed_output(out_file, meta_file, log_file, length(seqs))
 }
 
 #' Embed protein sequences with TM-Vec 2, TM-Vec, or ESM-2
@@ -252,11 +294,11 @@ known_models <- function() {
 #' Python, conda and git do not need to be installed. On the first call a
 #' standalone Python (`3.11.9`) is downloaded with `uv` (through `reticulate`)
 #' and `basilisk` installs the pinned packages, torch included, into a private
-#' environment on Linux, Apple Silicon macOS, or Windows (note: PyTorch >= 2.3
+#' environment on Linux, Apple Silicon macOS, or Windows (note: PyTorch >= 2.6
 #' does not ship Intel macOS wheels, and default PyPI Windows torch wheels are
 #' CPU-only): up to a few GB, an internet connection, and several minutes,
 #' once. Later calls reuse it, offline. The Python backend runs in an isolated
-#' `basilisk` worker process so all model and accelerator memory is released
+#' subprocess so all model and accelerator memory is released
 #' when `embed_proteins()` returns. Model weights are cached under
 #' `tools::R_user_dir("embedome", "cache")` by default (respecting
 #' `HF_HUB_CACHE`, `HUGGINGFACE_HUB_CACHE`, or `HF_HOME` when set).
