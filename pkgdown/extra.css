@@ -1,0 +1,25 @@
+/* Collapsible benchmark and helper code blocks in articles */
+details.code-fold {
+  margin: 0.5rem 0 1rem;
+}
+
+details.code-fold > summary {
+  display: inline-block;
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: #495057;
+  background-color: #f8f9fa;
+  border: 1px solid #dee2e6;
+  border-radius: 0.25rem;
+  padding: 0.15rem 0.65rem;
+  user-select: none;
+}
+
+details.code-fold > summary:hover {
+  background-color: #e9ecef;
+  color: #212529;
+}
+
+details.code-fold[open] > summary {
+  margin-bottom: 0.45rem;
+}

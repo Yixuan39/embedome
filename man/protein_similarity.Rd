@@ -83,18 +83,20 @@ bridging distinct protein families, while accommodating local alignment
 end-clipping in remote homologs. Set \code{max_evalue = Inf} (for example with
 \code{min_sim = 0.65} and \code{k_snn = 20L}) for an alignment-free structural graph.
 
-Passing edges are weighted by \code{TOM(i, j) * s_ij}, where
-\verb{TOM(i, j) = |N(i) intersect N(j)| / min(|N(i)|, |N(j)|)} is the topological
-overlap over graph neighbourhoods (with self included in \code{N}). By default
-(\code{k_snn = Inf}), \code{N(i)} spans all surviving edges of protein \code{i}, so large
-families retain full intra-family connectivity under \code{\link[=bin_proteins]{bin_proteins()}}'s
-Constant Potts Model (CPM) while sparse bridges between paralogous
-subfamilies are down-weighted. Finite \code{k_snn} (e.g. \code{20L}) restricts \code{N(i)}
-and surviving edges to each protein's top \code{k_snn} verified cosine neighbours
-(aligning candidates progressively in decreasing cosine order); note that
-capping node degrees splits families larger than \code{~k_snn / resolution} under
-CPM, so keep \code{k_snn = Inf} on large catalogs with conserved families.
-\code{k_snn = NULL} keeps unmodulated cosine weights \code{s_ij}.
+Passing edges are weighted by topological overlap times embedding cosine
+similarity \eqn{s_{ij} = \langle z_i, z_j \rangle}:
+\deqn{W_{ij} = \mathrm{TOM}(i, j)\, s_{ij}, \qquad \mathrm{TOM}(i, j) = \frac{|N(i) \cap N(j)|}{\min(|N(i)|, |N(j)|)}}
+where \eqn{N(i)} is the verified graph neighbourhood of protein \eqn{i}
+(with \eqn{i \in N(i)}). By default (\code{k_snn = Inf}), \eqn{N(i)} spans all
+surviving edges of protein \eqn{i}, so large families retain full
+intra-family connectivity under \code{\link[=bin_proteins]{bin_proteins()}}'s Constant Potts Model
+(CPM) while sparse bridges between paralogous subfamilies are down-weighted.
+Finite \code{k_snn} (e.g. \code{20L}) restricts \eqn{N(i)} and surviving edges to each
+protein's top \code{k_snn} verified cosine neighbours (aligning candidates
+progressively in decreasing cosine order); note that capping node degrees
+splits families larger than \code{~k_snn / resolution} under CPM, so keep
+\code{k_snn = Inf} on large catalogs with conserved families. \code{k_snn = NULL}
+keeps unmodulated cosine weights \eqn{s_{ij}}.
 }
 \examples{
 x <- Biostrings::AAStringSet(c(
@@ -108,9 +110,13 @@ protein_similarity(x)
 \references{
 Karlin S, Altschul SF (1990). Methods for assessing the
 statistical significance of molecular sequence features by using general
-scoring schemes. PNAS 87, 2264-2268.
+scoring schemes. PNAS 87, 2264-2268. \doi{10.1073/pnas.87.6.2264}.
 
 Ravasz E, Somera AL, Mongru DA, Oltvai ZN, Barabasi AL (2002).
 Hierarchical organization of modularity in metabolic networks. Science
-297, 1551-1555.
+297, 1551-1555. \doi{10.1126/science.1073374}.
+
+Smith TF, Waterman MS (1981). Identification of common molecular
+subsequences. Journal of Molecular Biology 147(1), 195-197.
+\doi{10.1016/0022-2836(81)90087-5}.
 }

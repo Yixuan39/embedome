@@ -215,18 +215,20 @@
 #' end-clipping in remote homologs. Set `max_evalue = Inf` (for example with
 #' `min_sim = 0.65` and `k_snn = 20L`) for an alignment-free structural graph.
 #'
-#' Passing edges are weighted by `TOM(i, j) * s_ij`, where
-#' `TOM(i, j) = |N(i) intersect N(j)| / min(|N(i)|, |N(j)|)` is the topological
-#' overlap over graph neighbourhoods (with self included in `N`). By default
-#' (`k_snn = Inf`), `N(i)` spans all surviving edges of protein `i`, so large
-#' families retain full intra-family connectivity under [bin_proteins()]'s
-#' Constant Potts Model (CPM) while sparse bridges between paralogous
-#' subfamilies are down-weighted. Finite `k_snn` (e.g. `20L`) restricts `N(i)`
-#' and surviving edges to each protein's top `k_snn` verified cosine neighbours
-#' (aligning candidates progressively in decreasing cosine order); note that
-#' capping node degrees splits families larger than `~k_snn / resolution` under
-#' CPM, so keep `k_snn = Inf` on large catalogs with conserved families.
-#' `k_snn = NULL` keeps unmodulated cosine weights `s_ij`.
+#' Passing edges are weighted by topological overlap times embedding cosine
+#' similarity \eqn{s_{ij} = \langle z_i, z_j \rangle}:
+#' \deqn{W_{ij} = \mathrm{TOM}(i, j)\, s_{ij}, \qquad \mathrm{TOM}(i, j) = \frac{|N(i) \cap N(j)|}{\min(|N(i)|, |N(j)|)}}
+#' where \eqn{N(i)} is the verified graph neighbourhood of protein \eqn{i}
+#' (with \eqn{i \in N(i)}). By default (`k_snn = Inf`), \eqn{N(i)} spans all
+#' surviving edges of protein \eqn{i}, so large families retain full
+#' intra-family connectivity under [bin_proteins()]'s Constant Potts Model
+#' (CPM) while sparse bridges between paralogous subfamilies are down-weighted.
+#' Finite `k_snn` (e.g. `20L`) restricts \eqn{N(i)} and surviving edges to each
+#' protein's top `k_snn` verified cosine neighbours (aligning candidates
+#' progressively in decreasing cosine order); note that capping node degrees
+#' splits families larger than `~k_snn / resolution` under CPM, so keep
+#' `k_snn = Inf` on large catalogs with conserved families. `k_snn = NULL`
+#' keeps unmodulated cosine weights \eqn{s_{ij}}.
 #'
 #' @param x Proteins with embeddings from [embed_proteins()].
 #' @param min_sim Minimum cosine similarity in `[0, 1]` for a candidate edge
@@ -255,11 +257,15 @@
 #'   `[0, 1]`, with 1 on the diagonal and 0 for pairs without an edge.
 #' @references Karlin S, Altschul SF (1990). Methods for assessing the
 #'   statistical significance of molecular sequence features by using general
-#'   scoring schemes. PNAS 87, 2264-2268.
+#'   scoring schemes. PNAS 87, 2264-2268. \doi{10.1073/pnas.87.6.2264}.
 #'
 #'   Ravasz E, Somera AL, Mongru DA, Oltvai ZN, Barabasi AL (2002).
 #'   Hierarchical organization of modularity in metabolic networks. Science
-#'   297, 1551-1555.
+#'   297, 1551-1555. \doi{10.1126/science.1073374}.
+#'
+#'   Smith TF, Waterman MS (1981). Identification of common molecular
+#'   subsequences. Journal of Molecular Biology 147(1), 195-197.
+#'   \doi{10.1016/0022-2836(81)90087-5}.
 #' @examples
 #' x <- Biostrings::AAStringSet(c(
 #'     p1 = "MKTAYIAKQRQISFVKSHFSRQ", p2 = "MKTAYIAKQRQISFVKSHFSRA",
@@ -443,12 +449,16 @@ protein_similarity <- function(
 #' an edge weighted by its similarity. Bins are named `bin1`, `bin2`, ... from
 #' largest to smallest; proteins with no edge are singleton bins.
 #'
-#' Under CPM, two groups of proteins share a bin only if the mean similarity
-#' between them, counting pairs that are not edges as 0, exceeds `resolution`.
-#' So the gate applies to edges, not to all pairs: a bin can hold pairs joined
-#' only through shared neighbours (see [plot_bin_similarity()]). Leiden bins
-#' are always connected. Leiden is randomised, so call [set.seed()] first to
-#' reproduce bins exactly. Collapse a counts table to bins with [bin_glom()].
+#' Under CPM with resolution \eqn{\gamma = \mathrm{resolution}}, Leiden
+#' maximises over partitions \eqn{\{C_k\}}:
+#' \deqn{\mathcal{H}_{\mathrm{CPM}} = \sum_{k} \left( \sum_{i < j \in C_k} S_{ij} - \gamma \binom{|C_k|}{2} \right)}
+#' Two groups of proteins therefore share a bin only if the mean similarity
+#' between them in `S`, counting pairs without an edge as `0`, exceeds
+#' `resolution`. So the gate applies to edges, not to all pairs: a bin can hold
+#' pairs joined only through shared neighbours (see [plot_bin_similarity()]).
+#' Leiden bins are always connected. Leiden is randomised, so call [set.seed()]
+#' first to reproduce bins exactly. Collapse a counts table to bins with
+#' [bin_glom()].
 #'
 #' @param S Protein similarity matrix from [protein_similarity()].
 #' @param resolution CPM resolution, greater than 0 (default 0.05). Higher

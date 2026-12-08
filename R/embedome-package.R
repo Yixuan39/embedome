@@ -37,6 +37,7 @@
 #' @seealso Source and issue tracker:
 #'   \url{https://github.com/Yixuan39/embedome}
 #'
+#' @keywords internal
 #' @importFrom utils globalVariables
 "_PACKAGE"
 

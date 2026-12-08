@@ -32,12 +32,16 @@ an edge weighted by its similarity. Bins are named \code{bin1}, \code{bin2}, ...
 largest to smallest; proteins with no edge are singleton bins.
 }
 \details{
-Under CPM, two groups of proteins share a bin only if the mean similarity
-between them, counting pairs that are not edges as 0, exceeds \code{resolution}.
-So the gate applies to edges, not to all pairs: a bin can hold pairs joined
-only through shared neighbours (see \code{\link[=plot_bin_similarity]{plot_bin_similarity()}}). Leiden bins
-are always connected. Leiden is randomised, so call \code{\link[=set.seed]{set.seed()}} first to
-reproduce bins exactly. Collapse a counts table to bins with \code{\link[=bin_glom]{bin_glom()}}.
+Under CPM with resolution \eqn{\gamma = \mathrm{resolution}}, Leiden
+maximises over partitions \eqn{\{C_k\}}:
+\deqn{\mathcal{H}_{\mathrm{CPM}} = \sum_{k} \left( \sum_{i < j \in C_k} S_{ij} - \gamma \binom{|C_k|}{2} \right)}
+Two groups of proteins therefore share a bin only if the mean similarity
+between them in \code{S}, counting pairs without an edge as \code{0}, exceeds
+\code{resolution}. So the gate applies to edges, not to all pairs: a bin can hold
+pairs joined only through shared neighbours (see \code{\link[=plot_bin_similarity]{plot_bin_similarity()}}).
+Leiden bins are always connected. Leiden is randomised, so call \code{\link[=set.seed]{set.seed()}}
+first to reproduce bins exactly. Collapse a counts table to bins with
+\code{\link[=bin_glom]{bin_glom()}}.
 }
 \examples{
 data(simulate_cog, package = "embedome")

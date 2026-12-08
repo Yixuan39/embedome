@@ -1,0 +1,86 @@
+url: https://yixuan39.github.io/embedome/
+
+template:
+  bootstrap: 5
+  bootswatch: cosmo
+  math-rendering: katex
+  includes:
+    in_header: |
+      <link rel="icon" type="image/svg+xml" href="https://yixuan39.github.io/embedome/logo.svg">
+
+navbar:
+  bg: dark
+  type: dark
+  structure:
+    left:  [intro, reference, articles, news]
+    right: [search, github]
+
+reference:
+  - title: Protein embeddings and input
+    desc: >
+      Read amino-acid FASTA catalogs and compute pretrained structural
+      (TM-Vec 2, TM-Vec) or sequence-evolutionary (ESM-2) protein embeddings.
+    contents:
+      - read_fasta
+      - embed_proteins
+      - known_models
+
+  - title: Sample beta diversity
+    desc: >
+      Compare metaproteomes as power-weighted distributions in embedding space
+      using maximum mean discrepancy (MMD).
+    contents:
+      - sample_mmd
+
+  - title: Similarity graph and protein bins
+    desc: >
+      Build fold-screened, alignment-verified topological-overlap graphs,
+      partition proteins into Leiden structural bins, and aggregate abundances
+      for differential testing.
+    contents:
+      - protein_similarity
+      - bin_proteins
+      - bin_glom
+
+  - title: Quality control and ordination plots
+    desc: >
+      Inspect catalog nearest-neighbour similarities, embedding t-SNE layouts,
+      intra-bin similarity heatmaps, and sample PCoA ordinations.
+    contents:
+      - plot_embedding_qc
+      - plot_tsne
+      - plot_bin_similarity
+      - plot_pcoa
+
+  - title: Example data
+    desc: >
+      Symmetric two-COG remote-homology metaproteome with precomputed TM-Vec 2
+      embeddings.
+    contents:
+      - simulate_cog
+
+articles:
+  - title: Real-data workflow
+    navbar: Real-data workflow
+    desc: >
+      End-to-end metaproteomic beta diversity, catalog QC, protein binning, and
+      limma differential abundance on published experimental data.
+    contents:
+      - case_study
+
+  - title: Benchmarks
+    navbar: Benchmarks
+    desc: >
+      Statistical power, Type-I error calibration, and remote-homology
+      clustering benchmarks across NCBI COG 2024, CATH v4.3, and
+      UniProtKB/Swiss-Prot EC4.
+    contents:
+      - beta_benchmark
+      - clustering
+
+redirects:
+  - ["embedome.html", "articles/embedome.html"]
+  - ["reference.html", "reference/index.html"]
+  - ["case_study.html", "articles/case_study.html"]
+  - ["beta_benchmark.html", "articles/beta_benchmark.html"]
+  - ["clustering.html", "articles/clustering.html"]

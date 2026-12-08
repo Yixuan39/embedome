@@ -40,7 +40,7 @@ Accession-level Bray-Curtis and per-protein `limma` (`0` hits at `q < 0.05`)
 miss the shift because every enriched homolog appears in only one sample; MMD,
 bin-level Bray-Curtis, and `bin_glom()` + `limma` (`limma-voom` on counts,
 `limma-trend` on LFQ intensities) recover both `GrpE` and `TpiA` cleanly
-(`q < 0.05`, zero false positives). See **[Get started](https://yixuan39.github.io/embedome/embedome.html)**
+(`q < 0.05`, zero false positives). See **[Get started](https://yixuan39.github.io/embedome/articles/embedome.html)**
 and the **[documentation and benchmark site](https://yixuan39.github.io/embedome/)**
 for function reference, MMD power/null benchmarks, COG/CATH/EC4 clustering
 benchmarks, and a mouse gut metaproteomics case study.

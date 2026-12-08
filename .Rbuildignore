@@ -10,3 +10,7 @@
 ^vignettes/embedome\.html$
 ^\.github$
 ^CONTRIBUTING\.md$
+^_pkgdown\.yml$
+^pkgdown$
+^docs$
+^tools$

@@ -1,7 +1,7 @@
 # R CMD check, BiocCheck, and end-to-end basilisk embedding check on Linux,
 # macOS (Apple Silicon), and Windows for every push and pull request to main.
-# A passing push to main also uploads test coverage and re-renders
-# embedome.html on gh-pages from main's vignette.
+# A passing push to main (or manual workflow_dispatch) also builds and deploys
+# the full pkgdown site to gh-pages.
 name: R-CMD-check
 
 on:
@@ -9,6 +9,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -68,12 +69,12 @@ jobs:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   site:
-    # The site's "Get started" page is main's vignette. It is rendered inside
-    # a gh-pages checkout with render_site(), which gives it the site's navbar
-    # and theme from _site.yml; a bare render of the vignette replaced the page
-    # without them. Only embedome.html and embedome_files/ change.
+    # Builds the complete pkgdown documentation and benchmark site on gh-pages,
+    # combining main's package docs/vignette with the benchmark/case-study
+    # articles and pre-embedded curated/*.rds stored on gh-pages (keeping large
+    # binary RDS files off main for Bioconductor compliance).
     needs: R-CMD-check
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write # pushes a commit to gh-pages
@@ -101,25 +102,22 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           working-directory: main
-          extra-packages: local::.
+          extra-packages: any::pkgdown, any::ragg, any::patchwork, local::.
+          needs: check
 
-      - name: Render the vignette into the site
-        working-directory: site
+      - name: Build pkgdown site into gh-pages checkout
         run: |
-          rm -rf embedome_files
-          cp ../main/vignettes/embedome.Rmd embedome.Rmd
-          Rscript -e 'rmarkdown::render_site("embedome.Rmd")'
-          rm embedome.Rmd
+          Rscript main/tools/build_site.R --pkg-dir=main --gh-pages-dir=site --sync-gh-pages=site
 
-      - name: Commit the page
+      - name: Commit and push the site
         working-directory: site
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add embedome.html embedome_files
+          git add -A
           if git diff --cached --quiet; then
-            echo "The site already shows this vignette."
+            echo "The site is already up to date."
           else
-            git commit -m "Site: render the vignette from ${GITHUB_SHA::7} on main"
+            git commit -m "Site: build pkgdown site from ${GITHUB_SHA::7} on main"
             git push
           fi

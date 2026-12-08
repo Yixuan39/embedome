@@ -14,13 +14,16 @@ skipped unless the `EMBEDOME_CHECK_MODEL` environment variable names a model
 (see the comment at the top of that file), since that is the only test that
 downloads model weights.
 
-## Continuous integration
+## Continuous integration and pkgdown site
 
 `.github/workflows/R-CMD-check.yaml` runs `R CMD check` on every push and pull
-request to `main`. A passing push to `main` also uploads coverage to Codecov.
-A passing push to `main` also re-renders the site's `embedome.html` from
-`vignettes/embedome.Rmd` on the `gh-pages` branch (the `site` job), inside a
-`gh-pages` checkout so that the page keeps the site's navbar and theme.
+request to `main`. A passing push to `main` also uploads coverage to Codecov
+and builds the `pkgdown` documentation and benchmark site onto `gh-pages` (the
+`site` job, which can also be triggered via `workflow_dispatch`). To keep large
+binary benchmark inputs (`curated/*.rds`) off `main` for Bioconductor
+compliance, `_pkgdown.yml` lives on `main` while `curated/`, `data-raw/`, and
+the three benchmark/case-study `.Rmd` articles live on `gh-pages`. Build the
+full site locally into `docs/` from `main` with `Rscript tools/build_site.R`.
 
 ## Vignette
 

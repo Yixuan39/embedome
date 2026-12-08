@@ -148,20 +148,23 @@
 
 #' MMD distance between samples
 #'
-#' Treats each sample as a weighted distribution over protein embeddings and
-#' returns the maximum mean discrepancy between those distributions under a
-#' positive-semidefinite Gaussian mixture kernel on Euclidean distance. On the
-#' unit-norm embeddings each component kernel is
-#' `exp(-(1 - cosine similarity) / sigma_m^2)`; for TM-Vec, cosine similarity
-#' is the predicted TM-score.
+#' Treats each sample as a weighted distribution over unit-norm protein
+#' embeddings and returns the maximum mean discrepancy (MMD) between those
+#' distributions under a positive-semidefinite multi-scale Gaussian mixture
+#' kernel:
+#' \deqn{\mathrm{MMD}^2(P, Q) = \sum_{i,j} w_i w_j\, k(z_i, z_j) - 2 \sum_{i,j} w_i u_j\, k(z_i, z_j) + \sum_{i,j} u_i u_j\, k(z_i, z_j)}
+#' with kernel over \eqn{M} bandwidths \eqn{\sigma_1, \dots, \sigma_M}:
+#' \deqn{k(z_i, z_j) = \frac{1}{M} \sum_{m=1}^{M} \exp\!\left(-\frac{\lVert z_i - z_j \rVert_2^2}{2\sigma_m^2}\right) = \frac{1}{M} \sum_{m=1}^{M} \exp\!\left(-\frac{1 - \langle z_i, z_j \rangle}{\sigma_m^2}\right)}
+#' For TM-Vec and TM-Vec 2 embeddings, the cosine similarity
+#' \eqn{\langle z_i, z_j \rangle} predicts structural TM-score.
 #'
 #' Proteins with zero abundance in every sample are dropped first. Within each
-#' sample, relative abundances `p_i` are raised to `alpha` and renormalised to
-#' `p_i^alpha / sum_j p_j^alpha` (power-`alpha` weighting, analogous to
-#' Generalized UniFrac). The default `alpha = 0.5` (square-root weighting)
-#' moderates the influence of hyper-abundant housekeeping proteins while
-#' retaining abundance information; `alpha = 1` uses untransformed relative
-#' abundances (invariant to splitting an accession across identical
+#' sample, relative abundances \eqn{p_i} are raised to `alpha` and renormalised
+#' to \eqn{w_i = p_i^\alpha / \sum_j p_j^\alpha} (power-`alpha` weighting,
+#' analogous to Generalized UniFrac). The default `alpha = 0.5` (square-root
+#' weighting) moderates the influence of hyper-abundant housekeeping proteins
+#' while retaining abundance information; `alpha = 1` uses untransformed
+#' relative abundances (invariant to splitting an accession across identical
 #' embeddings) and `alpha = 0` gives every detected protein equal weight
 #' (presence/absence).
 #'
@@ -181,8 +184,9 @@
 #' than materialising the full protein-by-protein kernel at once.
 #'
 #' @section Bandwidth:
-#' `sigma = NULL` uses an equal-weight mixture of three Gaussian kernels set at
-#' the 1%, 10% and 50% quantiles of the positive pairwise Euclidean distances
+#' `sigma = NULL` uses an equal-weight mixture of three Gaussian kernels
+#' (\eqn{M = 3}) set at the 1%, 10% and 50% quantiles of the positive pairwise
+#' Euclidean distances \eqn{\lVert z_i - z_j \rVert_2 = \sqrt{2(1 - \langle z_i, z_j \rangle)}}
 #' between the unique retained proteins (on catalogs above 5,000 proteins,
 #' estimated deterministically over an accession-ordered grid of 4,096
 #' proteins). It therefore moves when a new sample brings in new proteins; the
@@ -210,8 +214,12 @@
 #'   `SummarizedExperiment` (default `1L`).
 #' @return A `dist` object for `vegan::adonis2()` or a named numeric matrix when
 #'   `as_table = TRUE`. Both store the bandwidth vector as `attr(, "sigma")`.
-#' @references Gretton et al. (2012). A Kernel Two-Sample Test. JMLR 13,
-#'   723-773.
+#' @references Gretton A, Borgwardt KM, Rasch MJ, Scholkopf B, Smola A (2012).
+#'   A Kernel Two-Sample Test. JMLR 13, 723-773.
+#'
+#'   Muandet K, Fukumizu K, Sriperumbudur B, Scholkopf B (2017). Kernel Mean
+#'   Embedding of Distributions: A Review and Beyond. Foundations and Trends in
+#'   Machine Learning 10(1-2), 1-141. \doi{10.1561/2200000060}.
 #' @examples
 #' x <- Biostrings::AAStringSet(c(p1 = "MKV", p2 = "MAL", p3 = "MKL"))
 #' S4Vectors::mcols(x)$embedding <- rbind(c(1, 0), c(0, 1), c(1, 1))

@@ -25,7 +25,7 @@ Description: Structure-aware protein distances from pretrained protein
     use with 'vegan' and other distance-based methods, or as square
     sample-by-sample matrices.
 License: MIT + file LICENSE
-URL: https://github.com/Yixuan39/embedome
+URL: https://yixuan39.github.io/embedome/, https://github.com/Yixuan39/embedome
 BugReports: https://github.com/Yixuan39/embedome/issues
 Encoding: UTF-8
 StagedInstall: no
