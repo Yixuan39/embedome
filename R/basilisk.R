@@ -73,8 +73,9 @@ embedome_env <- basilisk::BasiliskEnvironment(
         basilisk::getExternalDir(), "embedome",
         utils::packageVersion("embedome"), "embedome-embed"
     )
+    built_py <- basilisk::getPythonBinary(built)
     if (nzchar(Sys.getenv(var)) || basilisk::useSystemDir() ||
-        file.exists(built)) {
+        file.exists(built_py)) {
         return(invisible())
     }
     cmd <- shQuote("import sys; print(sys._base_executable)")
@@ -124,6 +125,14 @@ embedome_env <- basilisk::BasiliskEnvironment(
     }
     envpath <- basilisk::obtainEnvironmentPath(embedome_env)
     py <- basilisk::getPythonBinary(envpath)
+    if (nzchar(envpath) && !basilisk::useSystemDir() && !file.exists(py) &&
+        dir.exists(envpath)) {
+        # Self-heal a cached virtualenv whose base-interpreter symlink broke
+        # (e.g. after a relocated cache or pruned standalone Python directory).
+        unlink(envpath, recursive = TRUE)
+        envpath <- basilisk::obtainEnvironmentPath(embedome_env)
+        py <- basilisk::getPythonBinary(envpath)
+    }
     if (!nzchar(py) || !file.exists(py)) {
         stop(
             "Python binary not found in basilisk environment: ", py,

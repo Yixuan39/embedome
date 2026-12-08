@@ -278,10 +278,19 @@ test_that("a uv Python is handed to basilisk only before the env is built", {
     expect_identical(calls, 1)
 
     Sys.unsetenv(var)
-    dir.create(file.path(basilisk::getExternalDir(), "embedome",
-        utils::packageVersion("embedome"), "embedome-embed"), recursive = TRUE)
+    built_dir <- file.path(basilisk::getExternalDir(), "embedome",
+        utils::packageVersion("embedome"), "embedome-embed")
+    built_py <- basilisk::getPythonBinary(built_dir)
+    dir.create(dirname(built_py), recursive = TRUE)
+    # Directory alone without a live python target still re-provisions uv python
     .standalone_python()
-    expect_identical(calls, 1)
+    expect_identical(calls, 2)
+    expect_identical(Sys.getenv(var), py)
+
+    Sys.unsetenv(var)
+    file.create(built_py)
+    .standalone_python()
+    expect_identical(calls, 2)
     expect_identical(Sys.getenv(var), "")
 })
 

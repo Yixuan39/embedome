@@ -64,12 +64,19 @@ jobs:
           args: 'c("--no-manual")'
           upload-snapshots: true
 
-      - name: Resolve basilisk and model cache paths
+      - name: Resolve basilisk, reticulate/uv, and model cache paths
         id: embedome-dirs
         run: |
+          uv_data <- if (.Platform$OS.type == "windows") {
+            file.path(Sys.getenv("APPDATA"), "uv")
+          } else {
+            path.expand("~/.local/share/uv")
+          }
           out <- c(
             paste0("basilisk=", normalizePath(basilisk::getExternalDir(), winslash = "/", mustWork = FALSE)),
-            paste0("cache=", normalizePath(tools::R_user_dir("embedome", "cache"), winslash = "/", mustWork = FALSE))
+            paste0("cache=", normalizePath(tools::R_user_dir("embedome", "cache"), winslash = "/", mustWork = FALSE)),
+            paste0("reticulate=", normalizePath(tools::R_user_dir("reticulate", "cache"), winslash = "/", mustWork = FALSE)),
+            paste0("uv=", normalizePath(uv_data, winslash = "/", mustWork = FALSE))
           )
           writeLines(out, Sys.getenv("GITHUB_OUTPUT"))
         shell: Rscript {0}
@@ -80,7 +87,9 @@ jobs:
           path: |
             ${{ steps.embedome-dirs.outputs.basilisk }}
             ${{ steps.embedome-dirs.outputs.cache }}
-          key: embedome-py-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('R/basilisk.R', 'inst/extdata/models.json') }}
+            ${{ steps.embedome-dirs.outputs.reticulate }}
+            ${{ steps.embedome-dirs.outputs.uv }}
+          key: embedome-py-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.r }}-${{ hashFiles('R/basilisk.R', 'inst/extdata/models.json') }}
 
       - name: End-to-end basilisk and tmvec2 embedding check
         env:
