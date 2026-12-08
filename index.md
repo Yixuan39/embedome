@@ -1,9 +1,5 @@
 # embedome
 
-[![R-CMD-check](https://github.com/Yixuan39/embedome/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/Yixuan39/embedome/actions/workflows/R-CMD-check.yaml)
-[![Codecov test
-coverage](https://codecov.io/gh/Yixuan39/embedome/branch/main/graph/badge.svg)](https://codecov.io/gh/Yixuan39/embedome)
-
 **Embedded omics: pairing protein representations with sample
 abundances**
 
@@ -55,7 +51,7 @@ automatically via `basilisk`.
 ## Usage
 
 \
-[`library`](https://rdrr.io/r/base/library.html)`(`[`embedome`](https://yixuan39.github.io/embedome/)`)`\
+[`library`](https://rdrr.io/r/base/library.html)`(`[`embedome`](https://github.com/Yixuan39/embedome)`)`\
 `proteins`` ``<-`` `[`embed_proteins`](https://yixuan39.github.io/embedome/reference/embed_proteins.md)`(``"proteins.fasta"``)`` ``# default model: "tmvec2"`\
 \
 `# 1. Sample-level distance`\
