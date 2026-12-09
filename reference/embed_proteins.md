@@ -79,17 +79,17 @@ Python, conda and git do not need to be installed. On the first call a
 standalone Python (`3.11.9`) is downloaded with `uv` (through
 `reticulate`) and `basilisk` installs the pinned packages, torch
 included, into a private environment on Linux, Apple Silicon macOS, or
-Windows (note: PyTorch \>= 2.3 does not ship Intel macOS wheels, and
+Windows (note: PyTorch \>= 2.6 does not ship Intel macOS wheels, and
 default PyPI Windows torch wheels are CPU-only): up to a few GB, an
 internet connection, and several minutes, once. Later calls reuse it,
-offline. The Python backend runs in an isolated `basilisk` worker
-process so all model and accelerator memory is released when
-`embed_proteins()` returns. Model weights are cached under
-`tools::R_user_dir("embedome", "cache")` by default (respecting
-`HF_HUB_CACHE`, `HUGGINGFACE_HUB_CACHE`, or `HF_HOME` when set).
-HuggingFace weights and tokenizers are pinned to commit revisions, and
-Figshare weights are checked against a SHA-256 digest. Floating-point
-differences can still occur across devices and numerical libraries.
+offline. The Python backend runs in an isolated subprocess so all model
+and accelerator memory is released when `embed_proteins()` returns.
+Model weights are cached under `tools::R_user_dir("embedome", "cache")`
+by default (respecting `HF_HUB_CACHE`, `HUGGINGFACE_HUB_CACHE`, or
+`HF_HOME` when set). HuggingFace weights and tokenizers are pinned to
+commit revisions, and Figshare weights are checked against a SHA-256
+digest. Floating-point differences can still occur across devices and
+numerical libraries.
 
 Every sequence is embedded whole and returned in input order: nothing is
 truncated, subset, or silently dropped, and no length limit is imposed

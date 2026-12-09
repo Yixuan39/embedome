@@ -35,7 +35,7 @@ space for two independent tasks:
 
 ## Install
 
-Requires R \>= 4.5 on Linux, Apple Silicon macOS, or Windows (PyTorch
+Requires R \>= 4.6 on Linux, Apple Silicon macOS, or Windows (PyTorch
 \>= 2.6 does not ship Intel macOS wheels, and default PyPI Windows
 wheels are CPU-only). Python, conda, and git are **not** required: on
 first call,

@@ -60,7 +60,6 @@ not an edge). Needs the `ggplot2` package.
 ``` r
 data(simulate_cog, package = "embedome")
 S <- protein_similarity(simulate_cog$proteins)
-#> Aligning 605 protein pairs for their E-values.
 if (requireNamespace("ggplot2", quietly = TRUE)) {
     plot_bin_similarity(bin_proteins(S), "bin1", S)
 }

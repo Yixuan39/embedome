@@ -79,7 +79,6 @@ data(simulate_cog, package = "embedome")
 x <- simulate_cog$proteins
 set.seed(1)
 b <- bin_proteins(protein_similarity(x))
-#> Aligning 605 protein pairs for their E-values.
 head(lengths(b$clusters))
 #> bin1 bin2 bin3 bin4 bin5 bin6 
 #>   10    9    4    2    2    2 

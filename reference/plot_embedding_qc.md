@@ -1,10 +1,10 @@
 # Inspect nearest-neighbour similarities across a protein catalog
 
 Computes each protein's highest cosine similarity to another protein in
-`x` in blocks of 2,048 proteins and plots a stacked histogram alongside
-the fold-similarity threshold `min_sim`. Proteins to the left of
-`min_sim` have no same-fold candidate in the catalog and remain
-singletons in
+`x` in memory-bounded blocks (up to 2,048 proteins) and plots a stacked
+histogram alongside the fold-similarity threshold `min_sim`. Proteins to
+the left of `min_sim` have no same-fold candidate in the catalog and
+remain singletons in
 [`bin_proteins()`](https://yixuan39.github.io/embedome/reference/bin_proteins.md).
 
 ## Usage

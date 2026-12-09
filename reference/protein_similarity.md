@@ -155,7 +155,6 @@ protein_similarity(x, max_evalue = Inf)
 #> p2 0.9938837 1.0000000  .
 #> p3 .         .          1
 protein_similarity(x)
-#> Aligning 1 protein pairs for their E-values.
 #> 3 x 3 sparse Matrix of class "dsCMatrix"
 #>           p1        p2 p3
 #> p1 1.0000000 0.9938837  .
