@@ -89,7 +89,9 @@ jobs:
             ${{ steps.embedome-dirs.outputs.cache }}
             ${{ steps.embedome-dirs.outputs.reticulate }}
             ${{ steps.embedome-dirs.outputs.uv }}
-          key: embedome-py-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.r }}-${{ hashFiles('R/basilisk.R', 'inst/extdata/models.json') }}
+          key: embedome-py-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.r }}-${{ hashFiles('DESCRIPTION', 'R/basilisk.R', 'inst/extdata/models.json') }}
+          restore-keys: |
+            embedome-py-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.r }}-
 
       - name: End-to-end basilisk and tmvec2 embedding check
         env:

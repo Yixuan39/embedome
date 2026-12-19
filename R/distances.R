@@ -67,39 +67,71 @@
             "needs samples in rows and proteins in columns.", call. = FALSE
         )
     }
-    rs <- if (sparse) Matrix::rowSums(counts) else rowSums(counts)
-    if (any(empty <- rs == 0)) {
+    nz <- counts > 0
+    rs_pos <- if (sparse) Matrix::rowSums(nz) else rowSums(nz)
+    if (any(empty <- rs_pos == 0)) {
         stop(
             "Sample(s) with no counts: ",
             paste(rownames(counts)[empty], collapse = ", "), ".", call. = FALSE
         )
     }
-    cs <- if (sparse) Matrix::colSums(counts) else colSums(counts)
-    counts <- counts[, cs > 0, drop = FALSE]
+    cs_pos <- if (sparse) Matrix::colSums(nz) else colSums(nz)
+    counts <- counts[, cs_pos > 0, drop = FALSE]
     if (sparse) counts <- as.matrix(counts)
-    W <- if (alpha == 0) sign(counts) else (counts / rowSums(counts))^alpha
-    list(P = W / rowSums(W), Z = Z[colnames(counts), , drop = FALSE])
+    W <- if (alpha == 0) {
+        sign(counts)
+    } else {
+        rmax <- apply(counts, 1L, max)
+        (counts / rmax)^alpha
+    }
+    P <- W / rowSums(W)
+    if (any(!is.finite(P))) {
+        stop("Non-finite sample weights encountered in `sample_mmd()`.",
+            call. = FALSE)
+    }
+    list(P = P, Z = Z[colnames(counts), , drop = FALSE])
 }
 
 # Collapse exact duplicate normalised rows of `Z` after computing `P`, so
 # floating-point cancellation in `1 - dot` cannot give identical embeddings
-# nonzero distances or collapse automatic bandwidth quantiles.
+# nonzero distances or collapse automatic bandwidth quantiles. Ordering by
+# accession first guarantees canonical representative IDs under permutation.
 .dedup_embeddings <- function(P, Z) {
-    dup <- duplicated(Z)
+    if (!is.null(rownames(Z))) {
+        ord <- order(rownames(Z), method = "radix")
+        Z <- Z[ord, , drop = FALSE]
+        P <- P[, ord, drop = FALSE]
+    }
+    Z_raw <- unname(Z) + 0
+    dup <- duplicated(Z_raw)
     if (!any(dup)) return(list(P = P, Z = Z))
     keep <- !dup
     Z_u <- Z[keep, , drop = FALSE]
+    Z_u_raw <- Z_raw[keep, , drop = FALSE]
+    n_u <- nrow(Z_u_raw)
     g <- integer(nrow(Z))
-    g[keep] <- seq_len(nrow(Z_u))
-    for (idx in which(dup)) {
-        cand <- which(Z_u[, 1L] == Z[idx, 1L])
-        hit <- match(TRUE, vapply(cand, function(u) {
-            identical(Z_u[u, ], Z[idx, ])
-        }, logical(1)))
-        g[idx] <- cand[hit]
+    g[keep] <- seq_len(n_u)
+    dup_idx <- which(dup)
+    g_u <- match(Z_u_raw[, 1L], Z_u_raw[, 1L])
+    g_d <- match(Z_raw[dup_idx, 1L], Z_u_raw[, 1L])
+    cnt <- tabulate(g_u, nbins = n_u)
+    rem <- which(cnt[g_d] > 1L)
+    col <- 2L
+    while (length(rem) && col <= ncol(Z_raw)) {
+        act_u <- which(cnt[g_u] > 1L)
+        key_u <- paste0(g_u[act_u], ":", sprintf("%a", Z_u_raw[act_u, col]))
+        key_d <- paste0(
+            g_d[rem], ":", sprintf("%a", Z_raw[dup_idx[rem], col])
+        )
+        g_u[act_u] <- act_u[match(key_u, key_u)]
+        g_d[rem] <- act_u[match(key_d, key_u)]
+        cnt <- tabulate(g_u, nbins = n_u)
+        rem <- rem[cnt[g_d[rem]] > 1L]
+        col <- col + 1L
     }
+    g[dup_idx] <- g_d
     A <- Matrix::sparseMatrix(
-        i = seq_len(nrow(Z)), j = g, x = 1, dims = c(nrow(Z), nrow(Z_u))
+        i = seq_len(nrow(Z)), j = g, x = 1, dims = c(nrow(Z), n_u)
     )
     list(P = as.matrix(P %*% A), Z = Z_u)
 }

@@ -535,6 +535,49 @@ test_that("protein_similarity aligns U and O as X and rejects a gapped x", {
     expect_warning(protein_similarity(esm_x, max_evalue = Inf), "esm2-8m")
 })
 
+test_that("min_sim = 1, finite k_snn tie-breaking, and non-unit diagonal medoids are exact", {
+    # min_sim = 1 retains identical (1, 1) unit vectors despite 1 - 1.1e-16 dot
+    # product while rejecting genuinely distinct near-1 vectors
+    W_one <- rbind(
+        a = c(1, 1),
+        b = c(1, 1),
+        c = c(1, 0),
+        d = c(1, 1e-8)
+    )
+    S_one <- protein_similarity(
+        as_proteins(W_one), min_sim = 1, k_snn = NULL, max_evalue = Inf
+    )
+    expect_equal(S_one["a", "b"], 1)
+    expect_equal(S_one["c", "d"], 0)
+
+    # Finite k_snn breaks exact cosine ties deterministically by accession ID
+    W_tie <- rbind(a = c(1, 0), b = c(1, 0), c = c(1, 0), d = c(1, 0))
+    seqs_tie <- stats::setNames(
+        rep("MKTAYIAKQRQISFVKSHFSRQLEERLGL", 4L), rownames(W_tie)
+    )
+    x_tie <- as_proteins(W_tie, seqs_tie)
+    S_orig <- suppressMessages(
+        protein_similarity(x_tie, k_snn = 1L, progress = FALSE)
+    )
+    perm <- c(1L, 3L, 2L, 4L)
+    S_perm <- suppressMessages(
+        protein_similarity(x_tie[perm], k_snn = 1L, progress = FALSE)
+    )
+    expect_equal(as.matrix(S_perm[rownames(W_tie), rownames(W_tie)]),
+        as.matrix(S_orig))
+
+    # Custom similarity matrix with unequal diagonal picks medoid by off-diagonal sum
+    S_custom <- matrix(
+        c(1, 0.7, 0.5,
+          0.7, 0, 0.7,
+          0.5, 0.7, 0),
+        nrow = 3L, ncol = 3L,
+        dimnames = list(c("a", "b", "c"), c("a", "b", "c"))
+    )
+    b_custom <- bin_proteins(S_custom, resolution = 0.05)
+    expect_identical(unname(b_custom$representatives[["bin1"]]), "b")
+})
+
 test_that("bin_glom covers non-numeric matrices and SummarizedExperiment assay naming", {
     b <- bin_proteins(S)
     ch <- matrix("1", 2, ncol(S), dimnames = list(c("s1", "s2"), rownames(S)))

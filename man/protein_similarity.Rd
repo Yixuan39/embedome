@@ -74,14 +74,14 @@ least \code{min_coverage} (default \code{0.25}). The E-value uses BLAST's search
 for the shorter protein searched against all of \code{x}, from the
 Karlin-Altschul statistics of BLOSUM62 with these gaps (lambda 0.267, K
 0.041) without length correction, composition-based statistics, or
-low-complexity masking. Because the search space scales with total catalog
-residues, the gate provides catalog-level false-positive control (edges
-become slightly stricter on larger catalogs). Requiring \code{min_coverage = 0.25}
-prevents short promiscuous modules (such as cell-wall anchoring or repeat
-domains shared between otherwise unrelated multi-domain proteins) from
-bridging distinct protein families, while accommodating local alignment
-end-clipping in remote homologs. Set \code{max_evalue = Inf} (for example with
-\code{min_sim = 0.65} and \code{k_snn = 20L}) for an alignment-free structural graph.
+low-complexity masking. The threshold uses an approximate per-query E-value
+scaled by catalog size; it does not control the error rate across the graph.
+Requiring \code{min_coverage = 0.25} reduces the risk of short promiscuous modules
+(such as cell-wall anchoring or repeat domains shared between otherwise
+unrelated multi-domain proteins) bridging distinct protein families, while
+accommodating local alignment end-clipping in remote homologs. Set
+\code{max_evalue = Inf} (for example with \code{min_sim = 0.65} and \code{k_snn = 20L}) for
+an alignment-free structural graph.
 
 Passing edges are weighted by topological overlap times embedding cosine
 similarity \eqn{s_{ij} = \langle z_i, z_j \rangle}:
@@ -91,12 +91,13 @@ where \eqn{N(i)} is the verified graph neighbourhood of protein \eqn{i}
 surviving edges of protein \eqn{i}, so large families retain full
 intra-family connectivity under \code{\link[=bin_proteins]{bin_proteins()}}'s Constant Potts Model
 (CPM) while sparse bridges between paralogous subfamilies are down-weighted.
-Finite \code{k_snn} (e.g. \code{20L}) restricts \eqn{N(i)} and surviving edges to each
-protein's top \code{k_snn} verified cosine neighbours (aligning candidates
-progressively in decreasing cosine order); note that capping node degrees
-splits families larger than \code{~k_snn / resolution} under CPM, so keep
-\code{k_snn = Inf} on large catalogs with conserved families. \code{k_snn = NULL}
-keeps unmodulated cosine weights \eqn{s_{ij}}.
+Finite \code{k_snn} (e.g. \code{20L}) restricts \eqn{N(i)} to each protein's top
+\code{k_snn} verified cosine neighbours (aligning candidates progressively in
+decreasing cosine order) and keeps the symmetric union of directed
+top-\code{k_snn} edges, so undirected node degrees may exceed \code{k_snn}; note that
+capping node degrees splits families larger than \code{~k_snn / resolution} under
+CPM, so keep \code{k_snn = Inf} on large catalogs with conserved families.
+\code{k_snn = NULL} keeps unmodulated cosine weights \eqn{s_{ij}}.
 }
 \examples{
 x <- Biostrings::AAStringSet(c(

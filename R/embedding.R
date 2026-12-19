@@ -189,25 +189,39 @@ known_models <- function() {
     )
 }
 
+.tail_log <- function(log_file) {
+    if (!file.exists(log_file)) return("")
+    paste(
+        utils::tail(readLines(log_file, warn = FALSE), 20L),
+        collapse = "\n"
+    )
+}
+
 # Reads and validates the binary float64 matrix and JSON metadata written by
 # embedome_embed.py.
-.read_embed_output <- function(out_file, meta_file, log_file, n_expected) {
+.read_embed_output <- function(
+    out_file, meta_file, log_file, n_expected, status = 0L
+) {
     if (!file.exists(meta_file)) {
-        msg <- if (file.exists(log_file)) {
-            paste(
-                utils::tail(readLines(log_file, warn = FALSE), 20L),
-                collapse = "\n"
-            )
-        } else {
-            ""
-        }
+        msg <- .tail_log(log_file)
         stop(
             "Embedding Python subprocess failed",
             if (nzchar(msg)) c(":\n", msg) else ".",
             call. = FALSE
         )
     }
-    meta <- jsonlite::fromJSON(meta_file, simplifyVector = TRUE)
+    meta <- tryCatch(
+        jsonlite::fromJSON(meta_file, simplifyVector = TRUE),
+        error = function(e) NULL
+    )
+    if (!is.list(meta)) {
+        msg <- .tail_log(log_file)
+        stop(
+            "Embedding Python subprocess wrote unreadable metadata",
+            if (nzchar(msg)) c(":\n", msg) else ".",
+            call. = FALSE
+        )
+    }
     if (!isTRUE(meta$ok)) {
         err <- if (is.character(meta$error) && nzchar(meta$error)) {
             meta$error
@@ -215,6 +229,15 @@ known_models <- function() {
             "Embedding Python subprocess failed."
         }
         stop(err, call. = FALSE)
+    }
+    status_int <- suppressWarnings(as.integer(status)[1L])
+    if (is.na(status_int) || status_int != 0L) {
+        msg <- .tail_log(log_file)
+        stop(
+            "Embedding Python subprocess exited with status ", status,
+            if (nzchar(msg)) c(":\n", msg) else ".",
+            call. = FALSE
+        )
     }
     for (w in unique(as.character(meta$warnings))) {
         if (nzchar(w)) warning(w, call. = FALSE)
@@ -278,8 +301,8 @@ known_models <- function() {
         "--output", shQuote(out_file),
         "--meta", shQuote(meta_file)
     )
-    .invoke_embed_python(py, args, progress, log_file)
-    .read_embed_output(out_file, meta_file, log_file, length(seqs))
+    status <- .invoke_embed_python(py, args, progress, log_file)
+    .read_embed_output(out_file, meta_file, log_file, length(seqs), status)
 }
 
 #' Embed protein sequences with TM-Vec 2, TM-Vec, or ESM-2
@@ -364,6 +387,11 @@ known_models <- function() {
 #'   structure with a language model. Science 379, 1123-1130.
 #'   \doi{10.1126/science.ade2574}.
 #' @examples
+#' # Inspect a precomputed embed_proteins() object bundled with the package:
+#' data(simulate_cog, package = "embedome")
+#' head(names(simulate_cog$proteins))
+#' dim(S4Vectors::mcols(simulate_cog$proteins)$embedding)
+#'
 #' \donttest{
 #' # Not run by R CMD check: the first call installs the Python environment
 #' # and downloads the Lobster-24M backbone and TM-Vec 2 head weights.
@@ -391,8 +419,13 @@ embed_proteins <- function(
     seqs <- .check_sequences(seqs)
     resolved <- .model_spec(model)
     ids <- names(seqs)
-    Z <- .run_embed_chunks(seqs, resolved, device, as.integer(batch_size),
-        progress)
+    seq_vals <- unname(seqs)
+    u_idx <- which(!duplicated(seq_vals))
+    map_idx <- match(seq_vals, seq_vals[u_idx])
+    Z_u <- .run_embed_chunks(
+        seqs[u_idx], resolved, device, as.integer(batch_size), progress
+    )
+    Z <- Z_u[map_idx, , drop = FALSE]
     dimnames(Z) <- list(ids, paste0("d", seq_len(ncol(Z))))
     x <- Biostrings::AAStringSet(seqs)
     if (!is.null(old_mc) && nrow(old_mc) == length(x)) {

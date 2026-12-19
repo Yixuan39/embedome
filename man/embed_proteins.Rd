@@ -84,6 +84,11 @@ internal padded-token limit); a batch that still exceeds device memory is
 split and retried automatically.
 }
 \examples{
+# Inspect a precomputed embed_proteins() object bundled with the package:
+data(simulate_cog, package = "embedome")
+head(names(simulate_cog$proteins))
+dim(S4Vectors::mcols(simulate_cog$proteins)$embedding)
+
 \donttest{
 # Not run by R CMD check: the first call installs the Python environment
 # and downloads the Lobster-24M backbone and TM-Vec 2 head weights.
