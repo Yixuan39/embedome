@@ -3,6 +3,8 @@
 <!-- badges: start -->
 [![R-CMD-check](https://github.com/Yixuan39/embedome/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/Yixuan39/embedome/actions/workflows/R-CMD-check.yaml)
 [![Codecov test coverage](https://codecov.io/gh/Yixuan39/embedome/graph/badge.svg?branch=main)](https://app.codecov.io/gh/Yixuan39/embedome)
+[![Bioconductor Review](https://img.shields.io/badge/Bioconductor-review%20%23298-87B13F.svg)](https://github.com/Bioconductor/BiocContributions/issues/298)
+[![R-universe](https://biocstaging.r-universe.dev/badges/embedome)](https://biocstaging.r-universe.dev/embedome)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 <!-- badges: end -->
 
