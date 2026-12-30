@@ -27,6 +27,32 @@ utils::globalVariables(c(
     list(label = fac, ord = order(!is.na(fac), !is_other))
 }
 
+.validate_tsne_inputs <- function(n, perplexity, color) {
+    if (!is.null(color)) {
+        if (is.null(names(color))) {
+            stop("`color` must be named by protein.", call. = FALSE)
+        }
+        if (anyDuplicated(names(color))) {
+            stop("`color` must not have duplicate names.", call. = FALSE)
+        }
+    }
+    if (n < 4L) {
+        stop("t-SNE needs at least 4 proteins.", call. = FALSE)
+    }
+    max_perp <- (n - 1) / 3
+    if (is.null(perplexity)) {
+        return(min(30, floor(max_perp)))
+    }
+    if (!BiocBaseUtils::isScalarNumber(perplexity) ||
+        perplexity <= 0 || perplexity > max_perp) {
+        stop(
+            "`perplexity` must be a single positive number at most ",
+            sprintf("%.2f", max_perp), " for ", n, " proteins.", call. = FALSE
+        )
+    }
+    perplexity
+}
+
 #' Plot protein embeddings with t-SNE
 #'
 #' Two-dimensional t-SNE of the unit-norm protein embeddings, one point per
@@ -62,27 +88,7 @@ plot_tsne <- function(x, perplexity = NULL, color = NULL) {
     .need_pkg("Rtsne", "plot_tsne()")
     Z <- .embeddings(x)
     n <- nrow(Z)
-    if (!is.null(color)) {
-        if (is.null(names(color))) {
-            stop("`color` must be named by protein.", call. = FALSE)
-        }
-        if (anyDuplicated(names(color))) {
-            stop("`color` must not have duplicate names.", call. = FALSE)
-        }
-    }
-    if (n < 4L) {
-        stop("t-SNE needs at least 4 proteins.", call. = FALSE)
-    }
-    max_perp <- (n - 1) / 3
-    if (is.null(perplexity)) {
-        perplexity <- min(30, floor(max_perp))
-    } else if (!BiocBaseUtils::isScalarNumber(perplexity) ||
-        perplexity <= 0 || perplexity > max_perp) {
-        stop(
-            "`perplexity` must be a single positive number at most ",
-            sprintf("%.2f", max_perp), " for ", n, " proteins.", call. = FALSE
-        )
-    }
+    perplexity <- .validate_tsne_inputs(n, perplexity, color)
     fit <- Rtsne::Rtsne(
         Z, pca = FALSE, check_duplicates = FALSE, perplexity = perplexity
     )
@@ -179,6 +185,19 @@ plot_tsne <- function(x, perplexity = NULL, color = NULL) {
     )
 }
 
+.add_bin_dendro <- function(p, dd, n) {
+    th <- max(1.1, 0.18 * n)
+    y_base <- n + 0.58
+    segs <- ggdendro::dendro_data(dd, type = "rectangle")$segments
+    ymax <- max(c(segs$y, segs$yend, 1e-12))
+    segs$y <- y_base + (segs$y / ymax) * th
+    segs$yend <- y_base + (segs$yend / ymax) * th
+    p + ggplot2::geom_segment(
+        data = segs, ggplot2::aes(x = x, y = y, xend = xend, yend = yend),
+        inherit.aes = FALSE, colour = "grey30", linewidth = 0.45
+    )
+}
+
 #' Plot the similarity matrix and dendrogram inside one bin
 #'
 #' Heatmap of every pairwise similarity among one bin's members, anchored at
@@ -237,16 +256,7 @@ plot_bin_similarity <- function(
         ) + ggplot2::scale_color_manual(values = cols)
     }
     if (show_tree) {
-        th <- max(1.1, 0.18 * n)
-        y_base <- n + 0.58
-        segs <- ggdendro::dendro_data(prep$dd, type = "rectangle")$segments
-        ymax <- max(c(segs$y, segs$yend, 1e-12))
-        segs$y <- y_base + (segs$y / ymax) * th
-        segs$yend <- y_base + (segs$yend / ymax) * th
-        p <- p + ggplot2::geom_segment(
-            data = segs, ggplot2::aes(x = x, y = y, xend = xend, yend = yend),
-            inherit.aes = FALSE, colour = "grey30", linewidth = 0.45
-        )
+        p <- .add_bin_dendro(p, prep$dd, n)
     }
     ylabs <- .elide_names(rev(prep$members), name_max)
     p <- p +
@@ -437,7 +447,8 @@ plot_pcoa <- function(D, color = NULL, shape = NULL, hull = TRUE) {
 #' @export
 plot_embedding_qc <- function(x, min_sim = 0.5, group = NULL) {
     .need_pkg("ggplot2", "plot_embedding_qc()")
-    if (!BiocBaseUtils::isScalarNumber(min_sim) || min_sim < -1 || min_sim > 1) {
+    if (!BiocBaseUtils::isScalarNumber(min_sim) ||
+        min_sim < -1 || min_sim > 1) {
         stop("`min_sim` must be a single number in [-1, 1].", call. = FALSE)
     }
     Z <- .embeddings(x)

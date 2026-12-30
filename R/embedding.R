@@ -302,7 +302,8 @@ known_models <- function() {
             "sequence"
         }
     }
-    if (!BiocBaseUtils::isScalarCharacter(seq_col) || !nzchar(trimws(seq_col))) {
+    if (!BiocBaseUtils::isScalarCharacter(seq_col) ||
+        !nzchar(trimws(seq_col))) {
         stop(
             "`seq_col` must be a single non-empty column name in `rowData()`.",
             call. = FALSE
@@ -314,11 +315,20 @@ known_models <- function() {
     raw <- rd[[seq_col]]
     if (is.null(raw)) {
         stop(
-            "Column `", seq_col, "` not found in `rowData()`; store amino-acid ",
-            "sequences there or pass `seq_col`.", call. = FALSE
+            "Column `", seq_col, "` not found in `rowData()`; store ",
+            "amino-acid sequences there or pass `seq_col`.", call. = FALSE
         )
     }
     .check_sequences(stats::setNames(as.character(raw), ids))
+}
+
+.attach_se_embeddings <- function(se, Z, model, spec, seq_col) {
+    rd <- SummarizedExperiment::rowData(se)
+    rd$embedding <- Z
+    se <- getExportedValue("SummarizedExperiment", "rowData<-")(se, value = rd)
+    md <- S4Vectors::metadata(se)
+    md$embedome <- .embed_provenance(model, spec, seq_col = seq_col)
+    getExportedValue("S4Vectors", "metadata<-")(se, value = md)
 }
 
 #' Embed protein sequences with TM-Vec 2 or ESM-2
@@ -457,15 +467,7 @@ embed_proteins <- function(
     Z <- Z_u[map_idx, , drop = FALSE]
     dimnames(Z) <- list(ids, paste0("d", seq_len(ncol(Z))))
     if (is_se) {
-        rd <- SummarizedExperiment::rowData(seqs)
-        rd$embedding <- Z
-        seqs <- getExportedValue("SummarizedExperiment", "rowData<-")(
-            seqs, value = rd
-        )
-        md <- S4Vectors::metadata(seqs)
-        md$embedome <- .embed_provenance(model, resolved$spec, seq_col = seq_col)
-        seqs <- getExportedValue("S4Vectors", "metadata<-")(seqs, value = md)
-        return(seqs)
+        return(.attach_se_embeddings(seqs, Z, model, resolved$spec, seq_col))
     }
     x <- Biostrings::AAStringSet(clean_seqs)
     if (!is.null(old_mc) && nrow(old_mc) == length(x)) {
