@@ -47,11 +47,11 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          # Pin BH 1.87.0-1 on Linux R-release until Bioconductor release
-          # backports BiocParallel's Boost 1.93 interprocess patch (1.48.1+).
+          # Use patched Bioconductor/BiocParallel (1.48.1+) on Linux R-release
+          # until Bioconductor release backports the Boost 1.93 interprocess fix.
           extra-packages: >-
             any::rcmdcheck, any::covr, any::xml2, bioc::BiocCheck, local::.${{
-            matrix.os == 'ubuntu-latest' && matrix.r == 'release' && ', BH@1.87.0-1' || '' }}
+            matrix.os == 'ubuntu-latest' && matrix.r == 'release' && ', Bioconductor/BiocParallel' || '' }}
           needs: check
 
       - name: BiocCheck (Linux)
@@ -166,7 +166,7 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           working-directory: main
-          extra-packages: any::pkgdown, any::ragg, any::patchwork, BH@1.87.0-1, local::.
+          extra-packages: any::pkgdown, any::ragg, any::patchwork, Bioconductor/BiocParallel, local::.
           needs: check
 
       - name: Build pkgdown site into gh-pages checkout
