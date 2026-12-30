@@ -14,7 +14,9 @@ protein_similarity(
 )
 }
 \arguments{
-\item{x}{Proteins with embeddings from \code{\link[=embed_proteins]{embed_proteins()}}.}
+\item{x}{Proteins with embeddings from \code{\link[=embed_proteins]{embed_proteins()}}: either an
+\code{AAStringSet} (\code{mcols(x)$embedding}) or a \code{SummarizedExperiment}
+(\code{rowData(x)$embedding} plus amino-acid sequences in \code{rowData(x)}).}
 
 \item{min_sim}{Minimum cosine similarity in \verb{[0, 1]} for a candidate edge
 (default \code{0.5}, TM-score's same-fold threshold).}

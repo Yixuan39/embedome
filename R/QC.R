@@ -38,7 +38,8 @@ utils::globalVariables(c(
 #' t-SNE does not preserve the distances between clusters or their sizes. The
 #' layout is stochastic; call [set.seed()] first to reproduce it.
 #'
-#' @param x Proteins with embeddings, from [embed_proteins()].
+#' @param x Proteins with embeddings from [embed_proteins()]: either an
+#'   `AAStringSet` or a `SummarizedExperiment`.
 #' @param perplexity t-SNE perplexity. Defaults to 30, or the largest value
 #'   t-SNE accepts when there are fewer than 91 proteins.
 #' @param color Optional labels to colour by, such as a functional class: a
@@ -390,6 +391,25 @@ plot_pcoa <- function(D, color = NULL, shape = NULL, hull = TRUE) {
         ggplot2::theme_minimal()
 }
 
+.catalog_lengths <- function(x, n) {
+    if (inherits(x, "AAStringSet")) {
+        return(as.integer(Biostrings::width(x)))
+    }
+    if (inherits(x, "SummarizedExperiment")) {
+        md <- S4Vectors::metadata(x)
+        col <- if (is.list(md$embedome) && !is.null(md$embedome$seq_col)) {
+            md$embedome$seq_col
+        } else {
+            "sequence"
+        }
+        raw <- SummarizedExperiment::rowData(x)[[col]]
+        if (!is.null(raw)) {
+            return(as.integer(nchar(sub("\\*$", "", as.character(raw)))))
+        }
+    }
+    rep(NA_integer_, n)
+}
+
 #' Inspect nearest-neighbour similarities across a protein catalog
 #'
 #' Computes each protein's highest cosine similarity to another protein in `x`
@@ -398,7 +418,8 @@ plot_pcoa <- function(D, color = NULL, shape = NULL, hull = TRUE) {
 #' `min_sim` have no same-fold candidate in the catalog and remain singletons in
 #' [bin_proteins()].
 #'
-#' @param x Proteins with embeddings from [embed_proteins()], at least 2.
+#' @param x Proteins with embeddings from [embed_proteins()] (`AAStringSet` or
+#'   `SummarizedExperiment`), at least 2.
 #' @param min_sim Reference similarity line (default `0.5`, the conventional
 #'   TM-score fold boundary used by [protein_similarity()]).
 #' @param group Optional discrete label per protein (named by protein, or in
@@ -420,10 +441,11 @@ plot_embedding_qc <- function(x, min_sim = 0.5, group = NULL) {
         stop("`min_sim` must be a single number in [-1, 1].", call. = FALSE)
     }
     Z <- .embeddings(x)
-    if (identical(S4Vectors::metadata(x)$head, "esm2")) {
+    meta <- .embed_metadata(x)
+    if (identical(meta$head, "esm2")) {
         warning(
             "`x` holds uncalibrated ESM-2 embeddings (`model = \"",
-            S4Vectors::metadata(x)$model, "\"`), where `min_sim = 0.5` does ",
+            meta$model, "\"`), where `min_sim = 0.5` does ",
             "not mark a structural fold boundary.", call. = FALSE
         )
     }
@@ -440,7 +462,7 @@ plot_embedding_qc <- function(x, min_sim = 0.5, group = NULL) {
         nn[idx] <- apply(S_blk, 1L, max)
     }
     df <- data.frame(
-        protein = rownames(Z), length = as.integer(Biostrings::width(x)),
+        protein = rownames(Z), length = .catalog_lengths(x, n),
         nn_sim = pmin(pmax(nn, -1), 1), row.names = NULL
     )
     grp <- .align_aes_vec(group, rownames(Z), "group", "protein")

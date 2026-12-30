@@ -281,6 +281,46 @@ known_models <- function() {
     )
 }
 
+.embed_provenance <- function(model, spec, seq_col = NULL) {
+    Filter(Negate(is.null), list(
+        model = model,
+        head = spec$head,
+        backbone = spec$backbone,
+        backbone_revision = spec$backbone_revision,
+        head_revision = spec$head_revision,
+        seq_col = seq_col
+    ))
+}
+
+.extract_se_sequences <- function(se, seq_col = NULL) {
+    .need_pkg("SummarizedExperiment", "a SummarizedExperiment input")
+    if (is.null(seq_col)) {
+        md <- S4Vectors::metadata(se)
+        seq_col <- if (is.list(md$embedome) && !is.null(md$embedome$seq_col)) {
+            md$embedome$seq_col
+        } else {
+            "sequence"
+        }
+    }
+    if (!BiocBaseUtils::isScalarCharacter(seq_col) || !nzchar(trimws(seq_col))) {
+        stop(
+            "`seq_col` must be a single non-empty column name in `rowData()`.",
+            call. = FALSE
+        )
+    }
+    ids <- rownames(se)
+    .check_ids(ids, "Protein")
+    rd <- SummarizedExperiment::rowData(se)
+    raw <- rd[[seq_col]]
+    if (is.null(raw)) {
+        stop(
+            "Column `", seq_col, "` not found in `rowData()`; store amino-acid ",
+            "sequences there or pass `seq_col`.", call. = FALSE
+        )
+    }
+    .check_sequences(stats::setNames(as.character(raw), ids))
+}
+
 #' Embed protein sequences with TM-Vec 2 or ESM-2
 #'
 #' Computes protein representations in a version-pinned Python environment,
@@ -318,10 +358,12 @@ known_models <- function() {
 #' split and retried automatically.
 #'
 #' @param seqs Named character vector or `AAStringSet` of amino-acid
-#'   sequences, **or** a path to a FASTA file (see [read_fasta()]). Names
-#'   must be unique, non-missing and non-empty. A terminal stop `*` is
-#'   removed; gaps, whitespace, internal stops, non-standard letters like
-#'   `J`, empty sequences, and missing values are rejected.
+#'   sequences, a path to a FASTA file (see [read_fasta()]), **or** a
+#'   `SummarizedExperiment` (proteins in rows, samples in columns) carrying
+#'   amino-acid sequences in `rowData(seqs)[[seq_col]]`. Names (or
+#'   `rownames(seqs)`) must be unique, non-missing and non-empty. A terminal
+#'   stop `*` is removed; gaps, whitespace, internal stops, non-standard
+#'   letters like `J`, empty sequences, and missing values are rejected.
 #' @param model A key from [known_models()]: structure-calibrated `"tmvec2"`
 #'   (default, Lobster-24M + TM-Vec 2, ~210 MB) for both [sample_mmd()] and
 #'   [protein_similarity()]; or an ESM-2 sequence language model (`"esm2-8m"`,
@@ -337,19 +379,24 @@ known_models <- function() {
 #'   peak memory when sharing a device with other processes.
 #' @param progress Show a progress bar (default: in interactive sessions
 #'   only).
-#' @return An `AAStringSet` of the sequences, named by accession, with one
-#'   unit-norm embedding row per protein in the matrix `mcols(x)$embedding` and
-#'   model provenance recorded in `metadata(x)`. Existing `mcols()` columns on
-#'   an `AAStringSet` input are preserved. To use embeddings from another
-#'   model, build the same object: `x <- Biostrings::AAStringSet(seqs)` then
-#'   `S4Vectors::mcols(x)$embedding <- Z` (if `Z` has rownames, they are
-#'   validated and aligned against `names(x)`).
+#' @param seq_col Column name in `rowData(seqs)` holding amino-acid sequences
+#'   when `seqs` is a `SummarizedExperiment` (default `"sequence"`). Ignored
+#'   for `AAStringSet`, character vector, and FASTA inputs.
+#' @return For sequence or FASTA inputs, an `AAStringSet` named by accession,
+#'   with one unit-norm embedding row per protein in `mcols(x)$embedding` and
+#'   model provenance in `metadata(x)` (preserving existing `mcols()`). For a
+#'   `SummarizedExperiment` input, the updated `SummarizedExperiment` with
+#'   unit-norm embeddings stored in `rowData(seqs)$embedding` and provenance
+#'   stored in `metadata(seqs)$embedome`, ready for direct use in
+#'   [sample_mmd()], [protein_similarity()], [plot_embedding_qc()],
+#'   [plot_tsne()], and [bin_glom()].
 #' @usage embed_proteins(
 #'     seqs,
 #'     model = "tmvec2",
 #'     device = c("auto", "mps", "cuda", "cpu"),
 #'     batch_size = 16L,
-#'     progress = interactive()
+#'     progress = interactive(),
+#'     seq_col = "sequence"
 #' )
 #' @references Keluskar et al. (2026). TM-Vec 2: Accelerated Protein Homology
 #'   Detection for Structural Similarity. bioRxiv.
@@ -382,7 +429,7 @@ known_models <- function() {
 embed_proteins <- function(
     seqs, model = "tmvec2",
     device = c("auto", "mps", "cuda", "cpu"), batch_size = 16L,
-    progress = interactive()
+    progress = interactive(), seq_col = "sequence"
 ) {
     device <- match.arg(device)
     if (!BiocBaseUtils::isTRUEorFALSE(progress)) {
@@ -392,30 +439,40 @@ embed_proteins <- function(
         batch_size != floor(batch_size) || batch_size > .Machine$integer.max) {
         stop("`batch_size` must be a single positive integer.", call. = FALSE)
     }
-    old_mc <- if (inherits(seqs, "AAStringSet")) S4Vectors::mcols(seqs)
-    seqs <- .check_sequences(seqs)
+    is_se <- inherits(seqs, "SummarizedExperiment")
+    if (is_se) {
+        clean_seqs <- .extract_se_sequences(seqs, seq_col = seq_col)
+    } else {
+        old_mc <- if (inherits(seqs, "AAStringSet")) S4Vectors::mcols(seqs)
+        clean_seqs <- .check_sequences(seqs)
+    }
     resolved <- .model_spec(model)
-    ids <- names(seqs)
-    seq_vals <- unname(seqs)
+    ids <- names(clean_seqs)
+    seq_vals <- unname(clean_seqs)
     u_idx <- which(!duplicated(seq_vals))
     map_idx <- match(seq_vals, seq_vals[u_idx])
     Z_u <- .run_embed_chunks(
-        seqs[u_idx], resolved, device, as.integer(batch_size), progress
+        clean_seqs[u_idx], resolved, device, as.integer(batch_size), progress
     )
     Z <- Z_u[map_idx, , drop = FALSE]
     dimnames(Z) <- list(ids, paste0("d", seq_len(ncol(Z))))
-    x <- Biostrings::AAStringSet(seqs)
+    if (is_se) {
+        rd <- SummarizedExperiment::rowData(seqs)
+        rd$embedding <- Z
+        seqs <- getExportedValue("SummarizedExperiment", "rowData<-")(
+            seqs, value = rd
+        )
+        md <- S4Vectors::metadata(seqs)
+        md$embedome <- .embed_provenance(model, resolved$spec, seq_col = seq_col)
+        seqs <- getExportedValue("S4Vectors", "metadata<-")(seqs, value = md)
+        return(seqs)
+    }
+    x <- Biostrings::AAStringSet(clean_seqs)
     if (!is.null(old_mc) && nrow(old_mc) == length(x)) {
         S4Vectors::mcols(x) <- old_mc
     }
     S4Vectors::mcols(x)$embedding <- Z
-    S4Vectors::metadata(x) <- Filter(Negate(is.null), list(
-        model = model,
-        head = resolved$spec$head,
-        backbone = resolved$spec$backbone,
-        backbone_revision = resolved$spec$backbone_revision,
-        head_revision = resolved$spec$head_revision
-    ))
+    S4Vectors::metadata(x) <- .embed_provenance(model, resolved$spec)
     x
 }
 
@@ -456,15 +513,37 @@ embed_proteins <- function(
     Zs / sqrt(rowSums(Zs^2))
 }
 
-# The unit-norm embedding matrix of an embed_proteins() result, rows named by
-# accession.
+.embed_metadata <- function(x) {
+    md <- S4Vectors::metadata(x)
+    if (inherits(x, "SummarizedExperiment") && is.list(md$embedome)) {
+        md$embedome
+    } else {
+        md
+    }
+}
+
+# The unit-norm embedding matrix of an embed_proteins() result (either an
+# AAStringSet or a SummarizedExperiment), rows named by accession.
 .embeddings <- function(x) {
+    if (inherits(x, "SummarizedExperiment")) {
+        .need_pkg("SummarizedExperiment", "a SummarizedExperiment input")
+        return(.normalize_embeddings(
+            SummarizedExperiment::rowData(x)$embedding,
+            rownames(x), nrow(x),
+            paste0(
+                "`x` must be an AAStringSet (with `mcols(x)$embedding`) or ",
+                "SummarizedExperiment (with `rowData(x)$embedding`), as ",
+                "returned by embed_proteins()."
+            )
+        ))
+    }
     Z <- if (inherits(x, "AAStringSet")) S4Vectors::mcols(x)$embedding
     .normalize_embeddings(
         Z, names(x), length(x),
         paste0(
-            "`x` must be an AAStringSet with a numeric `embedding` matrix ",
-            "in mcols(), as returned by embed_proteins()."
+            "`x` must be an AAStringSet (with `mcols(x)$embedding`) or ",
+            "SummarizedExperiment (with `rowData(x)$embedding`), as ",
+            "returned by embed_proteins()."
         )
     )
 }
