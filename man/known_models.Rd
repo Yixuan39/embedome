@@ -9,23 +9,20 @@ known_models()
 \value{
 Named list keyed by model, each entry carrying \code{description}
 (what the embedding measures and when to pick this model), \code{license}
-(upstream model weight license), \code{head} (\code{"tmvec2"}, \code{"tmvec1-large"}, or
-\code{"esm2"}), \code{backbone} (HuggingFace repo), and \code{training_max_length} (the
-training crop length, recorded for reference; all registered architectures
-run on longer full-length sequences without truncation).
-\code{backbone_revision} pins the backbone to an immutable commit; \code{"tmvec2"}
-also carries \code{head_repo} and \code{head_revision}, while \code{"tmvec1-large"}
-carries \code{url}, \code{sha256}, and \code{config}.
+(upstream model weight license), \code{head} (\code{"tmvec2"} or \code{"esm2"}),
+\code{backbone} (HuggingFace repo), \code{backbone_revision} (immutable commit SHA),
+and \code{training_max_length} (the training crop length, recorded for
+reference; all registered architectures run on longer full-length
+sequences without truncation). \code{"tmvec2"} also carries \code{head_repo} and
+\code{head_revision}.
 }
 \description{
 Model definitions live in \code{inst/extdata/models.json}, keyed by model name,
 covering two complementary representation families:
 \itemize{
-\item \strong{Structure-calibrated models} (\code{"tmvec2"} default, \code{"tmvec"}): row
-cosine similarity predicts structural TM-score (suited to both
-\code{\link[=sample_mmd]{sample_mmd()}} and \code{\link[=protein_similarity]{protein_similarity()}}). \code{"tmvec2"} runs TM-Vec 2 over
-Lobster-24M (~210 MB total); \code{"tmvec"} runs the high-capacity TM-Vec head
-over ProtT5-XL (~10.9 GB).
+\item \strong{Structure-calibrated model} (\code{"tmvec2"} default): row cosine similarity
+predicts symmetric structural TM-score via TM-Vec 2 over Lobster-24M
+(~210 MB total; suited to both \code{\link[=sample_mmd]{sample_mmd()}} and \code{\link[=protein_similarity]{protein_similarity()}}).
 \item \strong{Sequence evolutionary models} (\code{"esm2-8m"}, \code{"esm2-150m"},
 \code{"esm2-650m"}): mean-pooled ESM-2 protein language models capturing
 continuous sequence-level evolutionary similarity for \code{\link[=sample_mmd]{sample_mmd()}}.

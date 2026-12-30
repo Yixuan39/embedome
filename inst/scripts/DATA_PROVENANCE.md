@@ -28,11 +28,9 @@ revisions, seeds and session info are recorded in `simulate_cog$provenance`.
 ## Pretrained model weights
 
 Pretrained model weights are downloaded on demand at runtime (not bundled in
-the package) from immutable pinned commit revisions or SHA-256-verified URLs in
+the package) from immutable pinned commit revisions on HuggingFace in
 `inst/extdata/models.json`, which records each model's upstream license:
 
 - `tmvec2`: TM-Vec 2 head (`scikit-bio/TMVec-2`, BSD-3-Clause) over Lobster-24M
   (`asalam91/lobster_24M`, Apache-2.0).
-- `tmvec`: TM-Vec head (Figshare, BSD-3-Clause) over ProtT5-XL
-  (`Rostlab/prot_t5_xl_uniref50`, AFL-3.0).
 - `esm2-8m`, `esm2-150m`, `esm2-650m`: Meta FAIR ESM-2 (`facebook/esm2_*`, MIT).

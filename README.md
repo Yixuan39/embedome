@@ -18,8 +18,8 @@ structural or sequence representation space for two independent tasks:
   power-weighted distribution over protein embeddings (`alpha = 0.5` square-root
   weighting by default) and compares samples by maximum mean discrepancy (MMD)
   under a data-driven multi-scale Gaussian kernel — using either
-  structure-calibrated **TM-Vec 2 / TM-Vec** (`"tmvec2"` default over
-  Lobster-24M, ~210 MB; `"tmvec"` over ProtT5-XL, ~10.9 GB) or
+  structure-calibrated **TM-Vec 2** (`"tmvec2"` default over
+  Lobster-24M, ~210 MB) or
   sequence-evolutionary **ESM-2** (`"esm2-8m"`, `"esm2-150m"`, `"esm2-650m"`, a
   tree-free evolutionary sample distance analogous to Generalized/Weighted
   UniFrac in metaproteomics).

@@ -1,7 +1,7 @@
 # Helper to write a mock column-major float64 binary matrix + metadata JSON,
 # matching embedome_embed.py's _run_cli() output format.
 write_mock_embed_files <- function(args, Z, warnings = character(), ok = TRUE,
-                                   error = NULL) {
+                                   error = NULL, status = 0L, log = "") {
     unq <- function(s) gsub("^['\"]|['\"]$", "", s)
     out_idx <- match("--output", args)
     meta_idx <- match("--meta", args)
@@ -26,7 +26,7 @@ write_mock_embed_files <- function(args, Z, warnings = character(), ok = TRUE,
         jsonlite::toJSON(meta, auto_unbox = TRUE),
         meta_path, useBytes = TRUE
     )
-    0L
+    list(status = as.integer(status), log = log)
 }
 
 read_mock_request <- function(args) {
@@ -46,7 +46,7 @@ test_that("R dispatch preserves sequences, mcols, warnings, and validates output
     testthat::local_mocked_bindings(
         .check_platform = function() NULL,
         .embed_python_binary = function() "/mock/python",
-        .invoke_embed_python = function(py, args, progress, log_file) {
+        .invoke_embed_python = function(py, args, progress) {
             expect_identical(py, "/mock/python")
             req <- read_mock_request(args)
             expect_identical(req$seqs, as.list(unname(as.character(s))))
@@ -113,9 +113,8 @@ test_that("crashed or truncated Python subprocess output fails cleanly", {
     testthat::local_mocked_bindings(
         .check_platform = function() NULL,
         .embed_python_binary = function() "/mock/python",
-        .invoke_embed_python = function(py, args, progress, log_file) {
-            writeLines("Fatal Python import crash", log_file)
-            1L
+        .invoke_embed_python = function(py, args, progress) {
+            list(status = 1L, log = "Fatal Python import crash")
         }
     )
     expect_error(
@@ -125,7 +124,7 @@ test_that("crashed or truncated Python subprocess output fails cleanly", {
 
     # Truncated binary output file is rejected by byte-length check
     testthat::local_mocked_bindings(
-        .invoke_embed_python = function(py, args, progress, log_file) {
+        .invoke_embed_python = function(py, args, progress) {
             unq <- function(v) gsub("^['\"]|['\"]$", "", v)
             out_path <- unq(args[[match("--output", args) + 1L]])
             meta_path <- unq(args[[match("--meta", args) + 1L]])
@@ -137,7 +136,7 @@ test_that("crashed or truncated Python subprocess output fails cleanly", {
                 ),
                 meta_path
             )
-            0L
+            list(status = 0L, log = "")
         }
     )
     expect_error(
@@ -147,10 +146,10 @@ test_that("crashed or truncated Python subprocess output fails cleanly", {
 
     # Non-zero exit status is rejected even if ok=TRUE files were written
     testthat::local_mocked_bindings(
-        .invoke_embed_python = function(py, args, progress, log_file) {
-            write_mock_embed_files(args, diag(2))
-            writeLines("teardown crash", log_file)
-            139L
+        .invoke_embed_python = function(py, args, progress) {
+            write_mock_embed_files(
+                args, diag(2), status = 139L, log = "teardown crash"
+            )
         }
     )
     expect_error(
@@ -160,17 +159,33 @@ test_that("crashed or truncated Python subprocess output fails cleanly", {
 
     # Corrupt/unreadable JSON metadata fails with diagnostic message
     testthat::local_mocked_bindings(
-        .invoke_embed_python = function(py, args, progress, log_file) {
+        .invoke_embed_python = function(py, args, progress) {
             unq <- function(v) gsub("^['\"]|['\"]$", "", v)
             meta_path <- unq(args[[match("--meta", args) + 1L]])
             writeLines("{corrupt json", meta_path)
-            writeLines("disk full while writing meta", log_file)
-            1L
+            list(status = 1L, log = "disk full while writing meta")
         }
     )
     expect_error(
         embed_proteins(s, "tmvec2", "cpu", 2, progress = FALSE),
         "unreadable metadata"
+    )
+})
+
+test_that("processx wrapper captures subprocess output and enables tree cleanup", {
+    testthat::with_mocked_bindings(
+        run = function(command, args, error_on_status, stderr, cleanup_tree) {
+            expect_false(error_on_status)
+            expect_true(cleanup_tree)
+            expect_identical(stderr, "|")
+            list(status = 2L, stdout = "", stderr = "line1\nboom")
+        },
+        {
+            r_px <- embedome:::.invoke_embed_python("/py", c("a", "b"), FALSE)
+            expect_identical(r_px$status, 2L)
+            expect_match(r_px$log, "boom")
+        },
+        .package = "processx"
     )
 })
 
@@ -185,7 +200,7 @@ test_that("embed_proteins deduplicates identical sequences before inference", {
     testthat::local_mocked_bindings(
         .check_platform = function() NULL,
         .embed_python_binary = function() "/mock/python",
-        .invoke_embed_python = function(py, args, progress, log_file) {
+        .invoke_embed_python = function(py, args, progress) {
             req <- read_mock_request(args)
             seen_seqs <<- unlist(req$seqs)
             # Perturb output slightly by batch position to prove p1 and p3
@@ -269,33 +284,12 @@ test_that("embeddings validate rownames, zero columns, and extreme norms", {
     expect_equal(unname(Zn), matrix(1 / sqrt(2), 2L, 2L), tolerance = 1e-12)
 })
 
-test_that("cached Figshare weights evict corrupt files on SHA-256 mismatch", {
-    tmp_file <- tempfile(fileext = ".ckpt")
-    writeBin(as.raw(1:16), tmp_file)
-    removed <- NULL
-    testthat::local_mocked_bindings(
-        BiocFileCache = function(cache, ask = FALSE) structure(cache, class = "mock_bfc"),
-        bfcrpath = function(bfc, url) stats::setNames(tmp_file, "BFC1"),
-        bfcremove = function(bfc, rids) {
-            removed <<- rids
-            TRUE
-        },
-        .package = "BiocFileCache"
-    )
-    spec <- list(url = "https://example.invalid/w.ckpt", sha256 = strrep("0", 64))
-    expect_error(.cached_weights(spec, "tmvec"), "SHA-256")
-    expect_identical(removed, "BFC1")
-
-    spec$sha256 <- digest::digest(tmp_file, algo = "sha256", file = TRUE)
-    expect_identical(unname(.cached_weights(spec, "tmvec")), tmp_file)
-})
-
 test_that("sequences exceeding training_max_length embed without truncation", {
     s <- c(p1 = strrep("A", 1200), p2 = "KLMN")
     testthat::local_mocked_bindings(
         .check_platform = function() NULL,
         .embed_python_binary = function() "/mock/python",
-        .invoke_embed_python = function(py, args, progress, log_file) {
+        .invoke_embed_python = function(py, args, progress) {
             req <- read_mock_request(args)
             n <- length(req$seqs)
             write_mock_embed_files(args, cbind(rep(1, n), rep(0, n)))
@@ -316,7 +310,7 @@ test_that("column-major binary matrix round-trip preserves exact protein rows", 
     testthat::local_mocked_bindings(
         .check_platform = function() NULL,
         .embed_python_binary = function() "/mock/python",
-        .invoke_embed_python = function(py, args, progress, log_file) {
+        .invoke_embed_python = function(py, args, progress) {
             req <- read_mock_request(args)
             n <- nchar(unlist(req$seqs))
             write_mock_embed_files(args, cbind(cos(n), sin(n)))
@@ -449,33 +443,11 @@ test_that("platform, cache, progress, and normalisation edge cases are handled",
         .package = "reticulate"
     )
 
-    tmp_w <- tempfile()
-    writeLines("weights", tmp_w)
-    good_sha <- digest::digest(tmp_w, algo = "sha256", file = TRUE)
-    removed <- character()
-    testthat::with_mocked_bindings(
-        BiocFileCache = function(...) list(),
-        bfcrpath = function(...) stats::setNames(tmp_w, "BFC1"),
-        bfcremove = function(bfc, rids) removed <<- rids,
-        {
-            expect_equal(
-                unname(.cached_weights(list(url = "u", sha256 = good_sha), "m")),
-                tmp_w
-            )
-            expect_error(
-                .cached_weights(list(url = "u", sha256 = "bad"), "m"),
-                "SHA-256"
-            )
-            expect_identical(removed, "BFC1")
-        },
-        .package = "BiocFileCache"
-    )
-
     # Progress flag forwarding in .run_embed_chunks
     saw_progress <- NA
     testthat::with_mocked_bindings(
         .embed_python_binary = function(...) "/mock/python",
-        .invoke_embed_python = function(py, args, progress, log_file) {
+        .invoke_embed_python = function(py, args, progress) {
             saw_progress <<- progress
             write_mock_embed_files(args, diag(2))
         },

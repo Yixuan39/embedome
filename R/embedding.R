@@ -14,7 +14,7 @@
 #' read_fasta(fa)
 #' @export
 read_fasta <- function(path) {
-    if (!is.character(path) || length(path) != 1L || !file.exists(path) ||
+    if (!BiocBaseUtils::isScalarCharacter(path) || !file.exists(path) ||
         dir.exists(path)) {
         stop("FASTA file not found: ", path, call. = FALSE)
     }
@@ -41,8 +41,6 @@ read_fasta <- function(path) {
 # Validate once for every public entry point that accepts protein sequences,
 # or a FASTA path. Returns the cleaned named character vector.
 .check_sequences <- function(seqs) {
-    # One unnamed string is a path: sequences must be named, so it cannot be
-    # a sequence, and a mistyped path should say so rather than fail on names.
     if (is.character(seqs) && length(seqs) == 1L && is.null(names(seqs))) {
         return(read_fasta(seqs))
     }
@@ -55,7 +53,6 @@ read_fasta <- function(path) {
     if (anyNA(seqs)) {
         stop("`seqs` must not contain missing values.", call. = FALSE)
     }
-
     seqs <- toupper(sub("\\*$", "", seqs))
     if (any(empty <- !nzchar(seqs))) {
         stop(
@@ -63,8 +60,6 @@ read_fasta <- function(path) {
             paste(ids[empty], collapse = ", "), call. = FALSE
         )
     }
-    # Gaps, internal stops and stray symbols reach the tokenizer as <unk> and
-    # embed to noise without complaint; an aligned FASTA is the usual way in.
     if (any(off <- grepl("[^ACDEFGHIKLMNPQRSTVWYBXZUO]", seqs))) {
         stop(
             "model-incompatible symbol(s): ",
@@ -78,11 +73,9 @@ read_fasta <- function(path) {
 #'
 #' Model definitions live in `inst/extdata/models.json`, keyed by model name,
 #' covering two complementary representation families:
-#' - **Structure-calibrated models** (`"tmvec2"` default, `"tmvec"`): row
-#'   cosine similarity predicts structural TM-score (suited to both
-#'   [sample_mmd()] and [protein_similarity()]). `"tmvec2"` runs TM-Vec 2 over
-#'   Lobster-24M (~210 MB total); `"tmvec"` runs the high-capacity TM-Vec head
-#'   over ProtT5-XL (~10.9 GB).
+#' - **Structure-calibrated model** (`"tmvec2"` default): row cosine similarity
+#'   predicts symmetric structural TM-score via TM-Vec 2 over Lobster-24M
+#'   (~210 MB total; suited to both [sample_mmd()] and [protein_similarity()]).
 #' - **Sequence evolutionary models** (`"esm2-8m"`, `"esm2-150m"`,
 #'   `"esm2-650m"`): mean-pooled ESM-2 protein language models capturing
 #'   continuous sequence-level evolutionary similarity for [sample_mmd()].
@@ -92,13 +85,12 @@ read_fasta <- function(path) {
 #'
 #' @return Named list keyed by model, each entry carrying `description`
 #'   (what the embedding measures and when to pick this model), `license`
-#'   (upstream model weight license), `head` (`"tmvec2"`, `"tmvec1-large"`, or
-#'   `"esm2"`), `backbone` (HuggingFace repo), and `training_max_length` (the
-#'   training crop length, recorded for reference; all registered architectures
-#'   run on longer full-length sequences without truncation).
-#'   `backbone_revision` pins the backbone to an immutable commit; `"tmvec2"`
-#'   also carries `head_repo` and `head_revision`, while `"tmvec1-large"`
-#'   carries `url`, `sha256`, and `config`.
+#'   (upstream model weight license), `head` (`"tmvec2"` or `"esm2"`),
+#'   `backbone` (HuggingFace repo), `backbone_revision` (immutable commit SHA),
+#'   and `training_max_length` (the training crop length, recorded for
+#'   reference; all registered architectures run on longer full-length
+#'   sequences without truncation). `"tmvec2"` also carries `head_repo` and
+#'   `head_revision`.
 #' @examples
 #' str(known_models())
 #' @export
@@ -111,27 +103,7 @@ known_models <- function() {
     )
 }
 
-# Weights for heads with no HuggingFace release, from the `url`/`sha256` the
-# registry gives them. Hash-checked on every load because they are deserialised
-# as torch weights; a mismatch also covers a truncated or partial download.
-.cached_weights <- function(spec, model) {
-    bfc <- BiocFileCache::BiocFileCache(
-        tools::R_user_dir("embedome", "cache"), ask = FALSE
-    )
-    path <- BiocFileCache::bfcrpath(bfc, spec$url)
-    if (digest::digest(path, algo = "sha256", file = TRUE) != spec$sha256) {
-        BiocFileCache::bfcremove(bfc, names(path))
-        stop(
-            "Cached weights for model `", model,
-            "` failed their SHA-256 check. ",
-            "They have been dropped from the cache; ",
-            "retry to download them again.", call. = FALSE
-        )
-    }
-    path
-}
-
-# Default HuggingFace cache under tools::R_user_dir() unless the user explicitly
+# Default HuggingFace cache under tools::R_user_dir() unless the user
 # configured HF_HUB_CACHE, HUGGINGFACE_HUB_CACHE, or HF_HOME.
 .hf_cache_dir <- function() {
     if (nzchar(Sys.getenv("HF_HUB_CACHE")) ||
@@ -142,11 +114,8 @@ known_models <- function() {
     file.path(tools::R_user_dir("embedome", "cache"), "huggingface")
 }
 
-# The registry entry for `model`, with the weights its head needs: a
-# HuggingFace repo for a released head, or a hash-checked download.
 .model_spec <- function(model) {
-    if (!is.character(model) || length(model) != 1L || is.na(model) ||
-        !nzchar(model)) {
+    if (!BiocBaseUtils::isScalarCharacter(model)) {
         stop(
             "`model` must be one non-missing string from known_models().",
             call. = FALSE
@@ -164,7 +133,6 @@ known_models <- function() {
         )
     }
     weights <- switch(spec$head,
-        `tmvec1-large` = .cached_weights(spec, model),
         tmvec2 = spec$head_repo,
         esm2 = "",
         stop(
@@ -181,32 +149,33 @@ known_models <- function() {
     list(spec = spec, weights = weights)
 }
 
-# Invokes the standalone basilisk Python executable on embedome_embed.py.
-.invoke_embed_python <- function(py, args, progress, log_file) {
-    system2(
-        py, args = args,
-        stdout = log_file, stderr = if (progress) "" else log_file
+# Invokes the standalone basilisk Python executable via processx (no shell
+# quoting, automatic child process-tree cleanup on interrupt).
+.invoke_embed_python <- function(py, args, progress) {
+    res <- processx::run(
+        command = py,
+        args = args,
+        error_on_status = FALSE,
+        stderr = if (progress) "" else "|",
+        cleanup_tree = TRUE
     )
+    out_lines <- c(res$stdout, res$stderr)
+    out_lines <- out_lines[nzchar(trimws(out_lines))]
+    tail_txt <- if (length(out_lines)) {
+        lns <- unlist(strsplit(paste(out_lines, collapse = "\n"), "\n",
+            fixed = TRUE))
+        paste(utils::tail(lns, 20L), collapse = "\n")
+    } else {
+        ""
+    }
+    list(status = res$status, log = tail_txt)
 }
 
-.tail_log <- function(log_file) {
-    if (!file.exists(log_file)) return("")
-    paste(
-        utils::tail(readLines(log_file, warn = FALSE), 20L),
-        collapse = "\n"
-    )
-}
-
-# Reads and validates the binary float64 matrix and JSON metadata written by
-# embedome_embed.py.
-.read_embed_output <- function(
-    out_file, meta_file, log_file, n_expected, status = 0L
-) {
+.parse_embed_meta <- function(meta_file, status, log_txt) {
     if (!file.exists(meta_file)) {
-        msg <- .tail_log(log_file)
         stop(
             "Embedding Python subprocess failed",
-            if (nzchar(msg)) c(":\n", msg) else ".",
+            if (nzchar(log_txt)) c(":\n", log_txt) else ".",
             call. = FALSE
         )
     }
@@ -215,10 +184,9 @@ known_models <- function() {
         error = function(e) NULL
     )
     if (!is.list(meta)) {
-        msg <- .tail_log(log_file)
         stop(
             "Embedding Python subprocess wrote unreadable metadata",
-            if (nzchar(msg)) c(":\n", msg) else ".",
+            if (nzchar(log_txt)) c(":\n", log_txt) else ".",
             call. = FALSE
         )
     }
@@ -232,13 +200,19 @@ known_models <- function() {
     }
     status_int <- suppressWarnings(as.integer(status)[1L])
     if (is.na(status_int) || status_int != 0L) {
-        msg <- .tail_log(log_file)
         stop(
             "Embedding Python subprocess exited with status ", status,
-            if (nzchar(msg)) c(":\n", msg) else ".",
+            if (nzchar(log_txt)) c(":\n", log_txt) else ".",
             call. = FALSE
         )
     }
+    meta
+}
+
+.read_embed_output <- function(
+    out_file, meta_file, n_expected, status = 0L, log_txt = ""
+) {
+    meta <- .parse_embed_meta(meta_file, status, log_txt)
     for (w in unique(as.character(meta$warnings))) {
         if (nzchar(w)) warning(w, call. = FALSE)
     }
@@ -278,8 +252,7 @@ known_models <- function() {
     req_file <- tempfile("embedome-req-", fileext = ".json")
     out_file <- tempfile("embedome-out-", fileext = ".bin")
     meta_file <- tempfile("embedome-meta-", fileext = ".json")
-    log_file <- tempfile("embedome-log-", fileext = ".txt")
-    on.exit(unlink(c(req_file, out_file, meta_file, log_file)), add = TRUE)
+    on.exit(unlink(c(req_file, out_file, meta_file)), add = TRUE)
 
     payload <- list(
         seqs = as.list(unname(seqs)),
@@ -296,23 +269,26 @@ known_models <- function() {
         req_file, useBytes = TRUE
     )
     args <- c(
-        shQuote(script),
-        "--request", shQuote(req_file),
-        "--output", shQuote(out_file),
-        "--meta", shQuote(meta_file)
+        script,
+        "--request", req_file,
+        "--output", out_file,
+        "--meta", meta_file
     )
-    status <- .invoke_embed_python(py, args, progress, log_file)
-    .read_embed_output(out_file, meta_file, log_file, length(seqs), status)
+    run_res <- .invoke_embed_python(py, args, progress)
+    .read_embed_output(
+        out_file, meta_file, length(seqs),
+        status = run_res$status, log_txt = run_res$log
+    )
 }
 
-#' Embed protein sequences with TM-Vec 2, TM-Vec, or ESM-2
+#' Embed protein sequences with TM-Vec 2 or ESM-2
 #'
 #' Computes protein representations in a version-pinned Python environment,
-#' supporting structure-calibrated TM-Vec 2 / TM-Vec embeddings (`"tmvec2"`
-#' default and high-capacity `"tmvec"`, whose row cosine similarity predicts
-#' structural TM-score) and mean-pooled ESM-2 sequence language model
-#' embeddings (`"esm2-8m"`, `"esm2-150m"`, `"esm2-650m"`, capturing
-#' sequence-level evolutionary similarity for [sample_mmd()]).
+#' supporting structure-calibrated TM-Vec 2 embeddings (`"tmvec2"` default,
+#' whose row cosine similarity predicts symmetric structural TM-score) and
+#' mean-pooled ESM-2 sequence language model embeddings (`"esm2-8m"`,
+#' `"esm2-150m"`, `"esm2-650m"`, capturing sequence-level evolutionary
+#' similarity for [sample_mmd()]).
 #'
 #' Python, conda and git do not need to be installed. On the first call a
 #' standalone Python (`3.11.9`) is downloaded with `uv` (through `reticulate`)
@@ -321,23 +297,23 @@ known_models <- function() {
 #' does not ship Intel macOS wheels, and default PyPI Windows torch wheels are
 #' CPU-only): up to a few GB, an internet connection, and several minutes,
 #' once. Later calls reuse it, offline. The Python backend runs in an isolated
-#' subprocess so all model and accelerator memory is released
+#' subprocess via `processx` so all model and accelerator memory is released
 #' when `embed_proteins()` returns. Model weights are cached under
 #' `tools::R_user_dir("embedome", "cache")` by default (respecting
-#' `HF_HUB_CACHE`, `HUGGINGFACE_HUB_CACHE`, or `HF_HOME` when set).
-#' HuggingFace weights and tokenizers are pinned to commit revisions, and
-#' Figshare weights are checked against a SHA-256 digest. Floating-point
-#' differences can still occur across devices and numerical libraries.
+#' `HF_HUB_CACHE`, `HUGGINGFACE_HUB_CACHE`, or `HF_HOME` when set), with
+#' HuggingFace weights and tokenizers pinned to immutable commit revisions.
+#' Floating-point differences can still occur across devices and numerical
+#' libraries.
 #'
 #' Every sequence is embedded whole and returned in input order: nothing is
 #' truncated, subset, or silently dropped, and no length limit is imposed
-#' (all registered architectures use rotary or relative positional encodings
-#' that run on full-length multi-domain proteins; note that structural heads
-#' were trained on crops up to `training_max_length`). Sequences are sorted by
-#' length internally before batching to reduce padding and peak memory, then
-#' restored to input order. A sequence too large for device memory even in a
-#' batch of its own is embedded on the CPU with a warning; only running out of
-#' CPU memory is an error. Batches are capped at `batch_size` sequences (and an
+#' (all registered architectures use rotary positional encodings that run on
+#' full-length multi-domain proteins; note that structural heads were trained
+#' on crops up to `training_max_length`). Sequences are sorted by length
+#' internally before batching to reduce padding and peak memory, then restored
+#' to input order. A sequence too large for device memory even in a batch of
+#' its own is embedded on the CPU with a warning; only running out of CPU
+#' memory is an error. Batches are capped at `batch_size` sequences (and an
 #' internal padded-token limit); a batch that still exceeds device memory is
 #' split and retried automatically.
 #'
@@ -347,10 +323,10 @@ known_models <- function() {
 #'   removed; gaps, whitespace, internal stops, non-standard letters like
 #'   `J`, empty sequences, and missing values are rejected.
 #' @param model A key from [known_models()]: structure-calibrated `"tmvec2"`
-#'   (default, Lobster-24M + TM-Vec 2, ~210 MB) or `"tmvec"` (ProtT5-XL +
-#'   TM-Vec, ~10.9 GB) for both [sample_mmd()] and [protein_similarity()]; or
-#'   an ESM-2 sequence language model (`"esm2-8m"`, `"esm2-150m"`,
-#'   `"esm2-650m"`) for sequence-level sample distances in [sample_mmd()].
+#'   (default, Lobster-24M + TM-Vec 2, ~210 MB) for both [sample_mmd()] and
+#'   [protein_similarity()]; or an ESM-2 sequence language model (`"esm2-8m"`,
+#'   `"esm2-150m"`, `"esm2-650m"`) for sequence-level sample distances in
+#'   [sample_mmd()].
 #' @param device `"auto"` picks CUDA, then MPS, then CPU. An explicit
 #'   `"mps"`, `"cuda"` or `"cpu"` errors if unavailable rather than falling
 #'   back. A device too small for the catalog is not an error: batches that
@@ -409,9 +385,10 @@ embed_proteins <- function(
     progress = interactive()
 ) {
     device <- match.arg(device)
-    stopifnot(isTRUE(progress) || isFALSE(progress))
-    if (!is.numeric(batch_size) || length(batch_size) != 1L ||
-        !is.finite(batch_size) || batch_size < 1 ||
+    if (!BiocBaseUtils::isTRUEorFALSE(progress)) {
+        stop("`progress` must be TRUE or FALSE.", call. = FALSE)
+    }
+    if (!BiocBaseUtils::isScalarNumber(batch_size) || batch_size < 1 ||
         batch_size != floor(batch_size) || batch_size > .Machine$integer.max) {
         stop("`batch_size` must be a single positive integer.", call. = FALSE)
     }
@@ -437,8 +414,7 @@ embed_proteins <- function(
         head = resolved$spec$head,
         backbone = resolved$spec$backbone,
         backbone_revision = resolved$spec$backbone_revision,
-        head_revision = resolved$spec$head_revision,
-        sha256 = resolved$spec$sha256
+        head_revision = resolved$spec$head_revision
     ))
     x
 }

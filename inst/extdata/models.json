@@ -3,30 +3,11 @@
     "head": "tmvec2",
     "head_repo": "scikit-bio/TMVec-2",
     "backbone": "asalam91/lobster_24M",
-    "description": "Accelerated structural similarity (default, ~210 MB total): row cosine similarity predicts symmetric structural TM-score via a TM-Vec 2 Transformer head over Lobster-24M.",
+    "description": "Structure-calibrated representation (default, ~210 MB total): row cosine similarity predicts symmetric structural TM-score via a TM-Vec 2 Transformer head over Lobster-24M.",
     "license": "BSD-3-Clause (TM-Vec 2 head); Apache-2.0 (Lobster-24M backbone)",
     "training_max_length": 512,
     "backbone_revision": "9c36ae05d277e312ac319cbc41b5759472f5bd90",
     "head_revision": "91fbaaefbacd72ff6bc2f2126e8a0c165b2a9d92"
-  },
-  "tmvec": {
-    "head": "tmvec1-large",
-    "backbone": "Rostlab/prot_t5_xl_uniref50",
-    "description": "High-capacity structural similarity (~10.9 GB): row cosine similarity predicts structural TM-score via a TM-Vec head over ProtT5-XL.",
-    "license": "BSD-3-Clause (TM-Vec head); AFL-3.0 (ProtT5-XL weights)",
-    "training_max_length": 1000,
-    "url": "https://ndownloader.figshare.com/files/49181530",
-    "sha256": "59584bbfa81dd7756fef0b5f385fb7bccd78d7c30785ca1de6f26d199e6c8755",
-    "config": {
-      "d_model": 1024,
-      "nhead": 4,
-      "num_layers": 4,
-      "dim_feedforward": 2048,
-      "out_dim": 512,
-      "dropout": 0.1,
-      "activation": "relu"
-    },
-    "backbone_revision": "973be27c52ee6474de9c945952a8008aeb2a1a73"
   },
   "esm2-8m": {
     "head": "esm2",

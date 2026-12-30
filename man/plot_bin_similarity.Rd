@@ -30,7 +30,8 @@ dropped.}
 }
 \value{
 A ggplot object whose \code{data} holds each pair's \code{similarity} (\code{NA}
-where not an edge). Needs the \code{ggplot2} package.
+where not an edge). Needs the \code{ggplot2} package (and \code{ggdendro} when
+\code{show_tree = TRUE}).
 }
 \description{
 Heatmap of every pairwise similarity among one bin's members, anchored at
@@ -44,7 +45,8 @@ dendrogram with grey cells between them.
 \examples{
 data(simulate_cog, package = "embedome")
 S <- protein_similarity(simulate_cog$proteins)
-if (requireNamespace("ggplot2", quietly = TRUE)) {
+if (requireNamespace("ggplot2", quietly = TRUE) &&
+    requireNamespace("ggdendro", quietly = TRUE)) {
     plot_bin_similarity(bin_proteins(S), "bin1", S)
 }
 }

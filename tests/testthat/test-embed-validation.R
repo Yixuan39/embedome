@@ -37,14 +37,13 @@ test_that("gaps, internal stops and stray symbols are rejected", {
     expect_error(embed_proteins(c(p1 = "ACJDE")), "model-incompatible")
 })
 
-test_that("registered TM-Vec and ESM-2 models have expected metadata", {
+test_that("registered TM-Vec 2 and ESM-2 models have expected metadata", {
     models <- known_models()
     expect_identical(
         names(models),
-        c("tmvec2", "tmvec", "esm2-8m", "esm2-150m", "esm2-650m")
+        c("tmvec2", "esm2-8m", "esm2-150m", "esm2-650m")
     )
     expect_equal(models$tmvec2$training_max_length, 512)
-    expect_equal(models$tmvec$training_max_length, 1000)
     expect_equal(models[["esm2-8m"]]$training_max_length, 1022)
     expect_equal(models[["esm2-150m"]]$training_max_length, 1022)
     expect_equal(models[["esm2-650m"]]$training_max_length, 1022)
@@ -74,5 +73,9 @@ test_that("an unregistered model is rejected before Python starts", {
         embed_proteins(seqs, model = "esm3"),
         "Unknown model"
     )
-    expect_error(embed_proteins(seqs, model = "tmvec-300"), "tmvec2, tmvec")
+    expect_error(
+        embed_proteins(seqs, model = "tmvec"),
+        "Unknown model"
+    )
+    expect_error(embed_proteins(seqs, model = "tmvec-300"), "tmvec2, esm2-8m")
 })
