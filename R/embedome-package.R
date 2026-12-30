@@ -4,8 +4,8 @@
 #' gives an `AAStringSet` with the embeddings in `mcols()`.
 #'
 #' [protein_similarity()] builds the protein-by-protein similarity graph from
-#' candidate fold matches, length compatibility, optional alignment E-value
-#' verification and topological overlap.
+#' candidate fold matches, composition-adjusted alignment verification and
+#' topological overlap.
 #' [bin_proteins()] groups proteins into structural bins by Leiden clustering
 #' of it; [bin_glom()] sums a count or linear intensity table (or
 #' `SummarizedExperiment`) to those bins. [plot_embedding_qc()] summarises
@@ -36,6 +36,7 @@
 #'   \url{https://github.com/Yixuan39/embedome}
 #'
 #' @keywords internal
+#' @useDynLib embedome, .registration = TRUE
 #' @importFrom utils globalVariables
 "_PACKAGE"
 

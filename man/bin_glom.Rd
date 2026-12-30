@@ -41,9 +41,13 @@ Missing entries (\code{NA}) are ignored when summing detected members of a bin
 bin), while sample-bin cells with no non-\code{NA} member remain \code{NA}.
 }
 \examples{
-x <- Biostrings::AAStringSet(c(p1 = "MKVLAA", p2 = "MKVLAG", p3 = "WWPPGG"))
+x <- Biostrings::AAStringSet(c(
+    p1 = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+    p2 = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVE",
+    p3 = "WWPPGGCCWWPPGGCCWWPPGGCCWWPPGGCCW"
+))
 S4Vectors::mcols(x)$embedding <- rbind(c(1, 0), c(0.95, 0.05), c(0, 1))
-b <- bin_proteins(protein_similarity(x, max_evalue = Inf))
+b <- bin_proteins(protein_similarity(x, min_bitscore = -Inf))
 counts <- rbind(s1 = c(p1 = 5, p2 = 3, p3 = 1), s2 = c(0, 2, 7))
 bin_glom(counts, b)
 }

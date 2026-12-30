@@ -67,8 +67,8 @@ test_that("a bin can hold pairs that are not edges and keeps subclusters contigu
     # no value is printed on a grey cell
     expect_equal(nrow(p$layers[[2]]$data), 10L)
     # the ungated matrix is not the graph that was clustered
-    S_all <- protein_similarity(as_proteins(W), min_sim = 0, k_snn = NULL,
-        max_evalue = Inf)
+    S_all <- protein_similarity(as_proteins(W), min_sim = 0,
+        min_bitscore = -Inf)
     expect_error(plot_bin_similarity(b, "bin1", S_all),
         "6 edges but `bins` was built from 3")
     # the right edges under reordered names are not the graph either
