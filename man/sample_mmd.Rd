@@ -49,7 +49,7 @@ kernel:
 \deqn{\mathrm{MMD}^2(P, Q) = \sum_{i,j} w_i w_j\, k(z_i, z_j) - 2 \sum_{i,j} w_i u_j\, k(z_i, z_j) + \sum_{i,j} u_i u_j\, k(z_i, z_j)}
 with kernel over \eqn{M} bandwidths \eqn{\sigma_1, \dots, \sigma_M}:
 \deqn{k(z_i, z_j) = \frac{1}{M} \sum_{m=1}^{M} \exp\!\left(-\frac{\lVert z_i - z_j \rVert_2^2}{2\sigma_m^2}\right) = \frac{1}{M} \sum_{m=1}^{M} \exp\!\left(-\frac{1 - \langle z_i, z_j \rangle}{\sigma_m^2}\right)}
-For TM-Vec and TM-Vec 2 embeddings, the cosine similarity
+For TM-Vec 2 embeddings, the cosine similarity
 \eqn{\langle z_i, z_j \rangle} predicts structural TM-score.
 }
 \details{
@@ -77,11 +77,15 @@ include richness as a covariate when sampling depths differ sharply.
 
 \section{Memory}{
 
-Zero-abundance proteins are removed across all samples in \code{counts} first.
-Sample-by-kernel products are accumulated in memory-bounded protein blocks
-(up to 2,048 proteins per block, scaled down automatically on large catalogs
-so each block matrix stays within ~128 MB) rather than materialising the full
-protein-by-protein kernel at once.
+Zero-abundance proteins are removed across all samples in \code{counts} first,
+and sparse \code{Matrix} inputs remain sparse (\code{dgCMatrix}) throughout weight
+normalisation and duplicate-embedding collapse without dense
+sample-by-protein coercion. Sample-by-sample Gram inner products
+\eqn{G = \sum_b (P K_{:, b}) P_{:, b}^\top} are streamed in memory-bounded
+protein blocks (up to 2,048 proteins per block, scaled down automatically so
+neither the kernel block nor the projected sample block exceeds ~128 MB),
+avoiding both full protein-by-protein and full sample-by-protein dense
+intermediate matrices.
 }
 
 \section{Bandwidth}{
@@ -94,8 +98,8 @@ estimated deterministically over an accession-ordered grid of 4,096
 proteins). It therefore moves when a new sample brings in new proteins; the
 bandwidth vector used is returned as \code{attr(, "sigma")}, so pass it back to
 hold the kernel fixed. Supplying a single number uses one Gaussian kernel;
-for TM-Vec embeddings, \code{sigma = sqrt(1 - t)} puts that kernel's \code{1/e} point
-at predicted TM-score \code{t}.
+for TM-Vec 2 embeddings, \code{sigma = sqrt(1 - t)} puts that kernel's \code{1/e}
+point at predicted TM-score \code{t}.
 }
 
 \examples{

@@ -19,11 +19,11 @@ intensities.}
 aggregated; \code{colData} and \code{metadata} are preserved.}
 }
 \value{
-Samples-by-bins matrix (sparse if \code{counts} is sparse and has no
-\code{NA}s), or a bin-by-sample \code{SummarizedExperiment} preserving \code{colData} and
-\code{metadata}, with \code{rowData} storing \code{representative}, \code{n_proteins}
-(members present in \code{counts}), and \code{bin_size} (total members in \code{bins}),
-ordered as in \code{bins}.
+Samples-by-bins matrix (sparse if \code{counts} is sparse, including when
+\code{counts} carries explicit \code{NA} entries), or a bin-by-sample
+\code{SummarizedExperiment} preserving \code{colData} and \code{metadata}, with \code{rowData}
+storing \code{representative}, \code{n_proteins} (members present in \code{counts}), and
+\code{bin_size} (total members in \code{bins}), ordered as in \code{bins}.
 }
 \description{
 Collapses a sample-by-protein table (or a protein-by-sample

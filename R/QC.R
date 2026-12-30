@@ -114,8 +114,13 @@ plot_tsne <- function(x, perplexity = NULL, color = NULL) {
     }
     Z <- .embeddings(x)
     n <- nrow(Z)
-    if (!is.null(color) && is.null(names(color))) {
-        stop("`color` must be named by protein.", call. = FALSE)
+    if (!is.null(color)) {
+        if (is.null(names(color))) {
+            stop("`color` must be named by protein.", call. = FALSE)
+        }
+        if (anyDuplicated(names(color))) {
+            stop("`color` must not have duplicate names.", call. = FALSE)
+        }
     }
     if (n < 4L) {
         stop("t-SNE needs at least 4 proteins.", call. = FALSE)

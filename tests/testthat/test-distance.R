@@ -56,15 +56,30 @@ test_that("sample_mmd is invariant to sample totals and relative abundances", {
     }
 })
 
-test_that("sample_mmd preserves sparse counts", {
+test_that("sample_mmd preserves sparse counts without dense S x R coercion", {
     sparse_counts <- counts
     sparse_counts[(row(sparse_counts) + col(sparse_counts)) %% 4 != 0] <- 0L
     sparse_counts[, c(2, 5, 9)] <- 0L
     sparse <- Matrix::Matrix(sparse_counts, sparse = TRUE)
+    triplet <- methods::as(sparse, "TsparseMatrix")
     for (alpha in c(0, 0.5, 1)) {
+        inp_sp <- embedome:::.sample_inputs(sparse, x, alpha)
+        expect_s4_class(inp_sp$P, "sparseMatrix")
         expect_equal(sample_mmd(sparse, x, alpha = alpha),
             sample_mmd(sparse_counts, x, alpha = alpha))
+        expect_equal(sample_mmd(triplet, x, alpha = alpha),
+            sample_mmd(sparse_counts, x, alpha = alpha))
     }
+    Z_sp_dup <- rbind(Z, p_dup = Z[1L, ])
+    x_sp_dup <- as_proteins(Z_sp_dup)
+    sp_dup <- cbind(sparse, p_dup = sparse[, 1L])
+    inp_dup <- embedome:::.sample_inputs(sp_dup, x_sp_dup, 0.5)
+    ded_dup <- embedome:::.dedup_embeddings(inp_dup$P, inp_dup$Z)
+    expect_s4_class(ded_dup$P, "sparseMatrix")
+    expect_equal(
+        sample_mmd(sp_dup, x_sp_dup, alpha = 1),
+        sample_mmd(as.matrix(sp_dup), x_sp_dup, alpha = 1)
+    )
     lsparse <- Matrix::Matrix(sparse_counts > 0, sparse = TRUE)
     expect_error(sample_mmd(lsparse, x), "numeric")
 })
@@ -317,4 +332,53 @@ test_that("sample_mmd handles non-numeric matrices, >4096 subsampling, and adapt
     Z_tiny <- rbind(p1 = c(1, 0), p2 = c(1, 1e-15))
     Z_tiny <- Z_tiny / sqrt(rowSums(Z_tiny^2))
     expect_error(.default_sigma(Z_tiny), "distances are zero")
+})
+
+test_that("1D embeddings, >4096 duplicate alias permutations, and extreme alpha/counts work", {
+    # 1-column embedding matrix with duplicates does not fail on row names
+    Z_1d <- matrix(c(1, 1, -1), ncol = 1L, dimnames = list(c("p2", "p1", "p3"), NULL))
+    x_1d <- as_proteins(Z_1d)
+    cc_1d <- rbind(
+        s1 = c(p2 = 10, p1 = 0, p3 = 2),
+        s2 = c(p2 = 0, p1 = 10, p3 = 2),
+        s3 = c(p2 = 0, p1 = 0, p3 = 12)
+    )
+    D_1d <- as.matrix(sample_mmd(cc_1d, x_1d))
+    expect_equal(D_1d["s1", "s2"], 0)
+    expect_gt(D_1d["s1", "s3"], 0)
+
+    # Multi-column duplicates sharing identical leading coordinates resolve cleanly
+    Z_tie <- rbind(
+        a = c(1, 0, 0), b = c(0.6, 0, 0.8), c = c(0.6, 0.8, 0),
+        b_dup = c(0.6, 0, 0.8), c_dup = c(0.6, 0.8, 0)
+    )
+    cc_tie <- rbind(
+        s1 = c(a = 1, b = 5, c = 0, b_dup = 0, c_dup = 0),
+        s2 = c(a = 1, b = 0, c = 0, b_dup = 5, c_dup = 0),
+        s3 = c(a = 1, b = 0, c = 5, b_dup = 0, c_dup = 0)
+    )
+    D_tie <- as.matrix(sample_mmd(cc_tie, as_proteins(Z_tie)))
+    expect_equal(D_tie["s1", "s2"], 0)
+    expect_gt(D_tie["s1", "s3"], 0.1)
+
+    # >4096 unique embeddings + duplicate alias: default sigma is invariant to
+    # whether the alias appears first or last in input column order
+    n <- 8192L
+    i <- seq_len(n)
+    theta <- ifelse(i %% 2L == 1L, i * 1e-5, i * 1e-4 + 1)
+    theta[4096:n] <- (4096:n) * 1e-5
+    Z_grid <- cbind(cos(theta), sin(theta))
+    rownames(Z_grid) <- sprintf("P%05d", i)
+    Z_grid <- rbind(Z_grid, zzz = Z_grid[1L, ])
+    P_one <- matrix(1 / (n + 1L), 1L, n + 1L)
+    u_fwd <- .dedup_embeddings(P_one, Z_grid)
+    u_perm <- .dedup_embeddings(P_one, Z_grid[c(n + 1L, i), ])
+    expect_identical(.default_sigma(u_fwd$Z), .default_sigma(u_perm$Z))
+
+    # Extreme alpha = 2000 and huge finite counts (1e308) do not underflow/overflow to NaN
+    D_hi_alpha <- sample_mmd(counts, x, alpha = 2000)
+    expect_true(all(is.finite(D_hi_alpha)))
+    huge_counts <- counts * 1e305
+    D_huge <- sample_mmd(huge_counts, x, alpha = 0.5)
+    expect_equal(D_huge, sample_mmd(counts, x, alpha = 0.5))
 })

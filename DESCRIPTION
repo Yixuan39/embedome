@@ -59,7 +59,8 @@ Imports:
     S4Vectors,
     stats,
     tools,
-    utils
+    utils,
+    vctrs
 Suggests:
     BiocStyle,
     ggplot2,

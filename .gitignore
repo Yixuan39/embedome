@@ -18,3 +18,7 @@ inst/doc/
 *.Rproj
 embedome.BiocCheck/
 docs/
+manuscript_plan.md
+TODO.md
+codex_review.md
+.licenses/

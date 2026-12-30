@@ -108,6 +108,15 @@ embedome_env <- basilisk::BasiliskEnvironment(
     invisible()
 }
 
+.prune_broken_env <- function(envpath) {
+    lck <- basilisk::lockExternalDir(dirname(envpath))
+    on.exit(basilisk::unlockExternalDir(lck, clear = FALSE), add = TRUE)
+    py <- basilisk::getPythonBinary(envpath)
+    if (!file.exists(py) && dir.exists(envpath)) {
+        unlink(envpath, recursive = TRUE)
+    }
+}
+
 # Resolves the Python executable of the pinned basilisk environment so
 # embedome_embed.py can run as a standalone OS subprocess. Because libR and R's
 # BLAS/OpenMP libraries are never loaded into that Python process, Linux
@@ -128,8 +137,8 @@ embedome_env <- basilisk::BasiliskEnvironment(
     if (nzchar(envpath) && !basilisk::useSystemDir() && !file.exists(py) &&
         dir.exists(envpath)) {
         # Self-heal a cached virtualenv whose base-interpreter symlink broke
-        # (e.g. after a relocated cache or pruned standalone Python directory).
-        unlink(envpath, recursive = TRUE)
+        # under the same parent-directory lock obtainEnvironmentPath() uses.
+        .prune_broken_env(envpath)
         envpath <- basilisk::obtainEnvironmentPath(embedome_env)
         py <- basilisk::getPythonBinary(envpath)
     }

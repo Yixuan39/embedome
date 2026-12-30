@@ -25,6 +25,8 @@
     ii <- jj <- ss <- list()
     block <- .block_width(n)
     starts <- seq(1L, n - 1L, by = block)
+    near_one <- min_sim > 1 - 1e-12
+    floor_sim <- if (near_one) min_sim - 1e-12 else min_sim
     for (b in seq_along(starts)) {
         start <- starts[[b]]
         rows <- start:min(n - 1L, start + block - 1L)
@@ -32,7 +34,7 @@
         S_blk <- pmin(pmax(
             tcrossprod(Z[rows, , drop = FALSE], Z[cols, , drop = FALSE]), 0
         ), 1)
-        rc <- which(S_blk > 0 & S_blk >= min_sim, arr.ind = TRUE)
+        rc <- which(S_blk > 0 & S_blk >= floor_sim, arr.ind = TRUE)
         if (!nrow(rc)) next
         r_glob <- rows[rc[, 1L]]
         c_glob <- cols[rc[, 2L]]
@@ -40,21 +42,32 @@
         if (!any(up)) next
         r_glob <- r_glob[up]
         c_glob <- c_glob[up]
-        r_loc <- rc[up, 1L]
-        c_loc <- rc[up, 2L]
+        s_val <- S_blk[cbind(rc[up, 1L], rc[up, 2L])]
+        if (near_one) {
+            sq_diff <- rowSums(
+                (Z[r_glob, , drop = FALSE] - Z[c_glob, , drop = FALSE])^2
+            )
+            s_val <- ifelse(
+                sq_diff == 0, 1, pmin(pmax(1 - 0.5 * sq_diff, 0), 1)
+            )
+            ok_sim <- if (min_sim >= 1) sq_diff == 0 else s_val >= min_sim
+            r_glob <- r_glob[ok_sim]
+            c_glob <- c_glob[ok_sim]
+            s_val <- s_val[ok_sim]
+            if (!length(r_glob)) next
+        }
         if (min_length_ratio > 0) {
             lr <- pmin(lens[r_glob], lens[c_glob]) /
                 pmax(lens[r_glob], lens[c_glob])
             ok <- lr >= min_length_ratio
             r_glob <- r_glob[ok]
             c_glob <- c_glob[ok]
-            r_loc <- r_loc[ok]
-            c_loc <- c_loc[ok]
+            s_val <- s_val[ok]
         }
         if (length(r_glob)) {
             ii[[b]] <- r_glob
             jj[[b]] <- c_glob
-            ss[[b]] <- S_blk[cbind(r_loc, c_loc)]
+            ss[[b]] <- s_val
         }
     }
     if (!length(ii)) {
@@ -93,7 +106,8 @@
         by_u <- split(seq_along(u), u)
         keep <- unlist(lapply(by_u, function(idx) {
             if (length(idx) <= k_snn) return(idx)
-            idx[order(w_uv[idx], decreasing = TRUE)[seq_len(k_snn)]]
+            ord <- order(-w_uv[idx], ids[v[idx]], method = "radix")
+            idx[ord[seq_len(k_snn)]]
         }), use.names = FALSE)
         N_mat <- Matrix::sparseMatrix(
             i = c(u[keep], seq_len(n)), j = c(v[keep], seq_len(n)),
@@ -150,9 +164,11 @@
     }
     k_snn <- min(k_snn, length(seqs) - 1L)
     u <- c(cand$i, cand$j)
+    v <- c(cand$j, cand$i)
+    ids <- names(seqs)
     w_uv <- c(cand$s, cand$s)
     by_u <- lapply(split(seq_along(u), u), function(idx) {
-        edges <- idx[order(w_uv[idx], decreasing = TRUE)]
+        edges <- idx[order(-w_uv[idx], ids[v[idx]], method = "radix")]
         ((edges - 1L) %% m) + 1L
     })
     tested <- passed <- rep(FALSE, m)
@@ -207,14 +223,14 @@
 #' for the shorter protein searched against all of `x`, from the
 #' Karlin-Altschul statistics of BLOSUM62 with these gaps (lambda 0.267, K
 #' 0.041) without length correction, composition-based statistics, or
-#' low-complexity masking. Because the search space scales with total catalog
-#' residues, the gate provides catalog-level false-positive control (edges
-#' become slightly stricter on larger catalogs). Requiring `min_coverage = 0.25`
-#' prevents short promiscuous modules (such as cell-wall anchoring or repeat
-#' domains shared between otherwise unrelated multi-domain proteins) from
-#' bridging distinct protein families, while accommodating local alignment
-#' end-clipping in remote homologs. Set `max_evalue = Inf` (for example with
-#' `min_sim = 0.65` and `k_snn = 20L`) for an alignment-free structural graph.
+#' low-complexity masking. The threshold uses an approximate per-query E-value
+#' scaled by catalog size; it does not control the error rate across the graph.
+#' Requiring `min_coverage = 0.25` reduces the risk of short promiscuous modules
+#' (such as cell-wall anchoring or repeat domains shared between otherwise
+#' unrelated multi-domain proteins) bridging distinct protein families, while
+#' accommodating local alignment end-clipping in remote homologs. Set
+#' `max_evalue = Inf` (for example with `min_sim = 0.65` and `k_snn = 20L`) for
+#' an alignment-free structural graph.
 #'
 #' Passing edges are weighted by topological overlap times embedding cosine
 #' similarity \eqn{s_{ij} = \langle z_i, z_j \rangle}:
@@ -224,12 +240,13 @@
 #' surviving edges of protein \eqn{i}, so large families retain full
 #' intra-family connectivity under [bin_proteins()]'s Constant Potts Model
 #' (CPM) while sparse bridges between paralogous subfamilies are down-weighted.
-#' Finite `k_snn` (e.g. `20L`) restricts \eqn{N(i)} and surviving edges to each
-#' protein's top `k_snn` verified cosine neighbours (aligning candidates
-#' progressively in decreasing cosine order); note that capping node degrees
-#' splits families larger than `~k_snn / resolution` under CPM, so keep
-#' `k_snn = Inf` on large catalogs with conserved families. `k_snn = NULL`
-#' keeps unmodulated cosine weights \eqn{s_{ij}}.
+#' Finite `k_snn` (e.g. `20L`) restricts \eqn{N(i)} to each protein's top
+#' `k_snn` verified cosine neighbours (aligning candidates progressively in
+#' decreasing cosine order) and keeps the symmetric union of directed
+#' top-`k_snn` edges, so undirected node degrees may exceed `k_snn`; note that
+#' capping node degrees splits families larger than `~k_snn / resolution` under
+#' CPM, so keep `k_snn = Inf` on large catalogs with conserved families.
+#' `k_snn = NULL` keeps unmodulated cosine weights \eqn{s_{ij}}.
 #'
 #' @param x Proteins with embeddings from [embed_proteins()].
 #' @param min_sim Minimum cosine similarity in `[0, 1]` for a candidate edge
@@ -453,15 +470,16 @@ protein_similarity <- function(
 #' largest to smallest; proteins with no edge are singleton bins.
 #'
 #' Under CPM with resolution \eqn{\gamma = \mathrm{resolution}}, Leiden
-#' maximises over partitions \eqn{\{C_k\}}:
+#' heuristically maximises over partitions \eqn{\{C_k\}}:
 #' \deqn{\mathcal{H}_{\mathrm{CPM}} = \sum_{k} \left( \sum_{i < j \in C_k} S_{ij} - \gamma \binom{|C_k|}{2} \right)}
-#' Two groups of proteins therefore share a bin only if the mean similarity
-#' between them in `S`, counting pairs without an edge as `0`, exceeds
-#' `resolution`. So the gate applies to edges, not to all pairs: a bin can hold
-#' pairs joined only through shared neighbours (see [plot_bin_similarity()]).
-#' Leiden bins are always connected. Leiden is randomised, so call [set.seed()]
-#' first to reproduce bins exactly. Collapse a counts table to bins with
-#' [bin_glom()].
+#' Merging two groups increases \eqn{\mathcal{H}_{\mathrm{CPM}}} only when the
+#' mean similarity between them in `S`, counting pairs without an edge as `0`,
+#' exceeds `resolution`. Leiden guarantees connected communities, but the gate
+#' applies to edges rather than all member pairs: a bin can hold pairs joined
+#' only through shared neighbours (see [plot_bin_similarity()]), and bin
+#' membership alone does not establish pairwise verification, shared function,
+#' or orthology. Leiden is randomised, so call [set.seed()] first to reproduce
+#' bins exactly. Collapse a counts table to bins with [bin_glom()].
 #'
 #' @param S Protein similarity matrix from [protein_similarity()].
 #' @param resolution CPM resolution, greater than 0 (default 0.05). Higher
@@ -513,7 +531,7 @@ bin_proteins <- function(S, resolution = 0.05) {
     membership <- stats::setNames(
         rep(names(clusters), lengths(clusters)), unlist(clusters)
     )[labels]
-    within_sum <- as.numeric(Matrix::diag(S))
+    within_sum <- numeric(n)
     intra <- leiden[edges$i] == leiden[edges$j]
     if (any(intra)) {
         add_i <- rowsum(edges$x[intra], edges$i[intra], reorder = FALSE)
@@ -642,11 +660,11 @@ bin_proteins <- function(S, resolution = 0.05) {
 #' @param assay.type Assay name or index to aggregate when `counts` is a
 #'   `SummarizedExperiment` (default `1L`). Only the selected assay is
 #'   aggregated; `colData` and `metadata` are preserved.
-#' @return Samples-by-bins matrix (sparse if `counts` is sparse and has no
-#'   `NA`s), or a bin-by-sample `SummarizedExperiment` preserving `colData` and
-#'   `metadata`, with `rowData` storing `representative`, `n_proteins`
-#'   (members present in `counts`), and `bin_size` (total members in `bins`),
-#'   ordered as in `bins`.
+#' @return Samples-by-bins matrix (sparse if `counts` is sparse, including when
+#'   `counts` carries explicit `NA` entries), or a bin-by-sample
+#'   `SummarizedExperiment` preserving `colData` and `metadata`, with `rowData`
+#'   storing `representative`, `n_proteins` (members present in `counts`), and
+#'   `bin_size` (total members in `bins`), ordered as in `bins`.
 #' @examples
 #' x <- Biostrings::AAStringSet(c(p1 = "MKVLAA", p2 = "MKVLAG", p3 = "WWPPGG"))
 #' S4Vectors::mcols(x)$embedding <- rbind(c(1, 0), c(0.95, 0.05), c(0, 1))
@@ -670,6 +688,25 @@ bin_glom <- function(counts, bins, assay.type = 1L) {
         dimnames = list(v$ids, levels(bin))
     )
     if (anyNA(v$vals)) {
+        if (v$is_sp) {
+            C0 <- methods::as(v$counts, "CsparseMatrix")
+            na_pos <- is.na(C0@x)
+            j_all <- rep.int(seq_len(ncol(C0)), diff(C0@p))
+            C_na <- Matrix::sparseMatrix(
+                i = C0@i[na_pos] + 1L, j = j_all[na_pos], x = 1,
+                dims = dim(C0)
+            )
+            C0@x[na_pos] <- 0
+            out <- C0 %*% A
+            n_na <- C_na %*% A
+            bin_n <- tabulate(as.integer(bin), nbins = nlevels(bin))
+            na_trip <- Matrix::summary(n_na)
+            all_na <- na_trip$x == bin_n[na_trip$j]
+            if (any(all_na)) {
+                out[cbind(na_trip$i[all_na], na_trip$j[all_na])] <- NA_real_
+            }
+            return(out)
+        }
         dense <- as.matrix(v$counts)
         obs <- !is.na(dense)
         dense[!obs] <- 0

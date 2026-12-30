@@ -115,6 +115,10 @@ test_that("plot_tsne colours the 12 most frequent labels", {
     p <- plot_tsne(as_proteins(Z), color = labels[1:6])
     expect_identical(levels(p$data$label), c("A", "B", "C"))
     expect_error(plot_tsne(as_proteins(Z), color = unname(labels)), "named")
+    expect_error(
+        plot_tsne(as_proteins(Z), color = c(p1 = "A", p1 = "B")),
+        "duplicate names"
+    )
 })
 
 test_that("plot_tsne keeps a user label named 'other' distinct from overflow", {

@@ -144,6 +144,90 @@ test_that("crashed or truncated Python subprocess output fails cleanly", {
         embed_proteins(s, "tmvec2", "cpu", 2, progress = FALSE),
         "invalid or non-unit"
     )
+
+    # Non-zero exit status is rejected even if ok=TRUE files were written
+    testthat::local_mocked_bindings(
+        .invoke_embed_python = function(py, args, progress, log_file) {
+            write_mock_embed_files(args, diag(2))
+            writeLines("teardown crash", log_file)
+            139L
+        }
+    )
+    expect_error(
+        embed_proteins(s, "tmvec2", "cpu", 2, progress = FALSE),
+        "exited with status 139"
+    )
+
+    # Corrupt/unreadable JSON metadata fails with diagnostic message
+    testthat::local_mocked_bindings(
+        .invoke_embed_python = function(py, args, progress, log_file) {
+            unq <- function(v) gsub("^['\"]|['\"]$", "", v)
+            meta_path <- unq(args[[match("--meta", args) + 1L]])
+            writeLines("{corrupt json", meta_path)
+            writeLines("disk full while writing meta", log_file)
+            1L
+        }
+    )
+    expect_error(
+        embed_proteins(s, "tmvec2", "cpu", 2, progress = FALSE),
+        "unreadable metadata"
+    )
+})
+
+test_that("embed_proteins deduplicates identical sequences before inference", {
+    s <- Biostrings::AAStringSet(c(
+        p1 = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+        p2 = "ACDEFGHIKLMNPQRSTVWY",
+        p3 = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ*"
+    ))
+    S4Vectors::mcols(s)$tag <- c("a", "b", "c")
+    seen_seqs <- NULL
+    testthat::local_mocked_bindings(
+        .check_platform = function() NULL,
+        .embed_python_binary = function() "/mock/python",
+        .invoke_embed_python = function(py, args, progress, log_file) {
+            req <- read_mock_request(args)
+            seen_seqs <<- unlist(req$seqs)
+            # Perturb output slightly by batch position to prove p1 and p3
+            # come from a single unique inference row
+            Z_u <- rbind(
+                c(cos(0.1), sin(0.1)),
+                c(cos(1.2), sin(1.2))
+            )
+            write_mock_embed_files(args, Z_u[seq_along(seen_seqs), , drop = FALSE])
+        }
+    )
+    x <- embed_proteins(s, "tmvec2", "cpu", 2, progress = FALSE)
+    expect_identical(length(seen_seqs), 2L)
+    expect_identical(names(x), c("p1", "p2", "p3"))
+    expect_identical(S4Vectors::mcols(x)$tag, c("a", "b", "c"))
+    Z <- S4Vectors::mcols(x)$embedding
+    expect_identical(unname(Z["p1", ]), unname(Z["p3", ]))
+
+    # Single unique sequence repeated across multiple accessions
+    s_same <- c(a = "ACDEFG", b = "ACDEFG", d = "ACDEFG")
+    x_same <- embed_proteins(s_same, "tmvec2", "cpu", 2, progress = FALSE)
+    expect_identical(length(seen_seqs), 1L)
+    Z_same <- S4Vectors::mcols(x_same)$embedding
+    expect_identical(nrow(Z_same), 3L)
+    expect_identical(unname(Z_same[1, ]), unname(Z_same[3, ]))
+
+    # Lock-guarded prune does not delete an env repaired before lock acquired
+    env_parent <- tempfile("envparent-")
+    env_dir <- file.path(env_parent, "embedome-embed")
+    py_ok <- file.path(env_dir, "bin", "python")
+    dir.create(dirname(py_ok), recursive = TRUE)
+    file.create(py_ok)
+    on.exit(unlink(env_parent, recursive = TRUE), add = TRUE)
+    testthat::with_mocked_bindings(
+        getPythonBinary = function(envpath) py_ok,
+        {
+            .prune_broken_env(env_dir)
+            expect_true(dir.exists(env_dir))
+            expect_true(file.exists(py_ok))
+        },
+        .package = "basilisk"
+    )
 })
 
 test_that("default HF cache uses R_user_dir unless an HF cache env var is set", {
