@@ -50,14 +50,15 @@ and bidirectional domain coverage (\code{min_coverage}) — followed by
 full-neighbourhood topological overlap weighting.
 }
 \details{
-Sequences shorter than \code{30} residues (outside the physical tertiary-fold
-domain where TM-score \eqn{d_0(L)} normalisation is defined) skip candidate
-scanning and alignment and remain isolated singletons (diagonal \code{1}). Among
-proteins of length \verb{>= 30}, candidate pairs must have positive embedding
-cosine similarity (for TM-Vec 2 embeddings, the predicted TM-score) of at
-least \code{min_sim} (default \code{0.5}, the conventional same-fold boundary) and pass
-an exact, lossless affine-gap length feasibility bound derived from
-\verb{(min_bitscore, min_coverage)}.
+Sequences shorter than \code{30} residues are always retained as isolated
+singletons (diagonal \code{1}), even when sequence alignment or similarity gates
+are disabled: TM-Vec 2 structural fold calibration is trained on structural
+domains of at least \code{30} residues, so shorter peptides lack calibrated
+fold-similarity predictions. Among proteins of length \verb{>= 30}, candidate
+pairs must have positive embedding cosine similarity (for TM-Vec 2
+embeddings, the predicted TM-score) of at least \code{min_sim} (default \code{0.5}, the
+conventional same-fold boundary) and pass an exact, lossless affine-gap
+length feasibility bound derived from \verb{(min_bitscore, min_coverage)}.
 
 When \code{min_bitscore > 0} (default \code{26}), candidate pairs are aligned locally
 in streaming batches by 16-lane SIMD-accelerated Gotoh Smith-Waterman
