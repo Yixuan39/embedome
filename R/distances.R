@@ -30,8 +30,18 @@
     list(counts = mat, Z = Z)
 }
 
+.as_dgc_matrix <- function(m) {
+    if (!inherits(m, "dMatrix")) {
+        stop("`counts` must be numeric.", call. = FALSE)
+    }
+    methods::as(
+        methods::as(methods::as(m, "dMatrix"), "generalMatrix"),
+        "CsparseMatrix"
+    )
+}
+
 .power_weights_sparse <- function(counts, alpha) {
-    PT <- Matrix::t(Matrix::drop0(methods::as(counts, "CsparseMatrix")))
+    PT <- Matrix::t(Matrix::drop0(.as_dgc_matrix(counts)))
     ci <- rep.int(seq_len(ncol(PT)), diff(PT@p))
     if (alpha == 0) {
         PT@x <- rep.int(1, length(PT@x))
@@ -68,9 +78,7 @@
 .coerce_sample_counts <- function(counts) {
     sparse <- inherits(counts, "sparseMatrix")
     if (sparse) {
-        if (!inherits(counts, "dMatrix")) {
-            stop("`counts` must be numeric.", call. = FALSE)
-        }
+        counts <- .as_dgc_matrix(counts)
         vals <- counts@x
     } else {
         counts <- as.matrix(counts)

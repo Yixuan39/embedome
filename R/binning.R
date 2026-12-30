@@ -574,9 +574,7 @@ print.embedome_bins <- function(x, ...) {
 .validate_glom_counts <- function(counts, bins) {
     is_sp <- inherits(counts, "sparseMatrix")
     if (is_sp) {
-        if (!inherits(counts, "dMatrix")) {
-            stop("`counts` must be numeric.", call. = FALSE)
-        }
+        counts <- .as_dgc_matrix(counts)
         vals <- counts@x
     } else {
         counts <- as.matrix(counts)
@@ -700,7 +698,7 @@ bin_glom <- function(counts, bins, assay.type = 1L) {
     )
     if (anyNA(v$vals)) {
         if (v$is_sp) {
-            C0 <- methods::as(v$counts, "CsparseMatrix")
+            C0 <- v$counts
             na_pos <- is.na(C0@x)
             j_all <- rep.int(seq_len(ncol(C0)), diff(C0@p))
             C_na <- Matrix::sparseMatrix(
