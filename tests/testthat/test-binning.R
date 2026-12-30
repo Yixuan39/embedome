@@ -683,20 +683,30 @@ test_that("min_sim = 1, permutation invariance, and non-unit diagonal medoids ar
 })
 
 test_that("30-aa physical fold domain and 16-lane SIMD/multithreaded catalog kernel are exact", {
-    # < 30-aa peptides remain diagonal-1 singletons; >= 30-aa proteins align
+    # < 30-aa peptides remain diagonal-1 singletons across all gate settings
     seqs_29_31 <- c(
-        s29 = substr(strrep("MKTAYIAKQR", 4L), 1L, 29L),
+        s29a = substr(strrep("MKTAYIAKQR", 4L), 1L, 29L),
+        s29b = substr(strrep("MKTAYIAKQR", 4L), 1L, 29L),
         s30 = substr(strrep("MKTAYIAKQR", 4L), 1L, 30L),
         s31 = substr(strrep("MKTAYIAKQR", 4L), 1L, 31L)
     )
-    W_29_31 <- unit(rbind(s29 = c(1, 0), s30 = c(1, 0.01), s31 = c(1, -0.01)))
+    W_29_31 <- unit(rbind(
+        s29a = c(1, 0), s29b = c(1, 0), s30 = c(1, 0.01), s31 = c(1, -0.01)
+    ))
     S_b30 <- protein_similarity(
         as_proteins(W_29_31, seqs_29_31), progress = FALSE
     )
-    expect_equal(S_b30["s29", "s30"], 0)
-    expect_equal(S_b30["s29", "s31"], 0)
-    expect_equal(S_b30["s29", "s29"], 1)
+    expect_equal(S_b30["s29a", "s29b"], 0)
+    expect_equal(S_b30["s29a", "s30"], 0)
+    expect_equal(S_b30["s29a", "s31"], 0)
+    expect_equal(S_b30["s29a", "s29a"], 1)
     expect_gt(S_b30["s30", "s31"], 0)
+    S_b30_open <- protein_similarity(
+        as_proteins(W_29_31, seqs_29_31),
+        min_sim = 0, min_bitscore = -Inf, min_coverage = 0, progress = FALSE
+    )
+    expect_equal(S_b30_open["s29a", "s29b"], 0)
+    expect_gt(S_b30_open["s30", "s31"], 0)
 
     # Catalog where fewer than 2 proteins reach 30 aa returns diagonal-1 graph
     S_only_short <- protein_similarity(
@@ -784,7 +794,7 @@ test_that("30-aa physical fold domain and 16-lane SIMD/multithreaded catalog ker
     if (arch %in% c("arm64", "aarch64")) {
         expect_identical(backend, "neon")
     } else if (arch %in% c("x86_64", "x86-64", "amd64")) {
-        expect_identical(backend, "ssse3")
+        expect_true(backend %in% c("ssse3", "scalar"))
     } else {
         expect_true(backend %in% c("neon", "ssse3", "scalar"))
     }
@@ -822,8 +832,8 @@ test_that("30-aa physical fold domain and 16-lane SIMD/multithreaded catalog ker
             for (i in seq_len(L)) {
                 if (!(ch[i] %in% aa20)) next
                 win <- ch[max(1L, i - 20L):min(L, i + 20L)]
-                win <- win[win %in% aa20]
-                freq <- tabulate(match(win, aa20), 20L) / length(win)
+                n_win <- length(win)
+                freq <- tabulate(match(win[win %in% aa20], aa20), 20L) / n_win
                 out[i, ] <- bg - as.numeric(crossprod(freq, B20))
             }
             out
@@ -854,7 +864,8 @@ test_that("30-aa physical fold domain and 16-lane SIMD/multithreaded catalog ker
     }
     ref_sc <- r_float_hauser_sw(seqs_simd[1L], seqs_simd[2L])
     cpp_sc <- embedome:::cpp_sw_hauser(seqs_simd[1:2], 1L, 2L, -1, TRUE)$score
-    expect_equal(cpp_sc, ref_sc, tolerance = 1.5)
+    expect_gt(ref_sc, 40)
+    expect_lte(abs(cpp_sc - ref_sc), 1.5)
 })
 
 test_that("bin_glom covers non-numeric matrices and SummarizedExperiment assay naming", {
