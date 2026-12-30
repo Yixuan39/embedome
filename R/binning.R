@@ -660,11 +660,11 @@ bin_proteins <- function(S, resolution = 0.05) {
 #' @param assay.type Assay name or index to aggregate when `counts` is a
 #'   `SummarizedExperiment` (default `1L`). Only the selected assay is
 #'   aggregated; `colData` and `metadata` are preserved.
-#' @return Samples-by-bins matrix (sparse if `counts` is sparse and has no
-#'   `NA`s), or a bin-by-sample `SummarizedExperiment` preserving `colData` and
-#'   `metadata`, with `rowData` storing `representative`, `n_proteins`
-#'   (members present in `counts`), and `bin_size` (total members in `bins`),
-#'   ordered as in `bins`.
+#' @return Samples-by-bins matrix (sparse if `counts` is sparse, including when
+#'   `counts` carries explicit `NA` entries), or a bin-by-sample
+#'   `SummarizedExperiment` preserving `colData` and `metadata`, with `rowData`
+#'   storing `representative`, `n_proteins` (members present in `counts`), and
+#'   `bin_size` (total members in `bins`), ordered as in `bins`.
 #' @examples
 #' x <- Biostrings::AAStringSet(c(p1 = "MKVLAA", p2 = "MKVLAG", p3 = "WWPPGG"))
 #' S4Vectors::mcols(x)$embedding <- rbind(c(1, 0), c(0.95, 0.05), c(0, 1))
@@ -688,6 +688,25 @@ bin_glom <- function(counts, bins, assay.type = 1L) {
         dimnames = list(v$ids, levels(bin))
     )
     if (anyNA(v$vals)) {
+        if (v$is_sp) {
+            C0 <- methods::as(v$counts, "CsparseMatrix")
+            na_pos <- is.na(C0@x)
+            j_all <- rep.int(seq_len(ncol(C0)), diff(C0@p))
+            C_na <- Matrix::sparseMatrix(
+                i = C0@i[na_pos] + 1L, j = j_all[na_pos], x = 1,
+                dims = dim(C0)
+            )
+            C0@x[na_pos] <- 0
+            out <- C0 %*% A
+            n_na <- C_na %*% A
+            bin_n <- tabulate(as.integer(bin), nbins = nlevels(bin))
+            na_trip <- Matrix::summary(n_na)
+            all_na <- na_trip$x == bin_n[na_trip$j]
+            if (any(all_na)) {
+                out[cbind(na_trip$i[all_na], na_trip$j[all_na])] <- NA_real_
+            }
+            return(out)
+        }
         dense <- as.matrix(v$counts)
         obs <- !is.na(dense)
         dense[!obs] <- 0

@@ -56,15 +56,30 @@ test_that("sample_mmd is invariant to sample totals and relative abundances", {
     }
 })
 
-test_that("sample_mmd preserves sparse counts", {
+test_that("sample_mmd preserves sparse counts without dense S x R coercion", {
     sparse_counts <- counts
     sparse_counts[(row(sparse_counts) + col(sparse_counts)) %% 4 != 0] <- 0L
     sparse_counts[, c(2, 5, 9)] <- 0L
     sparse <- Matrix::Matrix(sparse_counts, sparse = TRUE)
+    triplet <- methods::as(sparse, "TsparseMatrix")
     for (alpha in c(0, 0.5, 1)) {
+        inp_sp <- embedome:::.sample_inputs(sparse, x, alpha)
+        expect_s4_class(inp_sp$P, "sparseMatrix")
         expect_equal(sample_mmd(sparse, x, alpha = alpha),
             sample_mmd(sparse_counts, x, alpha = alpha))
+        expect_equal(sample_mmd(triplet, x, alpha = alpha),
+            sample_mmd(sparse_counts, x, alpha = alpha))
     }
+    Z_sp_dup <- rbind(Z, p_dup = Z[1L, ])
+    x_sp_dup <- as_proteins(Z_sp_dup)
+    sp_dup <- cbind(sparse, p_dup = sparse[, 1L])
+    inp_dup <- embedome:::.sample_inputs(sp_dup, x_sp_dup, 0.5)
+    ded_dup <- embedome:::.dedup_embeddings(inp_dup$P, inp_dup$Z)
+    expect_s4_class(ded_dup$P, "sparseMatrix")
+    expect_equal(
+        sample_mmd(sp_dup, x_sp_dup, alpha = 1),
+        sample_mmd(as.matrix(sp_dup), x_sp_dup, alpha = 1)
+    )
     lsparse <- Matrix::Matrix(sparse_counts > 0, sparse = TRUE)
     expect_error(sample_mmd(lsparse, x), "numeric")
 })

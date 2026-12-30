@@ -446,6 +446,20 @@ test_that("bin_glom sums members and conserves totals", {
     expect_true(is.na(agg_lfq[2, "bin1"]))
     expect_equal(rowSums(agg_lfq, na.rm = TRUE), rowSums(lfq, na.rm = TRUE))
 
+    lfq_sp_dense <- lfq
+    lfq_sp_dense[3, ] <- 0
+    lfq_sp_dense[3, out$clusters$bin2[1]] <- NA_real_
+    lfq_sp <- methods::as(
+        Matrix::Matrix(lfq_sp_dense, sparse = TRUE), "CsparseMatrix"
+    )
+    agg_lfq_sp <- bin_glom(lfq_sp, out)
+    expect_s4_class(agg_lfq_sp, "sparseMatrix")
+    expect_equal(as.matrix(agg_lfq_sp), bin_glom(lfq_sp_dense, out))
+    lfq_triplet <- methods::as(lfq_sp, "TsparseMatrix")
+    expect_equal(
+        as.matrix(bin_glom(lfq_triplet, out)), bin_glom(lfq_sp_dense, out)
+    )
+
     if (requireNamespace("SummarizedExperiment", quietly = TRUE)) {
         se <- SummarizedExperiment::SummarizedExperiment(
             assays = list(log_dummy = t(counts) - 5, counts = t(counts)),
