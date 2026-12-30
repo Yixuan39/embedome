@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -33,6 +34,7 @@ constexpr int32_t kGapOpenExt = 12 * kScale;
 constexpr int32_t kGapExt = 1 * kScale;
 constexpr int kMaxLanes = 16;
 constexpr size_t kInterruptSlicePairs = 262144;
+constexpr size_t kInterruptCellStride = 262144;
 
 bool cpu_has_simd16() noexcept {
 #if defined(EMBEDOME_HAS_NEON)
@@ -59,20 +61,45 @@ const char* active_simd_backend() noexcept {
 #endif
 }
 
+struct CancelContext {
+    bool is_main = false;
+    const std::atomic<bool>* failed = nullptr;
+    size_t cell_budget = 0;
+
+    inline bool cancelled() const noexcept {
+        return failed != nullptr && failed->load(std::memory_order_relaxed);
+    }
+
+    inline bool poll(size_t work_units) {
+        if (cancelled()) return true;
+        if (is_main) {
+            cell_budget += work_units;
+            if (cell_budget >= kInterruptCellStride) {
+                cell_budget = 0;
+                cpp11::check_user_interrupt();
+            }
+        }
+        return false;
+    }
+};
+
 // Exception-safe RAII shared-memory thread runner. Joins every started thread
-// on all exit paths, captures the first worker exception without calling into R
-// from worker threads, signals sibling workers to stop early, and rethrows on
-// the main thread after all workers have joined.
+// on all exit paths, keeps `is_main = true` interrupt polling strictly on the
+// main R thread (including while waiting for slower background workers),
+// captures the first exception, signals sibling workers via `failed`, and
+// rethrows on the main thread after all workers have joined.
 template <typename WorkerFn>
 void run_parallel_workers(int n_workers, WorkerFn&& fn) {
     std::atomic<bool> failed{false};
     if (n_workers <= 1) {
-        fn(true, failed);
+        CancelContext ctx{true, &failed, 0};
+        fn(ctx);
         return;
     }
 
     std::mutex err_mu;
     std::exception_ptr first_err = nullptr;
+    std::atomic<int> active_bg{0};
     std::vector<std::thread> pool;
 
     struct JoinGuard {
@@ -84,21 +111,54 @@ void run_parallel_workers(int n_workers, WorkerFn&& fn) {
         }
     } guard{pool};
 
+    auto record_err = [&](std::exception_ptr ep) noexcept {
+        failed.store(true, std::memory_order_relaxed);
+        std::lock_guard<std::mutex> lk(err_mu);
+        if (!first_err) first_err = ep;
+    };
+
     pool.reserve(static_cast<size_t>(n_workers - 1));
-    auto safe_entry = [&]() noexcept {
+    auto bg_entry = [&]() noexcept {
         try {
-            fn(false, failed);
+            CancelContext ctx{false, &failed, 0};
+            fn(ctx);
         } catch (...) {
-            failed.store(true, std::memory_order_relaxed);
-            std::lock_guard<std::mutex> lk(err_mu);
-            if (!first_err) first_err = std::current_exception();
+            record_err(std::current_exception());
         }
+        active_bg.fetch_sub(1, std::memory_order_release);
     };
 
     for (int t = 1; t < n_workers; ++t) {
-        pool.emplace_back(safe_entry);
+        active_bg.fetch_add(1, std::memory_order_relaxed);
+        try {
+            pool.emplace_back(bg_entry);
+        } catch (...) {
+            active_bg.fetch_sub(1, std::memory_order_release);
+            record_err(std::current_exception());
+            break;
+        }
     }
-    safe_entry();
+
+    if (!failed.load(std::memory_order_relaxed)) {
+        try {
+            CancelContext main_ctx{true, &failed, 0};
+            fn(main_ctx);
+        } catch (...) {
+            record_err(std::current_exception());
+        }
+    }
+
+    while (active_bg.load(std::memory_order_acquire) > 0) {
+        if (!failed.load(std::memory_order_relaxed)) {
+            try {
+                cpp11::check_user_interrupt();
+            } catch (...) {
+                record_err(std::current_exception());
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+
     for (auto& th : pool) {
         if (th.joinable()) th.join();
     }
@@ -180,7 +240,8 @@ std::array<double, 20> make_bg_col() {
 void compute_hauser_bias_20_i8(
     const std::vector<uint8_t>& seq,
     const std::array<double, 20>& bg_col,
-    std::vector<int8_t>& bias_t_out
+    std::vector<int8_t>& bias_t_out,
+    CancelContext& ctx
 ) {
     const int32_t L = static_cast<int32_t>(seq.size());
     bias_t_out.assign(20u * static_cast<size_t>(L), 0);
@@ -195,6 +256,7 @@ void compute_hauser_bias_20_i8(
     }
 
     for (int32_t i = 0; i < L; ++i) {
+        if ((i & 255) == 0 && ctx.poll(256u * 20u)) return;
         const int32_t want_lo = std::max<int32_t>(0, i - kHalfWin);
         const int32_t want_hi = std::min<int32_t>(L - 1, i + kHalfWin);
         while (cur_lo < want_lo) {
@@ -267,12 +329,13 @@ struct HauserCatalog {
         const int nw = std::max(1, std::min<int>(n_threads,
             static_cast<int>((n + 63) / 64)));
 
-        run_parallel_workers(nw, [&](bool /*check_intr*/, const std::atomic<bool>& failed) {
-            while (!failed.load(std::memory_order_relaxed)) {
+        run_parallel_workers(nw, [&](CancelContext& ctx) {
+            while (!ctx.cancelled()) {
                 const size_t base = next_idx.fetch_add(64, std::memory_order_relaxed);
                 if (base >= n) break;
                 const size_t hi = std::min(n, base + 64);
                 for (size_t u = base; u < hi; ++u) {
+                    if (ctx.poll(static_cast<size_t>(raw_lens[u]))) return;
                     const size_t len = static_cast<size_t>(raw_lens[u]);
                     const char* src = raw_ptrs[u];
                     auto& dst = enc_seqs[u];
@@ -281,7 +344,7 @@ struct HauserCatalog {
                         dst[pos] = aa_lut[static_cast<unsigned char>(src[pos])];
                     }
                     if (use_comp) {
-                        compute_hauser_bias_20_i8(dst, bg_col, biases[u]);
+                        compute_hauser_bias_20_i8(dst, bg_col, biases[u], ctx);
                     }
                 }
             }
@@ -332,6 +395,7 @@ int32_t sw_forward_end_1(
     const int8_t* zero_row,
     bool use_comp,
     ThreadWorkspace& ws,
+    CancelContext& ctx,
     int32_t& best_ei,
     int32_t& best_ej
 ) {
@@ -348,6 +412,9 @@ int32_t sw_forward_end_1(
     if (use_comp) {
         int32_t bp_i[25] = {0};
         for (int32_t i = 0; i < lp; ++i) {
+            if ((i & 31) == 0 && ctx.poll(static_cast<size_t>(lq) * 32u)) {
+                return 0;
+            }
             const uint8_t aa_p = p[i];
             const int16_t* sub_row = sub25[aa_p];
             if (aa_p < 20) {
@@ -389,6 +456,9 @@ int32_t sw_forward_end_1(
         }
     } else {
         for (int32_t i = 0; i < lp; ++i) {
+            if ((i & 31) == 0 && ctx.poll(static_cast<size_t>(lq) * 32u)) {
+                return 0;
+            }
             const int16_t* sub_row = sub25[p[i]];
             int32_t h_diag = 0;
             int32_t h_left = 0;
@@ -428,6 +498,7 @@ void sw_reverse_start_1(
     const int8_t* zero_row,
     bool use_comp,
     ThreadWorkspace& ws,
+    CancelContext& ctx,
     int32_t& best_si,
     int32_t& best_sj
 ) {
@@ -444,6 +515,10 @@ void sw_reverse_start_1(
 
     int32_t bp_i[25] = {0};
     for (int32_t i = best_ei; i >= 0; --i) {
+        if (((best_ei - i) & 31) == 0 &&
+            ctx.poll(static_cast<size_t>(sub_lq) * 32u)) {
+            return;
+        }
         const uint8_t aa_p = p[i];
         const int16_t* sub_row = sub25[aa_p];
         if (use_comp) {
@@ -524,7 +599,8 @@ void run_neon_dp16(
     int16_t* F_vec,
     int16_t* best16,
     int16_t* ei16,
-    int16_t* ej16
+    int16_t* ej16,
+    CancelContext& ctx
 ) {
     const int16x8_t v_zero = vdupq_n_s16(0);
     const int16x8_t v_go = vdupq_n_s16(static_cast<int16_t>(kGapOpenExt));
@@ -539,6 +615,10 @@ void run_neon_dp16(
 
     alignas(32) int8_t bp_buf[32] = {0};
     for (int32_t i = 0; i < lp; ++i) {
+        if ((i & 31) == 0 &&
+            ctx.poll(static_cast<size_t>(lq_max) * kMaxLanes * 32u)) {
+            return;
+        }
         const uint8_t aa_p = p[i];
         const int16x8_t v_i = vdupq_n_s16(static_cast<int16_t>(i));
         const uint8x16x2_t sub_tbl = {
@@ -673,7 +753,8 @@ void run_ssse3_dp16(
     int16_t* F_vec,
     int16_t* best16,
     int16_t* ei16,
-    int16_t* ej16
+    int16_t* ej16,
+    CancelContext& ctx
 ) {
     const __m128i v_zero = _mm_setzero_si128();
     const __m128i v_go = _mm_set1_epi16(static_cast<int16_t>(kGapOpenExt));
@@ -690,6 +771,10 @@ void run_ssse3_dp16(
 
     alignas(32) int8_t bp_buf[32] = {0};
     for (int32_t i = 0; i < lp; ++i) {
+        if ((i & 31) == 0 &&
+            ctx.poll(static_cast<size_t>(lq_max) * kMaxLanes * 32u)) {
+            return;
+        }
         const uint8_t aa_p = p[i];
         const __m128i v_i = _mm_set1_epi16(static_cast<int16_t>(i));
         const __m128i sub_t0 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(cat.sub25_s8[aa_p]));
@@ -790,6 +875,7 @@ void sw_forward_end_batch16(
     const size_t* sq_active,
     int n_active,
     ThreadWorkspace& ws,
+    CancelContext& ctx,
     int32_t* best_out,
     int32_t* ei_out,
     int32_t* ej_out
@@ -800,6 +886,7 @@ void sw_forward_end_batch16(
 
     auto run_scalar_all = [&]() {
         for (int u = 0; u < n_active; ++u) {
+            if (ctx.cancelled()) return;
             const size_t sq = sq_active[u];
             best_out[u] = sw_forward_end_1(
                 p, bp_t, lp,
@@ -807,7 +894,7 @@ void sw_forward_end_batch16(
                 cat.use_comp ? cat.biases[sq].data() : nullptr,
                 static_cast<int32_t>(cat.enc_seqs[sq].size()),
                 cat.sub25, cat.zero_row.data(), cat.use_comp,
-                ws, ei_out[u], ej_out[u]
+                ws, ctx, ei_out[u], ej_out[u]
             );
         }
     };
@@ -895,14 +982,15 @@ void sw_forward_end_batch16(
 #if defined(EMBEDOME_HAS_NEON)
     run_neon_dp16(
         cat, p, bp_t, lp, lq_v, lq_min, lq_max,
-        q_pack, bq_pack, H_vec, F_vec, best16, ei16, ej16
+        q_pack, bq_pack, H_vec, F_vec, best16, ei16, ej16, ctx
     );
 #elif defined(EMBEDOME_HAS_X86_SSSE3_DISPATCH)
     run_ssse3_dp16(
         cat, p, bp_t, lp, lq_v, lq_max,
-        q_pack, bq_pack, H_vec, F_vec, best16, ei16, ej16
+        q_pack, bq_pack, H_vec, F_vec, best16, ei16, ej16, ctx
     );
 #endif
+    if (ctx.cancelled()) return;
 
     for (int l = 0; l < n_active; ++l) {
         if (best16[l] >= kSatGate16) {
@@ -913,7 +1001,7 @@ void sw_forward_end_batch16(
                 cat.use_comp ? cat.biases[sq].data() : nullptr,
                 static_cast<int32_t>(cat.enc_seqs[sq].size()),
                 cat.sub25, cat.zero_row.data(), cat.use_comp,
-                ws, ei_out[l], ej_out[l]
+                ws, ctx, ei_out[l], ej_out[l]
             );
         } else {
             best_out[l] = best16[l];
@@ -946,9 +1034,11 @@ void finish_pair_coverage(
     bool gate_cov,
     double min_score,
     ThreadWorkspace& ws,
+    CancelContext& ctx,
     double& score_out,
     double& cov_out
 ) {
+    if (ctx.cancelled()) return;
     const double sc = static_cast<double>(best) / static_cast<double>(kScale);
     score_out = sc;
     if (!compute_coverage || best <= 0 || ei < 0 || ej < 0 ||
@@ -970,8 +1060,9 @@ void finish_pair_coverage(
         cat.sub25,
         cat.zero_row.data(),
         cat.use_comp,
-        ws, si, sj
+        ws, ctx, si, sj
     );
+    if (ctx.cancelled()) return;
     const double cp = static_cast<double>(ei - si + 1) / static_cast<double>(lp);
     const double cq = static_cast<double>(ej - sj + 1) / static_cast<double>(lq);
     cov_out = std::min(cp, cq);
@@ -1061,10 +1152,9 @@ void run_catalog_alignments(
         std::atomic<size_t> next_span{0};
         const int use_nw = std::min<int>(nw, static_cast<int>(n_spans));
 
-        run_parallel_workers(use_nw, [&](bool check_intr, const std::atomic<bool>& failed) {
+        run_parallel_workers(use_nw, [&](CancelContext& ctx) {
             ThreadWorkspace ws;
-            size_t local_pairs = 0;
-            while (!failed.load(std::memory_order_relaxed)) {
+            while (!ctx.cancelled()) {
                 const size_t s_idx = next_span.fetch_add(1, std::memory_order_relaxed);
                 if (s_idx >= n_spans) break;
 
@@ -1072,7 +1162,7 @@ void run_catalog_alignments(
                 const size_t sp = jobs[spn.start].sp;
                 size_t offset = 0;
 
-                while (offset + 2 <= spn.count) {
+                while (offset + 2 <= spn.count && !ctx.cancelled()) {
                     const int n_act = static_cast<int>(
                         std::min<size_t>(kMaxLanes, spn.count - offset)
                     );
@@ -1084,20 +1174,20 @@ void run_catalog_alignments(
                     int32_t ei_v[kMaxLanes];
                     int32_t ej_v[kMaxLanes];
                     sw_forward_end_batch16(
-                        cat, sp, sq_arr, n_act, ws, best_v, ei_v, ej_v
+                        cat, sp, sq_arr, n_act, ws, ctx, best_v, ei_v, ej_v
                     );
-                    for (int l = 0; l < n_act; ++l) {
+                    for (int l = 0; l < n_act && !ctx.cancelled(); ++l) {
                         const size_t out_k = jobs[spn.start + offset + l].out_idx;
                         finish_pair_coverage(
                             cat, sp, sq_arr[l], best_v[l], ei_v[l], ej_v[l],
-                            compute_coverage, gate_cov, min_score, ws,
+                            compute_coverage, gate_cov, min_score, ws, ctx,
                             out_score[out_k], out_cov[out_k]
                         );
                     }
                     offset += static_cast<size_t>(n_act);
                 }
 
-                if (offset < spn.count) {
+                if (offset < spn.count && !ctx.cancelled()) {
                     const size_t sq = jobs[spn.start + offset].sq;
                     const size_t out_k = jobs[spn.start + offset].out_idx;
                     int32_t ei = -1, ej = -1;
@@ -1109,21 +1199,13 @@ void run_catalog_alignments(
                         cat.use_comp ? cat.biases[sq].data() : nullptr,
                         static_cast<int32_t>(cat.enc_seqs[sq].size()),
                         cat.sub25, cat.zero_row.data(), cat.use_comp,
-                        ws, ei, ej
+                        ws, ctx, ei, ej
                     );
                     finish_pair_coverage(
                         cat, sp, sq, best, ei, ej,
-                        compute_coverage, gate_cov, min_score, ws,
+                        compute_coverage, gate_cov, min_score, ws, ctx,
                         out_score[out_k], out_cov[out_k]
                     );
-                }
-
-                if (check_intr) {
-                    local_pairs += spn.count;
-                    if (local_pairs >= 512) {
-                        local_pairs = 0;
-                        cpp11::check_user_interrupt();
-                    }
                 }
             }
         });
