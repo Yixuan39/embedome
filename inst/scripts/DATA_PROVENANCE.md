@@ -33,4 +33,6 @@ the package) from immutable pinned commit revisions on HuggingFace in
 
 - `tmvec2`: TM-Vec 2 head (`scikit-bio/TMVec-2`, BSD-3-Clause) over Lobster-24M
   (`asalam91/lobster_24M`, Apache-2.0).
-- `esm2-8m`, `esm2-150m`, `esm2-650m`: Meta FAIR ESM-2 (`facebook/esm2_*`, MIT).
+- `lobster-24m`, `lobster-150m`: Prescient Design / Genentech Lobster protein
+  language models (`asalam91/lobster_24M`, `asalam91/lobster_150M`,
+  Apache-2.0).

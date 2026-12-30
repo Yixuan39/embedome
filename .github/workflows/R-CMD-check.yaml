@@ -101,10 +101,10 @@ jobs:
           testthat::test_package("embedome", filter = "embed-model", stop_on_failure = TRUE)
         shell: Rscript {0}
 
-      - name: End-to-end ESM-2 (esm2-8m) embedding check (Linux release)
+      - name: End-to-end Lobster (lobster-24m) embedding check (Linux release)
         if: matrix.os == 'ubuntu-latest' && matrix.r == 'release'
         env:
-          EMBEDOME_CHECK_MODEL: esm2-8m
+          EMBEDOME_CHECK_MODEL: lobster-24m
         run: |
           testthat::test_package("embedome", filter = "embed-model", stop_on_failure = TRUE)
         shell: Rscript {0}

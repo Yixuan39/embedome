@@ -3,8 +3,9 @@
 Invoked as a standalone Python subprocess inside the basilisk environment
 defined in `R/basilisk.R`; `embed()` is the core entry point and `_run_cli()`
 handles binary matrix IPC with R. Supports structure-calibrated `tmvec2`
-(TM-Vec 2 over Lobster-24M) alongside mean-pooled `esm2` sequence language
-models, returning L2-normalised float64 rows and any deduplicated
+(TM-Vec 2 over Lobster-24M) alongside mean-pooled `lobster` sequence language
+models (`lobster-24m`, `lobster-150m`) through a single `weights_only=True`
+checkpoint loader, returning L2-normalised float64 rows and any deduplicated
 device-fallback warnings.
 """
 
@@ -27,23 +28,23 @@ from torch import nn  # noqa: E402
 from tqdm import tqdm  # noqa: E402
 from transformers import EsmConfig, EsmModel, EsmTokenizer  # noqa: E402
 
-# Exact 42 parameters omitted by asalam91/lobster_24M (config.json sets
-# qkv_bias = False and mlp_bias = False across its 10 layers, and has no
-# contact_head). Checking this exact set keeps load_state_dict(strict=True)
-# protective against silent key mismatches.
-_LOBSTER_EXPECTED_MISSING = frozenset(
-    {"contact_head.regression.weight", "contact_head.regression.bias"}
-    | {
-        "encoder.layer.{}.{}.bias".format(layer, part)
-        for layer in range(10)
-        for part in (
-            "attention.self.query",
-            "attention.self.key",
-            "attention.self.value",
-            "intermediate.dense",
-        )
-    }
-)
+
+def _lobster_expected_missing(cfg_d):
+    """Exact EsmModel parameters omitted by Lobster checkpoints (contact_head
+    plus Q/K/V/intermediate linear biases disabled in config.json)."""
+    n_layers = int(cfg_d["num_hidden_layers"])
+    bias_flags = (
+        ("attention.self.query", bool(cfg_d.get("query_bias", True))),
+        ("attention.self.key", bool(cfg_d.get("key_bias", True))),
+        ("attention.self.value", bool(cfg_d.get("value_bias", True))),
+        ("intermediate.dense", bool(cfg_d.get("intermediate_bias", True))),
+    )
+    missing = {"contact_head.regression.weight", "contact_head.regression.bias"}
+    for layer in range(n_layers):
+        for part, has_bias in bias_flags:
+            if not has_bias:
+                missing.add("encoder.layer.{}.{}.bias".format(layer, part))
+    return frozenset(missing)
 
 
 def resolve_device(requested):
@@ -123,16 +124,17 @@ def _load_lobster(backbone, revision, device, cache_dir):
         k[7:]: v for k, v in raw.items()
         if k.startswith("LMBase.") and k != "LMBase.embeddings.position_ids"
     }
+    expected_missing = _lobster_expected_missing(cfg_d)
     missing = {name for name, _ in mdl.named_parameters() if name not in mapped}
-    if missing != _LOBSTER_EXPECTED_MISSING:
-        unexpected = sorted(missing - _LOBSTER_EXPECTED_MISSING)
+    if missing != expected_missing:
+        unexpected = sorted(missing - expected_missing)
         raise RuntimeError(
             "Lobster checkpoint missing unexpected parameter(s): {}".format(
                 ", ".join(unexpected) if unexpected else "mismatch with expected bias set"
             )
         )
     for name, param in mdl.named_parameters():
-        if name in _LOBSTER_EXPECTED_MISSING:
+        if name in expected_missing:
             mapped[name] = torch.zeros_like(param)
     mdl.load_state_dict(mapped, strict=True)
     return tok, mdl.eval().to(device)
@@ -153,20 +155,8 @@ def _load_tmvec2_head(repo, revision, device, cache_dir):
     return head.eval().to(device)
 
 
-@lru_cache(maxsize=None)
-def _load_esm2(backbone, revision, device, cache_dir):
-    kw = {"revision": revision}
-    if cache_dir:
-        kw["cache_dir"] = cache_dir
-    tok = EsmTokenizer.from_pretrained(backbone, **kw)
-    mdl = EsmModel.from_pretrained(
-        backbone, add_pooling_layer=False, **kw
-    ).eval().to(device)
-    return tok, mdl
-
-
 def _clear_model_caches(device=None):
-    for loader in (_load_lobster, _load_tmvec2_head, _load_esm2):
+    for loader in (_load_lobster, _load_tmvec2_head):
         loader.cache_clear()
     gc.collect()
     if device and device != "cpu":
@@ -186,7 +176,7 @@ def _reset_corrupt_rope(model):
                 mod._seq_len_cached = None
 
 
-def _run_tmvec2(seqs, device, backbone, revision, head, cache_dir):
+def _encode_lobster_states(seqs, device, backbone, revision, cache_dir):
     tok, body = _load_lobster(backbone, revision, device, cache_dir)
     _reset_corrupt_rope(body)
     # Replace X explicitly so contiguous runs (e.g. XXXXX) map to one <unk> per
@@ -195,19 +185,21 @@ def _run_tmvec2(seqs, device, backbone, revision, head, cache_dir):
               padding=True, return_tensors="pt")
     ids, attn = enc["input_ids"].to(device), enc["attention_mask"].to(device)
     h = body(input_ids=ids, attention_mask=attn).last_hidden_state.float()
+    return h, attn
+
+
+def _run_tmvec2(seqs, device, backbone, revision, head, cache_dir):
+    h, attn = _encode_lobster_states(seqs, device, backbone, revision, cache_dir)
     return head(h, attn == 0)
 
 
-def _run_esm2(seqs, device, backbone, revision, cache_dir):
-    tok, body = _load_esm2(backbone, revision, device, cache_dir)
-    _reset_corrupt_rope(body)
-    enc = tok(seqs, padding=True, return_tensors="pt")
-    ids, attn = enc["input_ids"].to(device), enc["attention_mask"].to(device)
-    h = body(input_ids=ids, attention_mask=attn).last_hidden_state
+def _run_lobster(seqs, device, backbone, revision, cache_dir):
+    h, attn = _encode_lobster_states(seqs, device, backbone, revision, cache_dir)
+    # Exclude BOS (<cls>) and EOS (<eos>) tokens when mean-pooling residues.
     lens = (attn.sum(1) - 2).tolist()
     out = torch.empty((len(lens), h.shape[2]), dtype=torch.float32, device=device)
     for i, n in enumerate(lens):
-        out[i] = h[i, 1:1 + n].float().mean(0)
+        out[i] = h[i, 1:1 + n].mean(0)
     return out
 
 
@@ -289,9 +281,10 @@ def embed(
             _load_lobster(backbone, revision, dev, cdir)
             return lambda batch: _run_tmvec2(
                 batch, dev, backbone, revision, top, cdir)
-        if head == "esm2":
-            _load_esm2(backbone, revision, dev, cdir)
-            return lambda batch: _run_esm2(batch, dev, backbone, revision, cdir)
+        if head == "lobster":
+            _load_lobster(backbone, revision, dev, cdir)
+            return lambda batch: _run_lobster(
+                batch, dev, backbone, revision, cdir)
         raise ValueError("unknown head type '{}'".format(head))
 
     load_oom = False
@@ -461,5 +454,11 @@ if __name__ == "__main__":
     dummy._sin_cached = torch.zeros(1, 1, 1158, 4)
     _reset_corrupt_rope(dummy)
     assert dummy._seq_len_cached is None
-    assert len(_LOBSTER_EXPECTED_MISSING) == 42
+    cfg_24m = {
+        "num_hidden_layers": 10, "query_bias": False, "key_bias": False,
+        "value_bias": False, "intermediate_bias": False,
+    }
+    cfg_150m = dict(cfg_24m, num_hidden_layers=27)
+    assert len(_lobster_expected_missing(cfg_24m)) == 42
+    assert len(_lobster_expected_missing(cfg_150m)) == 110
     print("ok")

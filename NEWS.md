@@ -2,9 +2,9 @@
 
 * Pretrained protein representations and abundance integration:
   structure-calibrated TM-Vec 2 (`"tmvec2"` default over Lobster-24M) and
-  ESM-2 (`"esm2-8m"`, `"esm2-150m"`, `"esm2-650m"`) embeddings via an isolated
-  `basilisk` + `processx` Python environment (`embed_proteins()`,
-  `known_models()`, `read_fasta()`).
+  Lobster (`"lobster-24m"`, `"lobster-150m"`) sequence language model embeddings
+  via an isolated `basilisk` + `processx` Python environment
+  (`embed_proteins()`, `known_models()`, `read_fasta()`).
 * Sample-level distance: power-weighted maximum mean discrepancy (MMD) under a
   multi-scale Gaussian kernel (`sample_mmd()`), streaming sparse `dgCMatrix`
   compositions and `vctrs` duplicate-embedding collapse in bounded memory.

@@ -140,17 +140,17 @@ test_that("SummarizedExperiment flows end-to-end through embedome", {
         expect_equal(p_ts_se$data, p_ts_aa$data)
     }
 
-    # 6. ESM-2 warning propagates from metadata(se)$embedome$head
-    se_esm <- se_emb
-    md_esm <- S4Vectors::metadata(se_esm)
-    md_esm$embedome$model <- "esm2-8m"
-    md_esm$embedome$head <- "esm2"
-    S4Vectors::metadata(se_esm) <- md_esm
+    # 6. Sequence-LM warning propagates from metadata(se)$embedome$head
+    se_lob <- se_emb
+    md_lob <- S4Vectors::metadata(se_lob)
+    md_lob$embedome$model <- "lobster-24m"
+    md_lob$embedome$head <- "lobster"
+    S4Vectors::metadata(se_lob) <- md_lob
     expect_warning(
-        protein_similarity(se_esm, min_bitscore = -Inf), "esm2-8m"
+        protein_similarity(se_lob, min_bitscore = -Inf), "lobster-24m"
     )
     if (requireNamespace("ggplot2", quietly = TRUE)) {
-        expect_warning(plot_embedding_qc(se_esm), "esm2-8m")
+        expect_warning(plot_embedding_qc(se_lob), "lobster-24m")
     }
 
     # 7. Validation errors on malformed SE inputs

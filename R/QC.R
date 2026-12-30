@@ -453,10 +453,10 @@ plot_embedding_qc <- function(x, min_sim = 0.5, group = NULL) {
     }
     Z <- .embeddings(x)
     meta <- .embed_metadata(x)
-    if (identical(meta$head, "esm2")) {
+    if (!is.null(meta$head) && !identical(meta$head, "tmvec2")) {
         warning(
-            "`x` holds uncalibrated ESM-2 embeddings (`model = \"",
-            meta$model, "\"`), where `min_sim = 0.5` does ",
+            "`x` holds uncalibrated sequence language model embeddings ",
+            "(`model = \"", meta$model, "\"`), where `min_sim = 0.5` does ",
             "not mark a structural fold boundary.", call. = FALSE
         )
     }

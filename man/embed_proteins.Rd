@@ -2,7 +2,7 @@
 % Please edit documentation in R/embedding.R
 \name{embed_proteins}
 \alias{embed_proteins}
-\title{Embed protein sequences with TM-Vec 2 or ESM-2}
+\title{Embed protein sequences with TM-Vec 2 or Lobster}
 \usage{
 embed_proteins(
     seqs,
@@ -24,8 +24,8 @@ letters like \code{J}, empty sequences, and missing values are rejected.}
 
 \item{model}{A key from \code{\link[=known_models]{known_models()}}: structure-calibrated \code{"tmvec2"}
 (default, Lobster-24M + TM-Vec 2, ~210 MB) for both \code{\link[=sample_mmd]{sample_mmd()}} and
-\code{\link[=protein_similarity]{protein_similarity()}}; or an ESM-2 sequence language model (\code{"esm2-8m"},
-\code{"esm2-150m"}, \code{"esm2-650m"}) for sequence-level sample distances in
+\code{\link[=protein_similarity]{protein_similarity()}}; or a Lobster sequence language model
+(\code{"lobster-24m"}, \code{"lobster-150m"}) for sequence-level sample distances in
 \code{\link[=sample_mmd]{sample_mmd()}}.}
 
 \item{device}{\code{"auto"} picks CUDA, then MPS, then CPU. An explicit
@@ -59,9 +59,9 @@ stored in \code{metadata(seqs)$embedome}, ready for direct use in
 Computes protein representations in a version-pinned Python environment,
 supporting structure-calibrated TM-Vec 2 embeddings (\code{"tmvec2"} default,
 whose row cosine similarity predicts symmetric structural TM-score) and
-mean-pooled ESM-2 sequence language model embeddings (\code{"esm2-8m"},
-\code{"esm2-150m"}, \code{"esm2-650m"}, capturing sequence-level evolutionary
-similarity for \code{\link[=sample_mmd]{sample_mmd()}}).
+mean-pooled Lobster sequence language model embeddings (\code{"lobster-24m"},
+\code{"lobster-150m"}, capturing sequence-level evolutionary similarity for
+\code{\link[=sample_mmd]{sample_mmd()}}, with \code{"lobster-24m"} sharing \code{"tmvec2"}'s cached backbone).
 }
 \details{
 Python, conda and git do not need to be installed. On the first call a
@@ -117,7 +117,6 @@ Hamamsy et al. (2024). Protein remote homology detection and structural
 alignment using deep learning. Nature Biotechnology.
 \doi{10.1038/s41587-023-01917-2}.
 
-Lin et al. (2023). Evolutionary-scale prediction of atomic-level protein
-structure with a language model. Science 379, 1123-1130.
-\doi{10.1126/science.ade2574}.
+Frey NC et al. (2024). Cramming Protein Language Model Training in 24 GPU
+Hours. bioRxiv. \doi{10.1101/2024.05.14.594108}.
 }

@@ -19,7 +19,7 @@ reference:
   - title: Protein embeddings and input
     desc: >
       Read amino-acid FASTA catalogs and compute pretrained structural
-      (TM-Vec 2) or sequence-evolutionary (ESM-2) protein embeddings.
+      (TM-Vec 2) or sequence-evolutionary (Lobster) protein embeddings.
     contents:
       - read_fasta
       - embed_proteins

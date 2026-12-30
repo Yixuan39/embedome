@@ -617,9 +617,11 @@ test_that("protein_similarity aligns U and O as X and rejects a gapped x", {
         suppressMessages(protein_similarity(gapped)), "model-incompatible"
     )
 
-    esm_x <- as_proteins(unit(rbind(a = c(1, 0), b = c(0.9, 0.1))))
-    S4Vectors::metadata(esm_x) <- list(model = "esm2-8m", head = "esm2")
-    expect_warning(protein_similarity(esm_x, min_bitscore = -Inf), "esm2-8m")
+    lob_x <- as_proteins(unit(rbind(a = c(1, 0), b = c(0.9, 0.1))))
+    S4Vectors::metadata(lob_x) <- list(model = "lobster-24m", head = "lobster")
+    expect_warning(
+        protein_similarity(lob_x, min_bitscore = -Inf), "lobster-24m"
+    )
 })
 
 test_that("min_sim = 1, permutation invariance, and non-unit diagonal medoids are exact", {
