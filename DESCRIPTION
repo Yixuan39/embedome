@@ -46,14 +46,14 @@ Depends: R (>= 4.6.0)
 Imports:
     Matrix,
     basilisk (>= 1.22.0),
-    BiocFileCache,
+    BiocBaseUtils,
     BiocParallel,
     Biostrings,
-    digest,
     grDevices,
     igraph,
     jsonlite,
     methods,
+    processx,
     pwalign,
     reticulate (>= 1.41.0),
     S4Vectors,
@@ -63,6 +63,7 @@ Imports:
     vctrs
 Suggests:
     BiocStyle,
+    ggdendro,
     ggplot2,
     knitr,
     limma,

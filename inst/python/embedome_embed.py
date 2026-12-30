@@ -2,10 +2,10 @@
 
 Invoked as a standalone Python subprocess inside the basilisk environment
 defined in `R/basilisk.R`; `embed()` is the core entry point and `_run_cli()`
-handles binary matrix IPC with R. Supports structure-calibrated TM-Vec
-architectures (`tmvec2` over Lobster-24M and `tmvec1-large` over ProtT5-XL)
-alongside mean-pooled `esm2` sequence language models, returning L2-normalised
-float64 rows and any deduplicated device-fallback warnings.
+handles binary matrix IPC with R. Supports structure-calibrated `tmvec2`
+(TM-Vec 2 over Lobster-24M) alongside mean-pooled `esm2` sequence language
+models, returning L2-normalised float64 rows and any deduplicated
+device-fallback warnings.
 """
 
 import gc
@@ -24,9 +24,8 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 from huggingface_hub import hf_hub_download  # noqa: E402
 from torch import nn  # noqa: E402
-from transformers import (  # noqa: E402
-    EsmConfig, EsmModel, EsmTokenizer, T5EncoderModel, T5Tokenizer
-)
+from tqdm import tqdm  # noqa: E402
+from transformers import EsmConfig, EsmModel, EsmTokenizer  # noqa: E402
 
 # Exact 42 parameters omitted by asalam91/lobster_24M (config.json sets
 # qkv_bias = False and mlp_bias = False across its 10 layers, and has no
@@ -63,25 +62,6 @@ def resolve_device(requested):
     return requested
 
 
-class _TMVecHead(nn.Module):
-    """TM-Vec 1 transformer head over frozen ProtT5 per-residue states."""
-
-    def __init__(self, cfg):
-        super().__init__()
-        layer = nn.TransformerEncoderLayer(
-            d_model=cfg["d_model"], nhead=cfg["nhead"],
-            dim_feedforward=cfg["dim_feedforward"], dropout=cfg["dropout"],
-            activation=cfg["activation"], batch_first=True)
-        self.encoder = nn.TransformerEncoder(
-            layer, num_layers=cfg["num_layers"], enable_nested_tensor=False)
-        self.mlp = nn.Linear(cfg["d_model"], cfg["out_dim"])
-
-    def forward(self, x, pad):
-        x = self.encoder(x, src_key_padding_mask=pad)
-        x = x.masked_fill(pad.unsqueeze(-1), 0.0)
-        return self.mlp(x.sum(1) / torch.logical_not(pad).sum(1, keepdim=True))
-
-
 class _TMVec2Head(nn.Module):
     """TM-Vec 2 transformer + 2-layer MLP head over frozen Lobster-24M states."""
 
@@ -106,24 +86,6 @@ class _TMVec2Head(nn.Module):
         x = x.masked_fill(pad.unsqueeze(-1), 0.0)
         pooled = x.sum(1) / torch.logical_not(pad).sum(1, keepdim=True)
         return self.projection(pooled)
-
-
-@lru_cache(maxsize=None)
-def _load_prott5(backbone, revision, device, cache_dir):
-    kw = {"revision": revision}
-    if cache_dir:
-        kw["cache_dir"] = cache_dir
-    tok = T5Tokenizer.from_pretrained(backbone, do_lower_case=False, **kw)
-    return tok, T5EncoderModel.from_pretrained(backbone, **kw).eval().to(device)
-
-
-@lru_cache(maxsize=None)
-def _load_tmvec1_large(weights, device, cfg_json):
-    cfg = json.loads(cfg_json)
-    state = torch.load(weights, map_location="cpu", weights_only=True)["state_dict"]
-    head = _TMVecHead(cfg)
-    head.load_state_dict(state, strict=True)
-    return head.eval().to(device)
 
 
 @lru_cache(maxsize=None)
@@ -204,30 +166,11 @@ def _load_esm2(backbone, revision, device, cache_dir):
 
 
 def _clear_model_caches(device=None):
-    for loader in (
-        _load_prott5, _load_tmvec1_large, _load_lobster,
-        _load_tmvec2_head, _load_esm2,
-    ):
+    for loader in (_load_lobster, _load_tmvec2_head, _load_esm2):
         loader.cache_clear()
     gc.collect()
     if device and device != "cpu":
         getattr(torch, device).empty_cache()
-
-
-def _run_tmvec1(seqs, device, backbone, revision, head, cache_dir):
-    tok, body = _load_prott5(backbone, revision, device, cache_dir)
-    enc = tok([" ".join(re.sub(r"[UZOB]", "X", s)) for s in seqs],
-              padding=True, return_tensors="pt")
-    ids, attn = enc["input_ids"].to(device), enc["attention_mask"].to(device)
-    h = body(input_ids=ids, attention_mask=attn).last_hidden_state
-    lens = (attn.sum(1) - 1).tolist()
-    width = int(max(lens))
-    x = torch.zeros(len(lens), width, h.shape[2], device=device)
-    pad = torch.ones(len(lens), width, dtype=torch.bool, device=device)
-    for i, n in enumerate(lens):
-        x[i, :n] = h[i, :n].float()
-        pad[i, :n] = False
-    return head(x, pad)
 
 
 def _reset_corrupt_rope(model):
@@ -301,8 +244,6 @@ def _run_with_oom_retry(batch, run_ref, on_cpu_fallback, empty_cache):
         if not _is_oom(error):
             raise
         oom = True
-    # Outside the except handler, Python has cleared the traceback and released
-    # any activation tensors referenced by the failed forward pass.
     if oom:
         gc.collect()
         empty_cache()
@@ -313,20 +254,6 @@ def _run_with_oom_retry(batch, run_ref, on_cpu_fallback, empty_cache):
             _run_with_oom_retry(batch[:middle], run_ref, on_cpu_fallback, empty_cache)
             + _run_with_oom_retry(batch[middle:], run_ref, on_cpu_fallback, empty_cache)
         )
-
-
-def _render_progress(done, total, prev_pct, width=50):
-    if total <= 0:
-        return prev_pct
-    pct = int(100 * done // total)
-    if pct == prev_pct and done < total:
-        return prev_pct
-    filled = int(width * done // total)
-    bar = "=" * filled + " " * (width - filled)
-    end = "\n" if done >= total else ""
-    sys.stderr.write("\r  |{}| {:3d}%{}".format(bar, pct, end))
-    sys.stderr.flush()
-    return pct
 
 
 @torch.no_grad()
@@ -357,11 +284,6 @@ def embed(
             notes.append(msg)
 
     def make_run(dev):
-        if head == "tmvec1-large":
-            top = _load_tmvec1_large(weights, dev, json.dumps(spec["config"]))
-            _load_prott5(backbone, revision, dev, cdir)
-            return lambda batch: _run_tmvec1(
-                batch, dev, backbone, revision, top, cdir)
         if head == "tmvec2":
             top = _load_tmvec2_head(weights, spec["head_revision"], dev, cdir)
             _load_lobster(backbone, revision, dev, cdir)
@@ -399,7 +321,7 @@ def embed(
                 "even in a batch of 1".format(len(batch[0])))
         add_note(
             "a {}-residue sequence does not fit in {} memory; "
-            "embedding it on the CPU instead, which is much slower"
+            "switching to CPU for it and remaining batches, which is much slower"
             .format(len(batch[0]), device))
         old_dev = device
         run_ref[0] = None
@@ -419,16 +341,14 @@ def embed(
     ordered = [seqs[i] for i in order]
     lengths = [len(s) for s in ordered]
 
-    total = len(ordered)
-    prev_pct = _render_progress(0, total, -1) if progress else -1
     pieces = []
-    for start, stop in _batches(lengths, batch_size):
-        pieces.extend(_run_with_oom_retry(
-            ordered[start:stop], run_ref, fallback_to_cpu, empty_cache
-        ))
-        empty_cache()
-        if progress:
-            prev_pct = _render_progress(stop, total, prev_pct)
+    with tqdm(total=len(ordered), disable=not progress, unit="seq") as pbar:
+        for start, stop in _batches(lengths, batch_size):
+            pieces.extend(_run_with_oom_retry(
+                ordered[start:stop], run_ref, fallback_to_cpu, empty_cache
+            ))
+            empty_cache()
+            pbar.update(stop - start)
 
     out = np.concatenate(pieces).astype(np.float64, copy=False)
     inv = np.empty(len(order), dtype=np.intp)
@@ -470,8 +390,6 @@ def _run_cli(argv):
             progress=bool(req.get("progress", False)),
         )
         emb = res["embeddings"]
-        # Store emb.T in C-order (== emb in column-major order) so R reads the
-        # raw float64 vector straight into matrix(raw_vec, nrow, ncol).
         np.ascontiguousarray(emb.T, dtype="<f8").tofile(out_path)
         meta = {
             "ok": True,
@@ -505,7 +423,6 @@ if __name__ == "__main__":
     assert _is_oom(RuntimeError("Invalid buffer size: 17.50 GB"))
     assert not _is_oom(RuntimeError("shape mismatch"))
 
-    # Verify failed-batch tensors are released before splitting and retrying.
     held = []
     alive_on_retry = []
 
@@ -524,12 +441,10 @@ if __name__ == "__main__":
     assert len(out) == 2
     assert alive_on_retry == [False, False]
 
-    # Verify zero-norm rows report the offending sequence identifier.
     zero_vec = np.array([[1.0, 0.0], [0.0, 0.0]], dtype=np.float64)
     z_norms = np.linalg.norm(zero_vec, axis=1, keepdims=True)
     assert list(np.where(~np.isfinite(z_norms[:, 0]) | (z_norms[:, 0] == 0))[0]) == [1]
 
-    # Verify column-major binary serialisation layout matches R's matrix order.
     sample_mat = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], dtype=np.float64)
     with tempfile.NamedTemporaryFile(delete=False) as tf:
         bin_name = tf.name

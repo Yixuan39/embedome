@@ -328,8 +328,8 @@ protein_similarity <- function(
         warning(
             "`x` holds uncalibrated ESM-2 embeddings (`model = \"",
             S4Vectors::metadata(x)$model, "\"`), where `min_sim = 0.5` does ",
-            "not screen protein folds. Use `model = \"tmvec2\"` or ",
-            "`\"tmvec\"` for protein_similarity() and bin_proteins().",
+            "not screen protein folds. Use `model = \"tmvec2\"` for ",
+            "protein_similarity() and bin_proteins().",
             call. = FALSE
         )
     }

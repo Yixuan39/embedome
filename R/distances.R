@@ -1,13 +1,19 @@
+.need_pkg <- function(pkg, fn = NULL) {
+    if (!requireNamespace(pkg, quietly = TRUE)) {
+        msg <- if (is.null(fn)) {
+            paste0("Package `", pkg, "` is required.")
+        } else {
+            paste0("Package `", pkg, "` is required for ", fn, ".")
+        }
+        stop(msg, call. = FALSE)
+    }
+}
+
 .unpack_se_mmd <- function(counts, x, assay.type = 1L) {
     if (!inherits(counts, "SummarizedExperiment")) {
         return(list(counts = counts, Z = .embeddings(x)))
     }
-    if (!requireNamespace("SummarizedExperiment", quietly = TRUE)) {
-        stop(
-            "Package `SummarizedExperiment` is required to pass a ",
-            "SummarizedExperiment object.", call. = FALSE
-        )
-    }
+    .need_pkg("SummarizedExperiment", "a SummarizedExperiment input")
     mat <- Matrix::t(SummarizedExperiment::assay(counts, i = assay.type))
     Z <- if (is.null(x)) {
         .normalize_embeddings(
@@ -66,8 +72,7 @@
     unpacked <- .unpack_se_mmd(counts, x, assay.type = assay.type)
     counts <- unpacked$counts
     Z <- unpacked$Z
-    if (!is.numeric(alpha) || length(alpha) != 1L || !is.finite(alpha) ||
-        alpha < 0) {
+    if (!BiocBaseUtils::isScalarNumber(alpha) || alpha < 0) {
         stop(
             "`alpha` must be a single finite, non-negative number.",
             call. = FALSE
@@ -312,7 +317,7 @@ sample_mmd <- function(
     counts, x = NULL, alpha = 0.5, sigma = NULL, as_table = FALSE,
     assay.type = 1L
 ) {
-    if (!isTRUE(as_table) && !isFALSE(as_table)) {
+    if (!BiocBaseUtils::isTRUEorFALSE(as_table)) {
         stop("`as_table` must be TRUE or FALSE.", call. = FALSE)
     }
     input <- .sample_inputs(counts, x, alpha, assay.type = assay.type)

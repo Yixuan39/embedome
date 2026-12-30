@@ -34,12 +34,7 @@ embedome_env <- basilisk::BasiliskEnvironment(
         "transformers==4.46.3",
         "safetensors==0.4.5",
         "huggingface_hub==0.26.5",
-        "numpy==1.26.4",
-        # Rostlab/prot_t5_xl_uniref50 ships a SentencePiece `spiece.model`,
-        # which transformers' T5Tokenizer requires sentencepiece and protobuf
-        # to load cleanly.
-        "sentencepiece==0.2.0",
-        "protobuf==5.29.1"
+        "numpy==1.26.4"
     )
 )
 

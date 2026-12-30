@@ -66,11 +66,9 @@ test_that("every registered model names a head embed_proteins can build", {
     reg <- known_models()
     expect_gt(length(reg), 0)
     heads <- vapply(reg, function(m) m$head, character(1))
-    expect_true(all(heads %in% c("tmvec1-large", "tmvec2", "esm2")))
+    expect_true(all(heads %in% c("tmvec2", "esm2")))
     expect_true(all(nzchar(vapply(reg, function(m) m$backbone, character(1)))))
     expect_identical(names(reg)[1], "tmvec2") # the default model
-    expect_true("tmvec" %in% names(reg))
-    expect_identical(reg$tmvec$backbone, "Rostlab/prot_t5_xl_uniref50")
     expect_identical(reg$tmvec2$head_repo, "scikit-bio/TMVec-2")
 
     # every card says what the embedding measures and its upstream license
@@ -81,24 +79,7 @@ test_that("every registered model names a head embed_proteins can build", {
     # the second silently shadowing the first
     expect_false(anyDuplicated(names(reg)) > 0)
 
-    # a tmvec1-large head has no HuggingFace release, so its entry has to carry
-    # where to fetch it, what it should hash to, and -- since a bare checkpoint
-    # ships no config.json -- the architecture to rebuild it with. Otherwise the
-    # omission only surfaces mid-embedding, after a multi-hundred-MB download.
-    for (m in reg[heads == "tmvec1-large"]) {
-        expect_match(m$url, "^https://")
-        expect_match(m$sha256, "^[0-9a-f]{64}$")
-        expect_setequal(
-            names(m$config),
-            c(
-                "d_model", "nhead", "num_layers", "dim_feedforward",
-                "out_dim", "dropout", "activation"
-            )
-        )
-    }
-    # a tmvec1 head must NOT carry one: it takes config.json from its own repo,
-    # and a stale copy here would silently win over the published architecture.
-    # It must carry head_repo, the HuggingFace repo those weights live in.
+    # a tmvec2 head takes config.json from its own HuggingFace repo (`head_repo`)
     for (m in reg[heads == "tmvec2"]) {
         expect_null(m$config)
         expect_match(m$head_repo, ".")
