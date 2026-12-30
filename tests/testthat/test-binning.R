@@ -868,3 +868,62 @@ test_that("bin_glom covers non-numeric matrices and SummarizedExperiment assay n
         .package = "base"
     )
 })
+
+test_that("SIGINT promptly interrupts multithreaded and single-long-pair C++ alignments", {
+    skip_on_os("windows")
+    so_candidates <- c(
+        file.path(getwd(), "..", "..", "src", paste0("embedome", .Platform$dynlib.ext)),
+        file.path(getwd(), "src", paste0("embedome", .Platform$dynlib.ext)),
+        system.file("libs", paste0("embedome", .Platform$dynlib.ext), package = "embedome")
+    )
+    so_path <- so_candidates[file.exists(so_candidates)][1L]
+    skip_if(is.na(so_path) || !nzchar(so_path), "Compiled shared library not found")
+
+    r_bin <- file.path(R.home("bin"), "R")
+    for (mode in c("parallel", "single_long")) {
+        sub_script <- tempfile(fileext = ".R")
+        on.exit(unlink(sub_script), add = TRUE)
+        writeLines(c(
+            sprintf("dll <- dyn.load(%s)", shQuote(normalizePath(so_path))),
+            "sym_mk <- getNativeSymbolInfo('_embedome_cpp_make_hauser_catalog', dll)$address",
+            "sym_sw <- getNativeSymbolInfo('_embedome_cpp_sw_hauser_catalog', dll)$address",
+            "mk <- function(s, n) .Call(sym_mk, s, TRUE, as.integer(n))",
+            "sw <- function(xp, ii, jj, n) .Call(sym_sw, xp, as.integer(ii), as.integer(jj), -1, TRUE, as.integer(n))",
+            sprintf("if (%s == 'parallel') {", shQuote(mode)),
+            "  s <- rep(strrep('MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ', 120L), 40L)",
+            "  xp <- mk(s, 2L)",
+            "  ij <- cbind(rep(1:20, each = 1000L), rep(21:40, times = 1000L))",
+            "  cat('READY\\n'); flush(stdout())",
+            "  caught <- tryCatch({ sw(xp, ij[, 1L], ij[, 2L], 2L); FALSE }, interrupt = function(e) TRUE)",
+            "} else {",
+            "  s <- rep(strrep('MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ', 1800L), 2L)",
+            "  xp <- mk(s, 1L)",
+            "  cat('READY\\n'); flush(stdout())",
+            "  caught <- tryCatch({ sw(xp, 1L, 2L, 1L); FALSE }, interrupt = function(e) TRUE)",
+            "}",
+            "cat(if (caught) 'CAUGHT_INTERRUPT\\n' else 'NOT_CAUGHT\\n')",
+            "q(save = 'no', status = if (caught) 0L else 2L)"
+        ), sub_script)
+        px <- processx::process$new(
+            r_bin, c("--vanilla", "--slave", "--interactive"),
+            stdin = "|", stdout = "|", stderr = "|", cleanup_tree = TRUE
+        )
+        on.exit(if (px$is_alive()) px$kill_tree(), add = TRUE)
+        px$write_input(paste0("source(", shQuote(sub_script), ")\n"))
+        t0 <- proc.time()[["elapsed"]]
+        out_acc <- ""
+        while (!grepl("READY", out_acc, fixed = TRUE) &&
+            (proc.time()[["elapsed"]] - t0) < 5) {
+            px$poll_io(50)
+            out_acc <- paste0(out_acc, px$read_output())
+        }
+        expect_match(out_acc, "READY")
+        Sys.sleep(0.08)
+        tools::pskill(px$get_pid(), signal = tools::SIGINT)
+        px$wait(timeout = 3000)
+        expect_false(px$is_alive())
+        out_acc <- paste0(out_acc, px$read_all_output())
+        expect_identical(px$get_exit_status(), 0L)
+        expect_match(out_acc, "CAUGHT_INTERRUPT")
+    }
+})
