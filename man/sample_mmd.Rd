@@ -46,9 +46,13 @@ Treats each sample as a weighted distribution over unit-norm protein
 embeddings and returns the maximum mean discrepancy (MMD) between those
 distributions under a positive-semidefinite multi-scale Gaussian mixture
 kernel:
-\deqn{\mathrm{MMD}^2(P, Q) = \sum_{i,j} w_i w_j\, k(z_i, z_j) - 2 \sum_{i,j} w_i u_j\, k(z_i, z_j) + \sum_{i,j} u_i u_j\, k(z_i, z_j)}
+\deqn{\mathrm{MMD}^2(P, Q) = \sum_{i,j} w_i w_j\, k(z_i, z_j)
+  - 2 \sum_{i,j} w_i u_j\, k(z_i, z_j) + \sum_{i,j} u_i u_j\, k(z_i, z_j)}
 with kernel over \eqn{M} bandwidths \eqn{\sigma_1, \dots, \sigma_M}:
-\deqn{k(z_i, z_j) = \frac{1}{M} \sum_{m=1}^{M} \exp\!\left(-\frac{\lVert z_i - z_j \rVert_2^2}{2\sigma_m^2}\right) = \frac{1}{M} \sum_{m=1}^{M} \exp\!\left(-\frac{1 - \langle z_i, z_j \rangle}{\sigma_m^2}\right)}
+\deqn{k(z_i, z_j) = \frac{1}{M} \sum_{m=1}^{M}
+  \exp\!\left(-\frac{\lVert z_i - z_j \rVert_2^2}{2\sigma_m^2}\right) =
+  \frac{1}{M} \sum_{m=1}^{M}
+  \exp\!\left(-\frac{1 - \langle z_i, z_j \rangle}{\sigma_m^2}\right)}
 For TM-Vec 2 embeddings, the cosine similarity
 \eqn{\langle z_i, z_j \rangle} predicts structural TM-score.
 }
@@ -92,7 +96,8 @@ intermediate matrices.
 
 \code{sigma = NULL} uses an equal-weight mixture of three Gaussian kernels
 (\eqn{M = 3}) set at the 1\%, 10\% and 50\% quantiles of the positive pairwise
-Euclidean distances \eqn{\lVert z_i - z_j \rVert_2 = \sqrt{2(1 - \langle z_i, z_j \rangle)}}
+Euclidean distances
+\eqn{\lVert z_i - z_j \rVert_2 = \sqrt{2(1 - \langle z_i, z_j \rangle)}}
 between the unique retained proteins (on catalogs above 4,096 proteins,
 estimated deterministically over an accession-ordered grid of 4,096
 proteins). It therefore moves when a new sample brings in new proteins; the

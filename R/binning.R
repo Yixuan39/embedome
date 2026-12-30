@@ -57,6 +57,34 @@
     list(i = r_glob[ok], j = c_glob[ok], s = s_val[ok])
 }
 
+.scan_upper_block <- function(
+    Z, lens, rows, cols, floor_sim, near_one, min_sim, do_align, min_raw,
+    min_coverage
+) {
+    S_blk <- pmin(pmax(
+        tcrossprod(Z[rows, , drop = FALSE], Z[cols, , drop = FALSE]), 0
+    ), 1)
+    rc <- which(S_blk > 0 & S_blk >= floor_sim, arr.ind = TRUE)
+    if (!nrow(rc)) return(NULL)
+    r_g <- rows[rc[, 1L]]
+    c_g <- cols[rc[, 2L]]
+    up <- r_g < c_g
+    if (!any(up)) return(NULL)
+    r_g <- r_g[up]
+    c_g <- c_g[up]
+    s_v <- S_blk[cbind(rc[up, 1L], rc[up, 2L])]
+    if (near_one) {
+        ref <- .refine_near_one(Z, r_g, c_g, min_sim)
+        r_g <- ref$i; c_g <- ref$j; s_v <- ref$s
+        if (!length(r_g)) return(NULL)
+    }
+    ok <- .length_compatible(
+        lens[r_g], lens[c_g], do_align, min_raw, min_coverage
+    )
+    if (!any(ok)) return(NULL)
+    list(i = r_g[ok], j = c_g[ok], s = s_v[ok])
+}
+
 # Scans upper-triangular blocks for pairs (i < j) passing `min_sim` (with
 # strictly positive cosine) and `.length_compatible()`, streaming bounded
 # 1,000,000-pair batches through `align_fn` when supplied so unverified O(n^2)
@@ -68,8 +96,7 @@
     n <- nrow(Z)
     if (n < 2L) return(list(i = integer(), j = integer(), s = numeric()))
     buf_i <- buf_j <- buf_s <- out_i <- out_j <- out_s <- list()
-    buf_n <- 0L
-    out_k <- 0L
+    buf_n <- out_k <- 0L
     flush_buf <- function() {
         if (!buf_n) return()
         ci <- unlist(buf_i, use.names = FALSE)
@@ -89,34 +116,16 @@
     near_one <- min_sim > 1 - 1e-12
     floor_sim <- if (near_one) min_sim - 1e-12 else min_sim
     for (start in seq(1L, n - 1L, by = block)) {
-        rows <- start:min(n - 1L, start + block - 1L)
-        cols <- (start + 1L):n
-        S_blk <- pmin(pmax(
-            tcrossprod(Z[rows, , drop = FALSE], Z[cols, , drop = FALSE]), 0
-        ), 1)
-        rc <- which(S_blk > 0 & S_blk >= floor_sim, arr.ind = TRUE)
-        if (!nrow(rc)) next
-        r_g <- rows[rc[, 1L]]
-        c_g <- cols[rc[, 2L]]
-        up <- r_g < c_g
-        if (!any(up)) next
-        r_g <- r_g[up]
-        c_g <- c_g[up]
-        s_v <- S_blk[cbind(rc[up, 1L], rc[up, 2L])]
-        if (near_one) {
-            ref <- .refine_near_one(Z, r_g, c_g, min_sim)
-            r_g <- ref$i; c_g <- ref$j; s_v <- ref$s
-            if (!length(r_g)) next
-        }
-        ok <- .length_compatible(
-            lens[r_g], lens[c_g], do_align, min_raw, min_coverage
+        hit <- .scan_upper_block(
+            Z, lens, start:min(n - 1L, start + block - 1L), (start + 1L):n,
+            floor_sim, near_one, min_sim, do_align, min_raw, min_coverage
         )
-        if (any(ok)) {
+        if (!is.null(hit)) {
             slot <- length(buf_i) + 1L
-            buf_i[[slot]] <- r_g[ok]
-            buf_j[[slot]] <- c_g[ok]
-            buf_s[[slot]] <- s_v[ok]
-            buf_n <- buf_n + sum(ok)
+            buf_i[[slot]] <- hit$i
+            buf_j[[slot]] <- hit$j
+            buf_s[[slot]] <- hit$s
+            buf_n <- buf_n + length(hit$i)
             if (!is.null(align_fn) && buf_n >= 1000000L) flush_buf()
         }
     }
@@ -213,6 +222,30 @@ cpp_sw_hauser <- function(
     }
 }
 
+.validate_sim_args <- function(
+    min_sim, min_bitscore, min_coverage, BPPARAM, progress
+) {
+    .check_unit_interval(min_sim, "min_sim")
+    .check_unit_interval(min_coverage, "min_coverage")
+    if (!is.numeric(min_bitscore) || length(min_bitscore) != 1L ||
+        is.na(min_bitscore) || identical(min_bitscore, Inf)) {
+        stop(
+            "`min_bitscore` must be a single finite number or <= 0 / -Inf ",
+            "to skip sequence alignment.", call. = FALSE
+        )
+    }
+    if (!methods::is(BPPARAM, "BiocParallelParam")) {
+        stop(
+            "`BPPARAM` must be a BiocParallelParam object (e.g. ",
+            "BiocParallel::SerialParam() or BiocParallel::MulticoreParam(4)).",
+            call. = FALSE
+        )
+    }
+    if (!BiocBaseUtils::isTRUEorFALSE(progress)) {
+        stop("`progress` must be TRUE or FALSE.", call. = FALSE)
+    }
+}
+
 #' Protein similarity graph from embeddings
 #'
 #' Builds the sparse symmetric similarity graph that [bin_proteins()] clusters,
@@ -305,25 +338,7 @@ protein_similarity <- function(
     x, min_sim = 0.5, min_bitscore = 26, min_coverage = 0.5,
     BPPARAM = BiocParallel::SerialParam(), progress = interactive()
 ) {
-    .check_unit_interval(min_sim, "min_sim")
-    .check_unit_interval(min_coverage, "min_coverage")
-    if (!is.numeric(min_bitscore) || length(min_bitscore) != 1L ||
-        is.na(min_bitscore) || identical(min_bitscore, Inf)) {
-        stop(
-            "`min_bitscore` must be a single finite number or <= 0 / -Inf ",
-            "to skip sequence alignment.", call. = FALSE
-        )
-    }
-    if (!methods::is(BPPARAM, "BiocParallelParam")) {
-        stop(
-            "`BPPARAM` must be a BiocParallelParam object (e.g. ",
-            "BiocParallel::SerialParam() or BiocParallel::MulticoreParam(4)).",
-            call. = FALSE
-        )
-    }
-    if (!BiocBaseUtils::isTRUEorFALSE(progress)) {
-        stop("`progress` must be TRUE or FALSE.", call. = FALSE)
-    }
+    .validate_sim_args(min_sim, min_bitscore, min_coverage, BPPARAM, progress)
     Z <- .embeddings(x)
     n_all <- nrow(Z)
     ids_all <- rownames(Z)
