@@ -9,7 +9,7 @@ known_models()
 \value{
 Named list keyed by model, each entry carrying \code{description}
 (what the embedding measures and when to pick this model), \code{license}
-(upstream model weight license), \code{head} (\code{"tmvec2"} or \code{"esm2"}),
+(upstream model weight license), \code{head} (\code{"tmvec2"} or \code{"lobster"}),
 \code{backbone} (HuggingFace repo), \code{backbone_revision} (immutable commit SHA),
 and \code{training_max_length} (the training crop length, recorded for
 reference; all registered architectures run on longer full-length
@@ -23,8 +23,9 @@ covering two complementary representation families:
 \item \strong{Structure-calibrated model} (\code{"tmvec2"} default): row cosine similarity
 predicts symmetric structural TM-score via TM-Vec 2 over Lobster-24M
 (~210 MB total; suited to both \code{\link[=sample_mmd]{sample_mmd()}} and \code{\link[=protein_similarity]{protein_similarity()}}).
-\item \strong{Sequence evolutionary models} (\code{"esm2-8m"}, \code{"esm2-150m"},
-\code{"esm2-650m"}): mean-pooled ESM-2 protein language models capturing
+\item \strong{Sequence evolutionary models} (\code{"lobster-24m"}, \code{"lobster-150m"}):
+mean-pooled Lobster protein language models (\code{"lobster-24m"} reuses the
+exact cached backbone of \code{"tmvec2"} with zero extra download) capturing
 continuous sequence-level evolutionary similarity for \code{\link[=sample_mmd]{sample_mmd()}}.
 }
 }

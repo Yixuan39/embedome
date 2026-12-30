@@ -87,9 +87,9 @@ test_that("R dispatch preserves sequences, mcols, warnings, and validates output
     expect_identical(w_seen, "embedding on the CPU instead")
 
     mock_warn <- character()
-    x_esm <- embed_proteins(s, "esm2-8m", "cpu", 2, progress = FALSE)
-    expect_identical(S4Vectors::metadata(x_esm)$model, "esm2-8m")
-    expect_identical(S4Vectors::metadata(x_esm)$head, "esm2")
+    x_lob <- embed_proteins(s, "lobster-24m", "cpu", 2, progress = FALSE)
+    expect_identical(S4Vectors::metadata(x_lob)$model, "lobster-24m")
+    expect_identical(S4Vectors::metadata(x_lob)$head, "lobster")
 
     for (bad in list(matrix(0, 2, 2), matrix(NA_real_, 2, 2), diag(3))) {
         mock_Z <- bad

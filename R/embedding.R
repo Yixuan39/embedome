@@ -76,8 +76,9 @@ read_fasta <- function(path) {
 #' - **Structure-calibrated model** (`"tmvec2"` default): row cosine similarity
 #'   predicts symmetric structural TM-score via TM-Vec 2 over Lobster-24M
 #'   (~210 MB total; suited to both [sample_mmd()] and [protein_similarity()]).
-#' - **Sequence evolutionary models** (`"esm2-8m"`, `"esm2-150m"`,
-#'   `"esm2-650m"`): mean-pooled ESM-2 protein language models capturing
+#' - **Sequence evolutionary models** (`"lobster-24m"`, `"lobster-150m"`):
+#'   mean-pooled Lobster protein language models (`"lobster-24m"` reuses the
+#'   exact cached backbone of `"tmvec2"` with zero extra download) capturing
 #'   continuous sequence-level evolutionary similarity for [sample_mmd()].
 #'
 #' Unregistered HuggingFace repos are rejected, since the pinned Python
@@ -85,7 +86,7 @@ read_fasta <- function(path) {
 #'
 #' @return Named list keyed by model, each entry carrying `description`
 #'   (what the embedding measures and when to pick this model), `license`
-#'   (upstream model weight license), `head` (`"tmvec2"` or `"esm2"`),
+#'   (upstream model weight license), `head` (`"tmvec2"` or `"lobster"`),
 #'   `backbone` (HuggingFace repo), `backbone_revision` (immutable commit SHA),
 #'   and `training_max_length` (the training crop length, recorded for
 #'   reference; all registered architectures run on longer full-length
@@ -134,7 +135,7 @@ known_models <- function() {
     }
     weights <- switch(spec$head,
         tmvec2 = spec$head_repo,
-        esm2 = "",
+        lobster = "",
         stop(
             "Unknown head type `", spec$head, "` for model `", model, "`.",
             call. = FALSE
@@ -331,14 +332,14 @@ known_models <- function() {
     getExportedValue("S4Vectors", "metadata<-")(se, value = md)
 }
 
-#' Embed protein sequences with TM-Vec 2 or ESM-2
+#' Embed protein sequences with TM-Vec 2 or Lobster
 #'
 #' Computes protein representations in a version-pinned Python environment,
 #' supporting structure-calibrated TM-Vec 2 embeddings (`"tmvec2"` default,
 #' whose row cosine similarity predicts symmetric structural TM-score) and
-#' mean-pooled ESM-2 sequence language model embeddings (`"esm2-8m"`,
-#' `"esm2-150m"`, `"esm2-650m"`, capturing sequence-level evolutionary
-#' similarity for [sample_mmd()]).
+#' mean-pooled Lobster sequence language model embeddings (`"lobster-24m"`,
+#' `"lobster-150m"`, capturing sequence-level evolutionary similarity for
+#' [sample_mmd()], with `"lobster-24m"` sharing `"tmvec2"`'s cached backbone).
 #'
 #' Python, conda and git do not need to be installed. On the first call a
 #' standalone Python (`3.11.9`) is downloaded with `uv` (through `reticulate`)
@@ -376,8 +377,8 @@ known_models <- function() {
 #'   letters like `J`, empty sequences, and missing values are rejected.
 #' @param model A key from [known_models()]: structure-calibrated `"tmvec2"`
 #'   (default, Lobster-24M + TM-Vec 2, ~210 MB) for both [sample_mmd()] and
-#'   [protein_similarity()]; or an ESM-2 sequence language model (`"esm2-8m"`,
-#'   `"esm2-150m"`, `"esm2-650m"`) for sequence-level sample distances in
+#'   [protein_similarity()]; or a Lobster sequence language model
+#'   (`"lobster-24m"`, `"lobster-150m"`) for sequence-level sample distances in
 #'   [sample_mmd()].
 #' @param device `"auto"` picks CUDA, then MPS, then CPU. An explicit
 #'   `"mps"`, `"cuda"` or `"cpu"` errors if unavailable rather than falling
@@ -416,9 +417,8 @@ known_models <- function() {
 #'   alignment using deep learning. Nature Biotechnology.
 #'   \doi{10.1038/s41587-023-01917-2}.
 #'
-#'   Lin et al. (2023). Evolutionary-scale prediction of atomic-level protein
-#'   structure with a language model. Science 379, 1123-1130.
-#'   \doi{10.1126/science.ade2574}.
+#'   Frey NC et al. (2024). Cramming Protein Language Model Training in 24 GPU
+#'   Hours. bioRxiv. \doi{10.1101/2024.05.14.594108}.
 #' @examples
 #' # Inspect a precomputed embed_proteins() object bundled with the package:
 #' data(simulate_cog, package = "embedome")

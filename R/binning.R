@@ -343,10 +343,10 @@ protein_similarity <- function(
     n_all <- nrow(Z)
     ids_all <- rownames(Z)
     meta <- .embed_metadata(x)
-    if (identical(meta$head, "esm2")) {
+    if (!is.null(meta$head) && !identical(meta$head, "tmvec2")) {
         warning(
-            "`x` holds uncalibrated ESM-2 embeddings (`model = \"",
-            meta$model, "\"`), where `min_sim = 0.5` does ",
+            "`x` holds uncalibrated sequence language model embeddings ",
+            "(`model = \"", meta$model, "\"`), where `min_sim = 0.5` does ",
             "not screen protein folds. Use `model = \"tmvec2\"` for ",
             "protein_similarity() and bin_proteins().",
             call. = FALSE

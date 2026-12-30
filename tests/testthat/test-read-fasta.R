@@ -66,7 +66,7 @@ test_that("every registered model names a head embed_proteins can build", {
     reg <- known_models()
     expect_gt(length(reg), 0)
     heads <- vapply(reg, function(m) m$head, character(1))
-    expect_true(all(heads %in% c("tmvec2", "esm2")))
+    expect_true(all(heads %in% c("tmvec2", "lobster")))
     expect_true(all(nzchar(vapply(reg, function(m) m$backbone, character(1)))))
     expect_identical(names(reg)[1], "tmvec2") # the default model
     expect_identical(reg$tmvec2$head_repo, "scikit-bio/TMVec-2")
@@ -84,10 +84,10 @@ test_that("every registered model names a head embed_proteins can build", {
         expect_null(m$config)
         expect_match(m$head_repo, ".")
     }
-    for (m in reg[heads == "esm2"]) {
+    for (m in reg[heads == "lobster"]) {
         expect_null(m$config)
         expect_null(m$head_repo)
-        expect_match(m$backbone, "^facebook/esm2_")
+        expect_match(m$backbone, "^asalam91/lobster_")
     }
 })
 

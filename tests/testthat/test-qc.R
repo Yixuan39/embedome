@@ -216,8 +216,8 @@ test_that("plot_embedding_qc computes exact nearest-neighbour similarities", {
     expect_error(
         plot_embedding_qc(x, group = c(p1 = "a", p1 = "b")), "duplicate names"
     )
-    S4Vectors::metadata(x) <- list(model = "esm2-8m", head = "esm2")
-    expect_warning(plot_embedding_qc(x), "esm2-8m")
+    S4Vectors::metadata(x) <- list(model = "lobster-24m", head = "lobster")
+    expect_warning(plot_embedding_qc(x), "lobster-24m")
 })
 
 test_that("plot helpers fail cleanly when Suggests packages are absent", {

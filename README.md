@@ -20,7 +20,8 @@ structural or sequence representation space for two independent tasks:
   under a data-driven multi-scale Gaussian kernel — using either
   structure-calibrated **TM-Vec 2** (`"tmvec2"` default over
   Lobster-24M, ~210 MB) or
-  sequence-evolutionary **ESM-2** (`"esm2-8m"`, `"esm2-150m"`, `"esm2-650m"`, a
+  sequence-evolutionary **Lobster** (`"lobster-24m"` reusing `"tmvec2"`'s
+  cached backbone with zero extra download, or `"lobster-150m"`, a
   tree-free evolutionary sample distance analogous to Generalized/Weighted
   UniFrac in metaproteomics).
 - **Grouping proteins (`protein_similarity()`, `bin_proteins()`, `bin_glom()`)**:
