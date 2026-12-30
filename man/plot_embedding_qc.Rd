@@ -7,7 +7,8 @@
 plot_embedding_qc(x, min_sim = 0.5, group = NULL)
 }
 \arguments{
-\item{x}{Proteins with embeddings from \code{\link[=embed_proteins]{embed_proteins()}}, at least 2.}
+\item{x}{Proteins with embeddings from \code{\link[=embed_proteins]{embed_proteins()}} (\code{AAStringSet} or
+\code{SummarizedExperiment}), at least 2.}
 
 \item{min_sim}{Reference similarity line (default \code{0.5}, the conventional
 TM-score fold boundary used by \code{\link[=protein_similarity]{protein_similarity()}}).}

@@ -9,15 +9,18 @@ embed_proteins(
     model = "tmvec2",
     device = c("auto", "mps", "cuda", "cpu"),
     batch_size = 16L,
-    progress = interactive()
+    progress = interactive(),
+    seq_col = "sequence"
 )
 }
 \arguments{
 \item{seqs}{Named character vector or \code{AAStringSet} of amino-acid
-sequences, \strong{or} a path to a FASTA file (see \code{\link[=read_fasta]{read_fasta()}}). Names
-must be unique, non-missing and non-empty. A terminal stop \code{*} is
-removed; gaps, whitespace, internal stops, non-standard letters like
-\code{J}, empty sequences, and missing values are rejected.}
+sequences, a path to a FASTA file (see \code{\link[=read_fasta]{read_fasta()}}), \strong{or} a
+\code{SummarizedExperiment} (proteins in rows, samples in columns) carrying
+amino-acid sequences in \code{rowData(seqs)[[seq_col]]}. Names (or
+\code{rownames(seqs)}) must be unique, non-missing and non-empty. A terminal
+stop \code{*} is removed; gaps, whitespace, internal stops, non-standard
+letters like \code{J}, empty sequences, and missing values are rejected.}
 
 \item{model}{A key from \code{\link[=known_models]{known_models()}}: structure-calibrated \code{"tmvec2"}
 (default, Lobster-24M + TM-Vec 2, ~210 MB) for both \code{\link[=sample_mmd]{sample_mmd()}} and
@@ -37,15 +40,20 @@ peak memory when sharing a device with other processes.}
 
 \item{progress}{Show a progress bar (default: in interactive sessions
 only).}
+
+\item{seq_col}{Column name in \code{rowData(seqs)} holding amino-acid sequences
+when \code{seqs} is a \code{SummarizedExperiment} (default \code{"sequence"}). Ignored
+for \code{AAStringSet}, character vector, and FASTA inputs.}
 }
 \value{
-An \code{AAStringSet} of the sequences, named by accession, with one
-unit-norm embedding row per protein in the matrix \code{mcols(x)$embedding} and
-model provenance recorded in \code{metadata(x)}. Existing \code{mcols()} columns on
-an \code{AAStringSet} input are preserved. To use embeddings from another
-model, build the same object: \code{x <- Biostrings::AAStringSet(seqs)} then
-\code{S4Vectors::mcols(x)$embedding <- Z} (if \code{Z} has rownames, they are
-validated and aligned against \code{names(x)}).
+For sequence or FASTA inputs, an \code{AAStringSet} named by accession,
+with one unit-norm embedding row per protein in \code{mcols(x)$embedding} and
+model provenance in \code{metadata(x)} (preserving existing \code{mcols()}). For a
+\code{SummarizedExperiment} input, the updated \code{SummarizedExperiment} with
+unit-norm embeddings stored in \code{rowData(seqs)$embedding} and provenance
+stored in \code{metadata(seqs)$embedome}, ready for direct use in
+\code{\link[=sample_mmd]{sample_mmd()}}, \code{\link[=protein_similarity]{protein_similarity()}}, \code{\link[=plot_embedding_qc]{plot_embedding_qc()}},
+\code{\link[=plot_tsne]{plot_tsne()}}, and \code{\link[=bin_glom]{bin_glom()}}.
 }
 \description{
 Computes protein representations in a version-pinned Python environment,

@@ -256,7 +256,9 @@ cpp_sw_hauser <- function(
 #' Potts Model (CPM) while sparse bridges between paralogous subfamilies are
 #' down-weighted.
 #'
-#' @param x Proteins with embeddings from [embed_proteins()].
+#' @param x Proteins with embeddings from [embed_proteins()]: either an
+#'   `AAStringSet` (`mcols(x)$embedding`) or a `SummarizedExperiment`
+#'   (`rowData(x)$embedding` plus amino-acid sequences in `rowData(x)`).
 #' @param min_sim Minimum cosine similarity in `[0, 1]` for a candidate edge
 #'   (default `0.5`, TM-score's same-fold threshold).
 #' @param min_bitscore Minimum composition-adjusted local alignment score on the
@@ -325,16 +327,21 @@ protein_similarity <- function(
     Z <- .embeddings(x)
     n_all <- nrow(Z)
     ids_all <- rownames(Z)
-    if (identical(S4Vectors::metadata(x)$head, "esm2")) {
+    meta <- .embed_metadata(x)
+    if (identical(meta$head, "esm2")) {
         warning(
             "`x` holds uncalibrated ESM-2 embeddings (`model = \"",
-            S4Vectors::metadata(x)$model, "\"`), where `min_sim = 0.5` does ",
+            meta$model, "\"`), where `min_sim = 0.5` does ",
             "not screen protein folds. Use `model = \"tmvec2\"` for ",
             "protein_similarity() and bin_proteins().",
             call. = FALSE
         )
     }
-    seqs <- .check_sequences(x)[ids_all]
+    seqs <- if (inherits(x, "SummarizedExperiment")) {
+        .extract_se_sequences(x)[ids_all]
+    } else {
+        .check_sequences(x)[ids_all]
+    }
     lens <- nchar(seqs)
     elig <- which(lens >= .k_min_fold_length)
     if (length(elig) < 2L) {
