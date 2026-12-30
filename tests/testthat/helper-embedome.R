@@ -1,8 +1,8 @@
 # An embed_proteins()-shaped object from an embedding matrix. One shared
-# sequence by default, so the E-value gate passes every pair.
+# >= 30-aa sequence by default, so fold-length and bitscore gates pass every pair.
 as_proteins <- function(Z, seqs = NULL) {
     if (is.null(seqs)) {
-        seqs <- rep("MKTAYIAKQRQISFVKSHFSRQ", nrow(Z))
+        seqs <- rep("MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ", nrow(Z))
         names(seqs) <- rownames(Z)
     }
     x <- Biostrings::AAStringSet(seqs)

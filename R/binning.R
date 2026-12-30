@@ -1,5 +1,8 @@
+.k_min_fold_length <- 30L
+.k_max_hauser_cell <- 12.75 # Exact supremum of BLOSUM62 + Hauser bias (102/8)
+
 .check_whole_number <- function(x, arg, min = 1L) {
-    if (!is.numeric(x) || length(x) != 1L || !is.finite(x) ||
+    if (!BiocBaseUtils::isScalarNumber(x) ||
         x < min || x != floor(x) || x > .Machine$integer.max) {
         stop(
             "`", arg, "` must be a whole number greater than or equal to ",
@@ -9,26 +12,83 @@
 }
 
 .check_unit_interval <- function(x, arg) {
-    if (!is.numeric(x) || length(x) != 1L || !is.finite(x) ||
-        x < 0 || x > 1) {
+    if (!BiocBaseUtils::isScalarNumber(x) || x < 0 || x > 1) {
         stop("`", arg, "` must be a single number in [0, 1].", call. = FALSE)
     }
 }
 
-# Candidate upper-triangular pairs (i < j) passing `min_sim` (and strictly
-# positive cosine) and `min_length_ratio`, scanned in upper-triangular blocks.
-.candidate_pairs <- function(Z, lens, min_sim, min_length_ratio) {
-    n <- nrow(Z)
-    if (n < 2L) {
-        return(list(i = integer(), j = integer(), s = numeric()))
+.bits_to_raw_score <- function(bits) {
+    (bits * log(2) + log(0.041)) / 0.267
+}
+
+.raw_score_to_bits <- function(score) {
+    (0.267 * score - log(0.041)) / log(2)
+}
+
+# Exact, lossless sequence-length feasibility pre-filter derived strictly from
+# `(min_bitscore, min_coverage)`:
+# - When `do_align` (`min_bitscore > 0`): bounds the maximum achievable
+#   Hauser-adjusted score over `l_short` residue pairs (`<= 12.75` per cell)
+#   minus any mandatory affine deletion `11 + (s_min - l_short)` required on the
+#   longer sequence to reach `span / l_long >= min_coverage`.
+# - When `!do_align` (`min_bitscore <= 0`): enforces `l_short / l_long >=
+#   min_coverage` when `min_coverage > 0`.
+.length_compatible <- function(lp, lq, do_align, min_raw, min_coverage) {
+    l_short <- pmin(lp, lq)
+    l_long <- pmax(lp, lq)
+    if (!do_align) {
+        if (min_coverage <= 0) return(rep(TRUE, length(l_short)))
+        return(l_short / l_long >= min_coverage)
     }
-    ii <- jj <- ss <- list()
+    s_min <- if (min_coverage > 0) {
+        sm <- floor(min_coverage * l_long)
+        sm + (sm / l_long < min_coverage)
+    } else {
+        0
+    }
+    gap_pen <- ifelse(s_min > l_short, 11 + s_min - l_short, 0)
+    (.k_max_hauser_cell * l_short - gap_pen + 1e-9) >= min_raw
+}
+
+.refine_near_one <- function(Z, r_glob, c_glob, min_sim) {
+    sq_diff <- -2 * .exact_half_sqdist(Z, Z, r_glob, c_glob)
+    s_val <- ifelse(sq_diff == 0, 1, pmin(pmax(1 - 0.5 * sq_diff, 0), 1))
+    ok <- if (min_sim >= 1) sq_diff == 0 else s_val >= min_sim
+    list(i = r_glob[ok], j = c_glob[ok], s = s_val[ok])
+}
+
+# Scans upper-triangular blocks for pairs (i < j) passing `min_sim` (with
+# strictly positive cosine) and `.length_compatible()`, streaming bounded
+# 1,000,000-pair batches through `align_fn` when supplied so unverified O(n^2)
+# candidate lists never accumulate in memory.
+.candidate_pairs <- function(
+    Z, lens, min_sim, do_align = FALSE, min_raw = -1, min_coverage = 0.5,
+    align_fn = NULL
+) {
+    n <- nrow(Z)
+    if (n < 2L) return(list(i = integer(), j = integer(), s = numeric()))
+    buf_i <- buf_j <- buf_s <- out_i <- out_j <- out_s <- list()
+    buf_n <- 0L
+    out_k <- 0L
+    flush_buf <- function() {
+        if (!buf_n) return()
+        ci <- unlist(buf_i, use.names = FALSE)
+        cj <- unlist(buf_j, use.names = FALSE)
+        cs <- unlist(buf_s, use.names = FALSE)
+        buf_i <<- buf_j <<- buf_s <<- list()
+        buf_n <<- 0L
+        kp <- if (is.null(align_fn)) rep(TRUE, length(ci)) else align_fn(ci, cj)
+        if (any(kp)) {
+            out_k <<- out_k + 1L
+            out_i[[out_k]] <<- ci[kp]
+            out_j[[out_k]] <<- cj[kp]
+            out_s[[out_k]] <<- cs[kp]
+        }
+    }
     block <- .block_width(n)
-    starts <- seq(1L, n - 1L, by = block)
     near_one <- min_sim > 1 - 1e-12
     floor_sim <- if (near_one) min_sim - 1e-12 else min_sim
-    for (b in seq_along(starts)) {
-        start <- starts[[b]]
+    for (start in seq(1L, n - 1L, by = block)) {
         rows <- start:min(n - 1L, start + block - 1L)
         cols <- (start + 1L):n
         S_blk <- pmin(pmax(
@@ -36,94 +96,54 @@
         ), 1)
         rc <- which(S_blk > 0 & S_blk >= floor_sim, arr.ind = TRUE)
         if (!nrow(rc)) next
-        r_glob <- rows[rc[, 1L]]
-        c_glob <- cols[rc[, 2L]]
-        up <- r_glob < c_glob
+        r_g <- rows[rc[, 1L]]
+        c_g <- cols[rc[, 2L]]
+        up <- r_g < c_g
         if (!any(up)) next
-        r_glob <- r_glob[up]
-        c_glob <- c_glob[up]
-        s_val <- S_blk[cbind(rc[up, 1L], rc[up, 2L])]
+        r_g <- r_g[up]
+        c_g <- c_g[up]
+        s_v <- S_blk[cbind(rc[up, 1L], rc[up, 2L])]
         if (near_one) {
-            sq_diff <- rowSums(
-                (Z[r_glob, , drop = FALSE] - Z[c_glob, , drop = FALSE])^2
-            )
-            s_val <- ifelse(
-                sq_diff == 0, 1, pmin(pmax(1 - 0.5 * sq_diff, 0), 1)
-            )
-            ok_sim <- if (min_sim >= 1) sq_diff == 0 else s_val >= min_sim
-            r_glob <- r_glob[ok_sim]
-            c_glob <- c_glob[ok_sim]
-            s_val <- s_val[ok_sim]
-            if (!length(r_glob)) next
+            ref <- .refine_near_one(Z, r_g, c_g, min_sim)
+            r_g <- ref$i; c_g <- ref$j; s_v <- ref$s
+            if (!length(r_g)) next
         }
-        if (min_length_ratio > 0) {
-            lr <- pmin(lens[r_glob], lens[c_glob]) /
-                pmax(lens[r_glob], lens[c_glob])
-            ok <- lr >= min_length_ratio
-            r_glob <- r_glob[ok]
-            c_glob <- c_glob[ok]
-            s_val <- s_val[ok]
-        }
-        if (length(r_glob)) {
-            ii[[b]] <- r_glob
-            jj[[b]] <- c_glob
-            ss[[b]] <- s_val
+        ok <- .length_compatible(
+            lens[r_g], lens[c_g], do_align, min_raw, min_coverage
+        )
+        if (any(ok)) {
+            slot <- length(buf_i) + 1L
+            buf_i[[slot]] <- r_g[ok]
+            buf_j[[slot]] <- c_g[ok]
+            buf_s[[slot]] <- s_v[ok]
+            buf_n <- buf_n + sum(ok)
+            if (!is.null(align_fn) && buf_n >= 1000000L) flush_buf()
         }
     }
-    if (!length(ii)) {
-        return(list(i = integer(), j = integer(), s = numeric()))
-    }
+    flush_buf()
+    if (!out_k) return(list(i = integer(), j = integer(), s = numeric()))
     list(
-        i = unlist(ii, use.names = FALSE),
-        j = unlist(jj, use.names = FALSE),
-        s = unlist(ss, use.names = FALSE)
+        i = unlist(out_i, use.names = FALSE),
+        j = unlist(out_j, use.names = FALSE),
+        s = unlist(out_s, use.names = FALSE)
     )
 }
 
-# Reweights candidate edges (i < j, cosine `s`) by topological overlap
-# (Szymkiewicz-Simpson overlap of graph neighbourhoods, self included), over
-# all passing edges when `k_snn = Inf` or restricted to each protein's top
-# `k_snn` neighbours when `k_snn` is finite; `k_snn = NULL` keeps raw `s`.
-.snn_graph <- function(i, j, s, n, ids, k_snn) {
+# Reweights verified edges (i < j, cosine `s`) by full-neighbourhood
+# Szymkiewicz-Simpson topological overlap (self included):
+#   W_ij = s_ij * |N(i) \cap N(j)| / min(|N(i)|, |N(j)|).
+.tom_graph <- function(i, j, s, n, ids) {
     if (!length(i)) {
         return(Matrix::sparseMatrix(
             i = seq_len(n), j = seq_len(n), x = rep(1, n),
             dims = c(n, n), dimnames = list(ids, ids), symmetric = TRUE
         ))
     }
-    if (is.null(k_snn)) {
-        S <- Matrix::sparseMatrix(
-            i = i, j = j, x = s, dims = c(n, n),
-            dimnames = list(ids, ids), symmetric = TRUE
-        )
-        diag(S) <- 1
-        return(S)
-    }
-    u <- c(i, j)
-    v <- c(j, i)
-    if (is.finite(k_snn)) {
-        w_uv <- c(s, s)
-        by_u <- split(seq_along(u), u)
-        keep <- unlist(lapply(by_u, function(idx) {
-            if (length(idx) <= k_snn) return(idx)
-            ord <- order(-w_uv[idx], ids[v[idx]], method = "radix")
-            idx[ord[seq_len(k_snn)]]
-        }), use.names = FALSE)
-        N_mat <- Matrix::sparseMatrix(
-            i = c(u[keep], seq_len(n)), j = c(v[keep], seq_len(n)),
-            x = 1, dims = c(n, n)
-        )
-        in_union <- (N_mat[cbind(i, j)] + N_mat[cbind(j, i)]) > 0
-    } else {
-        N_mat <- Matrix::sparseMatrix(
-            i = c(u, seq_len(n)), j = c(v, seq_len(n)),
-            x = 1, dims = c(n, n)
-        )
-        in_union <- 1
-    }
+    N_mat <- Matrix::sparseMatrix(
+        i = c(i, j, seq_len(n)), j = c(j, i, seq_len(n)),
+        x = 1, dims = c(n, n)
+    )
     deg <- Matrix::rowSums(N_mat)
-    # Blocked two-hop intersection so large hubs never materialise an n x n
-    # intermediate matrix.
     inter <- numeric(length(i))
     block <- .block_width(n)
     for (start in seq(1L, n, by = block)) {
@@ -134,7 +154,7 @@
         inter[e] <- blk[cbind(i[e] - start + 1L, j[e])]
     }
     tom <- inter / pmax(pmin(deg[i], deg[j]), 1)
-    w <- pmin(tom * s * in_union, 1)
+    w <- pmin(tom * s, 1)
     ok <- w > 0
     S <- Matrix::sparseMatrix(
         i = i[ok], j = j[ok], x = w[ok], dims = c(n, n),
@@ -144,138 +164,123 @@
     S
 }
 
-# Exact local-alignment filtering (`max_evalue` and `min_coverage`) for `cand`.
-# When `k_snn` is finite, `.snn_graph()` depends only on each protein's first
-# `k_snn` passing edges in descending cosine order, so candidates are aligned
-# progressively in doubling per-protein windows until every protein finds
-# `k_snn` verified neighbours or exhausts its candidates -- giving the
-# identical graph without aligning lower-ranked superfamily pairs.
-.filter_candidates_evalue <- function(
-    cand, seqs, max_evalue, min_coverage, k_snn, BPPARAM, progress = FALSE
+# Single-call convenience wrapper over the production HauserCatalog path.
+cpp_sw_hauser <- function(
+    seqs, ii, jj, min_score, use_comp, compute_coverage = TRUE
 ) {
-    m <- length(cand$i)
-    aa <- Biostrings::AAStringSet(chartr("UO", "XX", seqs))
-    if (is.null(k_snn) || !is.finite(k_snn)) {
-        keep <- .alignment_pass(
-            cbind(cand$i, cand$j), aa, max_evalue, min_coverage, BPPARAM,
-            progress = progress
-        )
-        return(list(i = cand$i[keep], j = cand$j[keep], s = cand$s[keep]))
+    cat_xp <- cpp_make_hauser_catalog(seqs, use_comp, 1L)
+    cpp_sw_hauser_catalog(cat_xp, ii, jj, min_score, compute_coverage, 1L)
+}
+
+.align_pairs_hauser <- function(
+    ij, seqs, min_bitscore, BPPARAM, progress = FALSE, use_comp = TRUE,
+    catalog = NULL, compute_coverage = TRUE
+) {
+    if (!nrow(ij)) return(list(bits = numeric(), coverage = numeric()))
+    if (progress) {
+        message("Aligning ", nrow(ij), " candidate protein pairs.")
     }
-    k_snn <- min(k_snn, length(seqs) - 1L)
-    u <- c(cand$i, cand$j)
-    v <- c(cand$j, cand$i)
-    ids <- names(seqs)
-    w_uv <- c(cand$s, cand$s)
-    by_u <- lapply(split(seq_along(u), u), function(idx) {
-        edges <- idx[order(-w_uv[idx], ids[v[idx]], method = "radix")]
-        ((edges - 1L) %% m) + 1L
-    })
-    tested <- passed <- rep(FALSE, m)
-    cursor <- integer(length(by_u))
-    step <- as.integer(min(max(2 * as.numeric(k_snn), 16), m))
-    repeat {
-        need <- vapply(seq_along(by_u), function(p) {
-            edges <- by_u[[p]]
-            if (cursor[p] >= length(edges)) return(FALSE)
-            sum(passed[edges[seq_len(cursor[p])]]) < k_snn
-        }, logical(1))
-        if (!any(need)) break
-        hi <- pmin(lengths(by_u)[need], cursor[need] + step)
-        batch_e <- unlist(Map(function(edges, lo, h) {
-            sub <- edges[(lo + 1L):h]
-            sub[!tested[sub]]
-        }, by_u[need], cursor[need], hi), use.names = FALSE)
-        cursor[need] <- hi
-        batch_e <- sort(unique(batch_e))
-        if (length(batch_e)) {
-            tested[batch_e] <- TRUE
-            passed[batch_e] <- .alignment_pass(
-                cbind(cand$i[batch_e], cand$j[batch_e]), aa,
-                max_evalue, min_coverage, BPPARAM, progress = progress
-            )
-        }
-        step <- as.integer(min(2 * as.numeric(step), m))
+    min_sc <- if (is.finite(min_bitscore) && min_bitscore > 0) {
+        .bits_to_raw_score(min_bitscore)
+    } else {
+        -1
     }
-    list(i = cand$i[passed], j = cand$j[passed], s = cand$s[passed])
+    n_threads <- max(1L, as.integer(BiocParallel::bpnworkers(BPPARAM)))
+    if (is.null(catalog)) {
+        catalog <- cpp_make_hauser_catalog(seqs, use_comp, n_threads)
+    }
+    out <- cpp_sw_hauser_catalog(
+        catalog, ij[, 1L], ij[, 2L], min_sc, isTRUE(compute_coverage),
+        n_threads
+    )
+    list(bits = .raw_score_to_bits(out$score), coverage = out$coverage)
+}
+
+.alignment_pass <- function(
+    ij, seqs, min_bitscore, min_coverage, BPPARAM, progress = FALSE,
+    catalog = NULL
+) {
+    if (!nrow(ij)) return(logical())
+    need_cov <- min_coverage > 0
+    aln <- .align_pairs_hauser(
+        ij, seqs, min_bitscore, BPPARAM, progress = progress, use_comp = TRUE,
+        catalog = catalog, compute_coverage = need_cov
+    )
+    if (!need_cov) {
+        aln$bits >= min_bitscore
+    } else {
+        (aln$bits >= min_bitscore) & (aln$coverage >= min_coverage)
+    }
 }
 
 #' Protein similarity graph from embeddings
 #'
 #' Builds the sparse symmetric similarity graph that [bin_proteins()] clusters,
-#' combining representation-space fold screening, sequence length compatibility,
-#' optional local-alignment E-value and coverage verification, and topological
-#' overlap weighting.
+#' governed by three orthogonal biological gates — structural fold similarity
+#' (`min_sim`), composition-adjusted local-alignment homology (`min_bitscore`),
+#' and bidirectional domain coverage (`min_coverage`) — followed by
+#' full-neighbourhood topological overlap weighting.
 #'
-#' Candidate protein pairs must have positive embedding cosine similarity (for
-#' TM-Vec embeddings, the predicted TM-score) of at least `min_sim` (default
-#' `0.5`, the conventional same-fold boundary) and a shorter-to-longer sequence
-#' length ratio of at least `min_length_ratio` (default `0.5`). On typical
-#' metaproteomes `min_sim = 0.5` eliminates ~95% of all pairs in a fast blocked
-#' matrix product before any sequence alignment runs.
+#' Sequences shorter than `30` residues (outside the physical tertiary-fold
+#' domain where TM-score \eqn{d_0(L)} normalisation is defined) skip candidate
+#' scanning and alignment and remain isolated singletons (diagonal `1`). Among
+#' proteins of length `>= 30`, candidate pairs must have positive embedding
+#' cosine similarity (for TM-Vec 2 embeddings, the predicted TM-score) of at
+#' least `min_sim` (default `0.5`, the conventional same-fold boundary) and pass
+#' an exact, lossless affine-gap length feasibility bound derived from
+#' `(min_bitscore, min_coverage)`.
 #'
-#' When `max_evalue` is finite (default `0.01`), surviving candidate pairs are
-#' aligned locally (BLOSUM62, gap opening 11, extension 1, via
-#' [pwalign::pairwiseAlignment()]) and dropped unless the alignment E-value is
-#' at most `max_evalue` and the bidirectional sequence coverage (the smaller of
-#' the two aligned residue spans divided by their full protein lengths) is at
-#' least `min_coverage` (default `0.25`). The E-value uses BLAST's search space
-#' for the shorter protein searched against all of `x`, from the
-#' Karlin-Altschul statistics of BLOSUM62 with these gaps (lambda 0.267, K
-#' 0.041) without length correction, composition-based statistics, or
-#' low-complexity masking. The threshold uses an approximate per-query E-value
-#' scaled by catalog size; it does not control the error rate across the graph.
-#' Requiring `min_coverage = 0.25` reduces the risk of short promiscuous modules
-#' (such as cell-wall anchoring or repeat domains shared between otherwise
-#' unrelated multi-domain proteins) bridging distinct protein families, while
-#' accommodating local alignment end-clipping in remote homologs. Set
-#' `max_evalue = Inf` (for example with `min_sim = 0.65` and `k_snn = 20L`) for
-#' an alignment-free structural graph.
+#' When `min_bitscore > 0` (default `26`), candidate pairs are aligned locally
+#' in streaming batches by 16-lane SIMD-accelerated Gotoh Smith-Waterman
+#' (BLOSUM62, gap opening `11`, extension `1`) with symmetric Hauser-inspired
+#' 41-residue sliding-window local amino-acid compositional bias correction
+#' against Robinson-Robinson background frequencies, suppressing spurious
+#' coiled-coil, transmembrane, and low-complexity bridges without hard sequence
+#' masking. Adjusted alignment scores are mapped onto the conventional BLOSUM62
+#' 11/1 bit scale (`(0.267 * score - log(0.041)) / log(2)`), providing a
+#' catalog-size-invariant homology score gate rather than a formal
+#' Karlin-Altschul E-value or graph-wide FDR guarantee. Pairs must reach
+#' `min_bitscore` and bidirectional alignment-span coverage
+#' `min(span_i / len_i, span_j / len_j) >= min_coverage` (default `0.5`). Set
+#' `min_bitscore <= 0` (e.g. `-Inf`) to skip sequence alignment and build an
+#' alignment-free structural graph (where `min_coverage > 0` bounds the
+#' shorter-to-longer sequence length ratio `len_short / len_long >=
+#' min_coverage`).
 #'
-#' Passing edges are weighted by topological overlap times embedding cosine
-#' similarity \eqn{s_{ij} = \langle z_i, z_j \rangle}:
-#' \deqn{W_{ij} = \mathrm{TOM}(i, j)\, s_{ij}, \qquad \mathrm{TOM}(i, j) = \frac{|N(i) \cap N(j)|}{\min(|N(i)|, |N(j)|)}}
-#' where \eqn{N(i)} is the verified graph neighbourhood of protein \eqn{i}
-#' (with \eqn{i \in N(i)}). By default (`k_snn = Inf`), \eqn{N(i)} spans all
-#' surviving edges of protein \eqn{i}, so large families retain full
-#' intra-family connectivity under [bin_proteins()]'s Constant Potts Model
-#' (CPM) while sparse bridges between paralogous subfamilies are down-weighted.
-#' Finite `k_snn` (e.g. `20L`) restricts \eqn{N(i)} to each protein's top
-#' `k_snn` verified cosine neighbours (aligning candidates progressively in
-#' decreasing cosine order) and keeps the symmetric union of directed
-#' top-`k_snn` edges, so undirected node degrees may exceed `k_snn`; note that
-#' capping node degrees splits families larger than `~k_snn / resolution` under
-#' CPM, so keep `k_snn = Inf` on large catalogs with conserved families.
-#' `k_snn = NULL` keeps unmodulated cosine weights \eqn{s_{ij}}.
+#' Surviving edges are weighted by Szymkiewicz-Simpson topological overlap times
+#' cosine similarity over each protein's full verified neighbourhood
+#' \eqn{N(i)} (self included):
+#' \deqn{W_{ij} = \mathrm{TOM}(i, j)\, s_{ij}, \qquad
+#'   \mathrm{TOM}(i, j) = \frac{|N(i) \cap N(j)|}{\min(|N(i)|, |N(j)|)}}
+#' so large conserved families remain intact under [bin_proteins()]'s Constant
+#' Potts Model (CPM) while sparse bridges between paralogous subfamilies are
+#' down-weighted.
 #'
 #' @param x Proteins with embeddings from [embed_proteins()].
 #' @param min_sim Minimum cosine similarity in `[0, 1]` for a candidate edge
 #'   (default `0.5`, TM-score's same-fold threshold).
-#' @param min_length_ratio Minimum shorter-to-longer sequence length ratio in
-#'   `[0, 1]` for a candidate edge (default `0.5`).
-#' @param max_evalue Largest alignment E-value kept (default `0.01`); `Inf`
-#'   skips sequence alignment and builds an alignment-free graph.
-#' @param min_coverage Minimum bidirectional local-alignment coverage
-#'   `min(span_i / len_i, span_j / len_j)` in `[0, 1]` for a verified edge
-#'   (default `0.25`; `0` disables coverage filtering). Ignored when
-#'   `max_evalue = Inf`.
-#' @param k_snn Neighbourhood cap for topological-overlap weighting: `Inf`
-#'   (default) uses all surviving edges of each protein, a positive integer
-#'   (e.g. `20L`) restricts to top `k_snn` cosine neighbours, and `NULL` keeps
-#'   unmodulated cosine weights.
-#' @param BPPARAM A `BiocParallelParam` instance for parallelising sequence
-#'   alignments (default `BiocParallel::SerialParam()`). For multi-core runs,
-#'   pass `BiocParallel::MulticoreParam(4)` on macOS/Linux or
-#'   `BiocParallel::SnowParam(4)` on Windows.
-#' @param progress Show a progress bar over the alignments (default: in
-#'   interactive sessions only, so knitr output stays clean). Overrides
-#'   `BPPARAM`'s progressbar setting when supplied or when using the default
-#'   `BPPARAM`.
+#' @param min_bitscore Minimum composition-adjusted local alignment score on the
+#'   BLOSUM62 11/1 bit scale (default `26`); values `<= 0` (such as `0` or
+#'   `-Inf`) skip sequence alignment and build an alignment-free graph.
+#' @param min_coverage Minimum bidirectional alignment-span coverage
+#'   `min(span_i / len_i, span_j / len_j)` in `[0, 1]` (default `0.5`; `0`
+#'   disables coverage filtering). When `min_bitscore <= 0`, enforces
+#'   `min(len_i, len_j) / max(len_i, len_j) >= min_coverage`.
+#' @param BPPARAM A `BiocParallelParam` instance controlling C++ alignment
+#'   worker threads via `BiocParallel::bpnworkers(BPPARAM)` (default
+#'   `BiocParallel::SerialParam()`). Pass e.g. `BiocParallel::MulticoreParam(4)`
+#'   or `BiocParallel::SnowParam(4)` for multi-threaded shared-memory alignment.
+#' @param progress Show progress messages over alignment batches (default: in
+#'   interactive sessions only, so knitr output stays clean).
 #' @return Sparse symmetric numeric matrix (`dsCMatrix`) of similarities in
 #'   `[0, 1]`, with 1 on the diagonal and 0 for pairs without an edge.
-#' @references Karlin S, Altschul SF (1990). Methods for assessing the
-#'   statistical significance of molecular sequence features by using general
-#'   scoring schemes. PNAS 87, 2264-2268. \doi{10.1073/pnas.87.6.2264}.
+#' @references Hauser M, Steinegger M, Soding J (2016). MMseqs software suite
+#'   for fast and deep clustering and searching of large protein sequence sets.
+#'   Bioinformatics 32(9), 1323-1330. \doi{10.1093/bioinformatics/btw006}.
+#'
+#'   Karlin S, Altschul SF (1990). Methods for assessing the statistical
+#'   significance of molecular sequence features by using general scoring
+#'   schemes. PNAS 87, 2264-2268. \doi{10.1073/pnas.87.6.2264}.
 #'
 #'   Ravasz E, Somera AL, Mongru DA, Oltvai ZN, Barabasi AL (2002).
 #'   Hierarchical organization of modularity in metabolic networks. Science
@@ -286,21 +291,27 @@
 #'   \doi{10.1016/0022-2836(81)90087-5}.
 #' @examples
 #' x <- Biostrings::AAStringSet(c(
-#'     p1 = "MKTAYIAKQRQISFVKSHFSRQ", p2 = "MKTAYIAKQRQISFVKSHFSRA",
+#'     p1 = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+#'     p2 = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVE",
 #'     p3 = "MKVLAA"
 #' ))
 #' S4Vectors::mcols(x)$embedding <- rbind(c(1, 0), c(0.9, 0.1), c(0, 1))
-#' protein_similarity(x, max_evalue = Inf)
+#' protein_similarity(x, min_bitscore = -Inf)
 #' protein_similarity(x)
 #' @export
 protein_similarity <- function(
-    x, min_sim = 0.5, min_length_ratio = 0.5, max_evalue = 0.01,
-    min_coverage = 0.25, k_snn = Inf, BPPARAM = BiocParallel::SerialParam(),
-    progress = interactive()
+    x, min_sim = 0.5, min_bitscore = 26, min_coverage = 0.5,
+    BPPARAM = BiocParallel::SerialParam(), progress = interactive()
 ) {
     .check_unit_interval(min_sim, "min_sim")
-    .check_unit_interval(min_length_ratio, "min_length_ratio")
     .check_unit_interval(min_coverage, "min_coverage")
+    if (!is.numeric(min_bitscore) || length(min_bitscore) != 1L ||
+        is.na(min_bitscore) || identical(min_bitscore, Inf)) {
+        stop(
+            "`min_bitscore` must be a single finite number or <= 0 / -Inf ",
+            "to skip sequence alignment.", call. = FALSE
+        )
+    }
     if (!methods::is(BPPARAM, "BiocParallelParam")) {
         stop(
             "`BPPARAM` must be a BiocParallelParam object (e.g. ",
@@ -308,22 +319,12 @@ protein_similarity <- function(
             call. = FALSE
         )
     }
-    if (!is.null(k_snn) && !(is.numeric(k_snn) && length(k_snn) == 1L &&
-        is.infinite(k_snn) && k_snn > 0)) {
-        .check_whole_number(k_snn, "k_snn")
-        k_snn <- as.integer(k_snn)
-    }
-    stopifnot(
-        is.numeric(max_evalue), length(max_evalue) == 1L,
-        !is.na(max_evalue), max_evalue > 0,
-        isTRUE(progress) || isFALSE(progress)
-    )
-    if (missing(BPPARAM) || !missing(progress)) {
-        old_bp_pb <- BiocParallel::bpprogressbar(BPPARAM)
-        on.exit(BiocParallel::bpprogressbar(BPPARAM) <- old_bp_pb, add = TRUE)
-        BiocParallel::bpprogressbar(BPPARAM) <- progress
+    if (!BiocBaseUtils::isTRUEorFALSE(progress)) {
+        stop("`progress` must be TRUE or FALSE.", call. = FALSE)
     }
     Z <- .embeddings(x)
+    n_all <- nrow(Z)
+    ids_all <- rownames(Z)
     if (identical(S4Vectors::metadata(x)$head, "esm2")) {
         warning(
             "`x` holds uncalibrated ESM-2 embeddings (`model = \"",
@@ -333,91 +334,31 @@ protein_similarity <- function(
             call. = FALSE
         )
     }
-    seqs <- .check_sequences(x)[rownames(Z)]
-    cand <- .candidate_pairs(Z, nchar(seqs), min_sim, min_length_ratio)
-    if (length(cand$i) && is.finite(max_evalue)) {
-        cand <- .filter_candidates_evalue(
-            cand, seqs, max_evalue, min_coverage, k_snn, BPPARAM,
-            progress = progress
-        )
+    seqs <- .check_sequences(x)[ids_all]
+    lens <- nchar(seqs)
+    elig <- which(lens >= .k_min_fold_length)
+    if (length(elig) < 2L) {
+        return(.tom_graph(integer(), integer(), numeric(), n_all, ids_all))
     }
-    .snn_graph(cand$i, cand$j, cand$s, nrow(Z), rownames(Z), k_snn)
-}
-
-.pair_chunks <- function(ij, BPPARAM) {
-    m <- nrow(ij)
-    nw <- max(1, as.numeric(BiocParallel::bpnworkers(BPPARAM)))
-    n_chunks <- as.integer(min(m, max(100, 4 * nw, ceiling(m / 50000))))
-    cuts <- as.integer(floor(seq(0, m, length.out = n_chunks + 1L)))
-    lapply(seq_len(n_chunks), function(b) {
-        ij[(cuts[b] + 1L):cuts[b + 1L], , drop = FALSE]
-    })
-}
-
-.alignment_pass <- function(
-    ij, seqs, max_evalue, min_coverage, BPPARAM, progress = FALSE
-) {
-    if (!nrow(ij)) return(logical())
-    if (progress) {
-        message("Aligning ", nrow(ij), " protein pairs for their E-values.")
+    do_align <- min_bitscore > 0
+    min_raw <- if (do_align) .bits_to_raw_score(min_bitscore) else -1
+    n_threads <- max(1L, as.integer(BiocParallel::bpnworkers(BPPARAM)))
+    raw_e <- if (do_align) unname(seqs[elig])
+    cat_e <- if (do_align) cpp_make_hauser_catalog(raw_e, TRUE, n_threads)
+    align_cb <- if (do_align) {
+        function(ci, cj) {
+            .alignment_pass(
+                cbind(ci, cj), raw_e, min_bitscore, min_coverage, BPPARAM,
+                progress = progress, catalog = cat_e
+            )
+        }
     }
-    pairs <- .pair_chunks(ij, BPPARAM)
-    unlist(
-        BiocParallel::bplapply(
-            pairs, .verify_pair_chunk, seqs = seqs,
-            max_evalue = max_evalue, min_coverage = min_coverage,
-            BPPARAM = BPPARAM
-        ),
-        use.names = FALSE
+    cand <- .candidate_pairs(
+        Z[elig, , drop = FALSE], lens[elig], min_sim,
+        do_align = do_align, min_raw = min_raw, min_coverage = min_coverage,
+        align_fn = align_cb
     )
-}
-
-# BLAST E-values from raw BLOSUM62 gap 11/1 local alignment scores (lambda
-# 0.267, K 0.041) for the shorter protein searched against all of `seqs`.
-.scores_to_evalues <- function(score, p, s, total_res) {
-    bits <- (0.267 * score - log(0.041)) / log(2)
-    # as.numeric: in integers, length x total residues overflows past 2^31
-    # (about 4,500 proteins of 1,000 residues) and gives NA, which the gate
-    # would let through as an edge
-    as.numeric(pmin(Biostrings::width(p), Biostrings::width(s))) *
-        total_res * 2^-bits
-}
-
-# Single-pass local BLOSUM62 verification when `min_coverage > 0` (deriving both
-# E-value and bidirectional residue coverage from one alignment), or score-only
-# verification when `min_coverage == 0`.
-.verify_pair_chunk <- function(ij, seqs, max_evalue, min_coverage) {
-    if (min_coverage <= 0) {
-        return(.evalue(ij, seqs) <= max_evalue)
-    }
-    p <- seqs[ij[, 1L]]
-    s <- seqs[ij[, 2L]]
-    aln <- pwalign::pairwiseAlignment(
-        p, s, substitutionMatrix = "BLOSUM62", type = "local",
-        gapOpening = 11, gapExtension = 1
-    )
-    total_res <- sum(as.numeric(Biostrings::width(seqs)))
-    e_ok <- .scores_to_evalues(pwalign::score(aln), p, s, total_res) <=
-        max_evalue
-    cov <- pmin(
-        Biostrings::width(pwalign::pattern(aln)) / Biostrings::width(p),
-        Biostrings::width(pwalign::subject(aln)) / Biostrings::width(s)
-    )
-    e_ok & (cov >= min_coverage)
-}
-
-# E-values of the local alignments of the protein pairs in `ij`, a two-column
-# matrix of indices into `seqs`: BLAST's E for the shorter protein searched
-# against all of `seqs`, from the BLOSUM62 gap 11/1 Karlin-Altschul lambda and
-# K of NCBI BLAST. Top level so workers are not sent the similarity matrix.
-.evalue <- function(ij, seqs) {
-    p <- seqs[ij[, 1L]]
-    s <- seqs[ij[, 2L]]
-    score <- pwalign::pairwiseAlignment(
-        p, s, substitutionMatrix = "BLOSUM62", type = "local",
-        gapOpening = 11, gapExtension = 1, scoreOnly = TRUE
-    )
-    .scores_to_evalues(score, p, s, sum(as.numeric(Biostrings::width(seqs))))
+    .tom_graph(elig[cand$i], elig[cand$j], cand$s, n_all, ids_all)
 }
 
 # A protein_similarity() result, or any symmetric named similarity matrix in
@@ -462,6 +403,22 @@ protein_similarity <- function(
     data.frame(i = ij[, 1L], j = ij[, 2L], x = S[ij])
 }
 
+.within_bin_medoids <- function(idx_by_c, leiden, edges, labels) {
+    within_sum <- numeric(length(labels))
+    intra <- leiden[edges$i] == leiden[edges$j]
+    if (any(intra)) {
+        add_i <- rowsum(edges$x[intra], edges$i[intra], reorder = FALSE)
+        within_sum[as.integer(rownames(add_i))] <-
+            within_sum[as.integer(rownames(add_i))] + as.numeric(add_i)
+        add_j <- rowsum(edges$x[intra], edges$j[intra], reorder = FALSE)
+        within_sum[as.integer(rownames(add_j))] <-
+            within_sum[as.integer(rownames(add_j))] + as.numeric(add_j)
+    }
+    vapply(idx_by_c, function(idx) {
+        labels[[idx[[which.max(within_sum[idx])]]]]
+    }, character(1))
+}
+
 #' Cluster proteins into structural bins
 #'
 #' Partitions the similarity graph from [protein_similarity()] with the Leiden
@@ -471,7 +428,8 @@ protein_similarity <- function(
 #'
 #' Under CPM with resolution \eqn{\gamma = \mathrm{resolution}}, Leiden
 #' heuristically maximises over partitions \eqn{\{C_k\}}:
-#' \deqn{\mathcal{H}_{\mathrm{CPM}} = \sum_{k} \left( \sum_{i < j \in C_k} S_{ij} - \gamma \binom{|C_k|}{2} \right)}
+#' \deqn{\mathcal{H}_{\mathrm{CPM}} = \sum_{k} \left(
+#'   \sum_{i < j \in C_k} S_{ij} - \gamma \binom{|C_k|}{2} \right)}
 #' Merging two groups increases \eqn{\mathcal{H}_{\mathrm{CPM}}} only when the
 #' mean similarity between them in `S`, counting pairs without an edge as `0`,
 #' exceeds `resolution`. Leiden guarantees connected communities, but the gate
@@ -484,7 +442,8 @@ protein_similarity <- function(
 #' @param S Protein similarity matrix from [protein_similarity()].
 #' @param resolution CPM resolution, greater than 0 (default 0.05). Higher
 #'   values give more, finer bins.
-#' @return A list:
+#' @return A list of class `"embedome_bins"` (with a compact console `print()`
+#'   method):
 #'   \describe{
 #'     \item{`clusters`}{Named list of member accessions per bin.}
 #'     \item{`membership`}{Bin of each protein, in the order of `S`.}
@@ -503,14 +462,17 @@ protein_similarity <- function(
 #' x <- simulate_cog$proteins
 #' set.seed(1)
 #' b <- bin_proteins(protein_similarity(x))
+#' b
 #' head(lengths(b$clusters))
 #' @export
 bin_proteins <- function(S, resolution = 0.05) {
     S <- .check_sim(S)
-    stopifnot(
-        is.numeric(resolution), length(resolution) == 1L,
-        is.finite(resolution), resolution > 0
-    )
+    if (!BiocBaseUtils::isScalarNumber(resolution) || resolution <= 0) {
+        stop(
+            "`resolution` must be a single positive finite number.",
+            call. = FALSE
+        )
+    }
     labels <- rownames(S)
     n <- length(labels)
     edges <- .similarity_edges(S)
@@ -531,32 +493,60 @@ bin_proteins <- function(S, resolution = 0.05) {
     membership <- stats::setNames(
         rep(names(clusters), lengths(clusters)), unlist(clusters)
     )[labels]
-    within_sum <- numeric(n)
-    intra <- leiden[edges$i] == leiden[edges$j]
-    if (any(intra)) {
-        add_i <- rowsum(edges$x[intra], edges$i[intra], reorder = FALSE)
-        within_sum[as.integer(rownames(add_i))] <-
-            within_sum[as.integer(rownames(add_i))] + as.numeric(add_i)
-        add_j <- rowsum(edges$x[intra], edges$j[intra], reorder = FALSE)
-        within_sum[as.integer(rownames(add_j))] <-
-            within_sum[as.integer(rownames(add_j))] + as.numeric(add_j)
-    }
-    reps <- stats::setNames(vapply(idx_by_c, function(idx) {
-        labels[[idx[[which.max(within_sum[idx])]]]]
-    }, character(1)), names(clusters))
-    list(
-        clusters = clusters,
-        membership = membership,
-        representatives = reps,
-        resolution = resolution,
-        graph = c(
-            proteins = as.integer(n),
-            edges = as.integer(nrow(edges)),
-            isolated = as.integer(sum(size == 1L)),
-            components = as.integer(length(size)),
-            largest_component = as.integer(max(size))
-        )
+    reps <- stats::setNames(
+        .within_bin_medoids(idx_by_c, leiden, edges, labels), names(clusters)
     )
+    structure(
+        list(
+            clusters = clusters,
+            membership = membership,
+            representatives = reps,
+            resolution = resolution,
+            graph = c(
+                proteins = as.integer(n),
+                edges = as.integer(nrow(edges)),
+                isolated = as.integer(sum(size == 1L)),
+                components = as.integer(length(size)),
+                largest_component = as.integer(max(size))
+            )
+        ),
+        class = "embedome_bins"
+    )
+}
+
+#' @rdname bin_proteins
+#' @param x An `"embedome_bins"` object returned by [bin_proteins()].
+#' @param ... Unused; included for S3 [base::print()] compatibility.
+#' @export
+print.embedome_bins <- function(x, ...) {
+    n_bins <- length(x$clusters)
+    sz <- lengths(x$clusters)
+    n_multi <- sum(sz > 1L)
+    g <- x$graph
+    cat(
+        sprintf(
+            "embedome_bins: %d bin%s (%d multi-protein, %d singleton)\n",
+            n_bins, if (n_bins == 1L) "" else "s", n_multi, n_bins - n_multi
+        ),
+        sprintf(
+            "  Catalog : %d protein%s, %d edge%s, %d component%s\n",
+            g[["proteins"]], if (g[["proteins"]] == 1L) "" else "s",
+            g[["edges"]], if (g[["edges"]] == 1L) "" else "s",
+            g[["components"]], if (g[["components"]] == 1L) "" else "s"
+        ),
+        sprintf("  Leiden  : CPM resolution = %g\n", x$resolution),
+        sep = ""
+    )
+    if (n_bins > 0L) {
+        top_k <- seq_len(min(5L, n_bins))
+        top_str <- paste(
+            sprintf("%s (%d)", names(sz)[top_k], sz[top_k]),
+            collapse = ", "
+        )
+        if (n_bins > 5L) top_str <- paste0(top_str, ", ...")
+        cat("  Top bins: ", top_str, "\n", sep = "")
+    }
+    invisible(x)
 }
 
 .validate_glom_counts <- function(counts, bins) {
@@ -595,12 +585,7 @@ bin_proteins <- function(S, resolution = 0.05) {
 }
 
 .bin_glom_se <- function(se, bins, assay.type = 1L) {
-    if (!requireNamespace("SummarizedExperiment", quietly = TRUE)) {
-        stop(
-            "Package `SummarizedExperiment` is required to pass a ",
-            "SummarizedExperiment object.", call. = FALSE
-        )
-    }
+    .need_pkg("SummarizedExperiment", "a SummarizedExperiment input")
     if (!is.character(bins$representatives)) {
         stop("`bins` must be a bin_proteins() result.", call. = FALSE)
     }
@@ -666,9 +651,13 @@ bin_proteins <- function(S, resolution = 0.05) {
 #'   storing `representative`, `n_proteins` (members present in `counts`), and
 #'   `bin_size` (total members in `bins`), ordered as in `bins`.
 #' @examples
-#' x <- Biostrings::AAStringSet(c(p1 = "MKVLAA", p2 = "MKVLAG", p3 = "WWPPGG"))
+#' x <- Biostrings::AAStringSet(c(
+#'     p1 = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+#'     p2 = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVE",
+#'     p3 = "WWPPGGCCWWPPGGCCWWPPGGCCWWPPGGCCW"
+#' ))
 #' S4Vectors::mcols(x)$embedding <- rbind(c(1, 0), c(0.95, 0.05), c(0, 1))
-#' b <- bin_proteins(protein_similarity(x, max_evalue = Inf))
+#' b <- bin_proteins(protein_similarity(x, min_bitscore = -Inf))
 #' counts <- rbind(s1 = c(p1 = 5, p2 = 3, p3 = 1), s2 = c(0, 2, 7))
 #' bin_glom(counts, b)
 #' @export
