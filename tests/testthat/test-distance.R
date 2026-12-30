@@ -381,4 +381,30 @@ test_that("1D embeddings, >4096 duplicate alias permutations, and extreme alpha/
     huge_counts <- counts * 1e305
     D_huge <- sample_mmd(huge_counts, x, alpha = 0.5)
     expect_equal(D_huge, sample_mmd(counts, x, alpha = 0.5))
+
+    # Symmetric dsCMatrix and unit-triangular dtCMatrix expand cleanly to dgCMatrix
+    x_two <- as_proteins(rbind(p1 = c(1, 0), p2 = c(0, 1)))
+    cc_sym <- Matrix::forceSymmetric(
+        Matrix::Matrix(
+            c(1, 2, 2, 4), 2L, 2L,
+            dimnames = list(c("p1", "p2"), c("p1", "p2")), sparse = TRUE
+        ),
+        uplo = "U"
+    )
+    expect_equal(
+        sample_mmd(cc_sym, x_two, alpha = 1, sigma = 1),
+        sample_mmd(as.matrix(cc_sym), x_two, alpha = 1, sigma = 1)
+    )
+    cc_utri <- methods::as(
+        Matrix::Matrix(
+            c(0, 0, 2, 0), 2L, 2L,
+            dimnames = list(c("s1", "s2"), c("p1", "p2")), sparse = TRUE
+        ),
+        "dtCMatrix"
+    )
+    cc_utri@diag <- "U"
+    expect_equal(
+        sample_mmd(cc_utri, x_two, alpha = 0.5, sigma = 1),
+        sample_mmd(as.matrix(cc_utri), x_two, alpha = 0.5, sigma = 1)
+    )
 })

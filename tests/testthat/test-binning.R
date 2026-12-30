@@ -525,6 +525,28 @@ test_that("bin_glom sums members and conserves totals", {
         as.matrix(bin_glom(lfq_triplet, out)), bin_glom(lfq_sp_dense, out)
     )
 
+    # Symmetric dsCMatrix and unit-triangular dtCMatrix with NAs match dense
+    bins2 <- bin_proteins(Matrix::Matrix(
+        1, 2L, 2L, dimnames = list(c("p1", "p2"), c("p1", "p2"))
+    ))
+    na_sym <- Matrix::forceSymmetric(
+        Matrix::Matrix(
+            NA_real_, 2L, 2L,
+            dimnames = list(c("p1", "p2"), c("p1", "p2")), sparse = TRUE
+        ),
+        uplo = "U"
+    )
+    expect_equal(as.matrix(bin_glom(na_sym, bins2)), bin_glom(as.matrix(na_sym), bins2))
+    na_utri <- methods::as(
+        Matrix::Matrix(
+            c(0, 0, NA_real_, 0), 2L, 2L,
+            dimnames = list(c("s1", "s2"), c("p1", "p2")), sparse = TRUE
+        ),
+        "dtCMatrix"
+    )
+    na_utri@diag <- "U"
+    expect_equal(as.matrix(bin_glom(na_utri, bins2)), bin_glom(as.matrix(na_utri), bins2))
+
     if (requireNamespace("SummarizedExperiment", quietly = TRUE)) {
         se <- SummarizedExperiment::SummarizedExperiment(
             assays = list(log_dummy = t(counts) - 5, counts = t(counts)),
