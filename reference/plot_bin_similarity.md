@@ -53,14 +53,16 @@ plot_bin_similarity(
 ## Value
 
 A ggplot object whose `data` holds each pair's `similarity` (`NA` where
-not an edge). Needs the `ggplot2` package.
+not an edge). Needs the `ggplot2` package (and `ggdendro` when
+`show_tree = TRUE`).
 
 ## Examples
 
 ``` r
 data(simulate_cog, package = "embedome")
 S <- protein_similarity(simulate_cog$proteins)
-if (requireNamespace("ggplot2", quietly = TRUE)) {
+if (requireNamespace("ggplot2", quietly = TRUE) &&
+    requireNamespace("ggdendro", quietly = TRUE)) {
     plot_bin_similarity(bin_proteins(S), "bin1", S)
 }
 ```

@@ -16,22 +16,25 @@ space for two independent tasks:
   embeddings (`alpha = 0.5` square-root weighting by default) and
   compares samples by maximum mean discrepancy (MMD) under a data-driven
   multi-scale Gaussian kernel — using either structure-calibrated
-  **TM-Vec 2 / TM-Vec** (`"tmvec2"` default over Lobster-24M, ~210 MB;
-  `"tmvec"` over ProtT5-XL, ~10.9 GB) or sequence-evolutionary **ESM-2**
-  (`"esm2-8m"`, `"esm2-150m"`, `"esm2-650m"`, a tree-free evolutionary
-  sample distance analogous to Generalized/Weighted UniFrac in
-  metaproteomics).
+  **TM-Vec 2** (`"tmvec2"` default over Lobster-24M, ~210 MB) or
+  sequence-evolutionary **Lobster** (`"lobster-24m"` reusing
+  `"tmvec2"`’s cached backbone with zero extra download, or
+  `"lobster-150m"`, a tree-free evolutionary sample distance analogous
+  to Generalized/Weighted UniFrac in metaproteomics).
 - **Grouping proteins
   ([`protein_similarity()`](https://yixuan39.github.io/embedome/reference/protein_similarity.md),
   [`bin_proteins()`](https://yixuan39.github.io/embedome/reference/bin_proteins.md),
   [`bin_glom()`](https://yixuan39.github.io/embedome/reference/bin_glom.md))**:
-  screens candidate pairs by predicted TM-score (`min_sim = 0.5`) and
-  length compatibility (`min_length_ratio = 0.5`), verifies
-  local-alignment significance and bidirectional coverage
-  (`max_evalue = 0.01`, `min_coverage = 0.25`), weights edges by
-  topological overlap times similarity, and partitions the sparse graph
-  with Leiden for bin-level `limma` differential abundance (`limma-voom`
-  on spectral counts; `limma-trend` on linear LFQ intensities).
+  screens candidate pairs by predicted TM-score (`min_sim = 0.5`),
+  verifies composition-adjusted local-alignment homology
+  (`min_bitscore = 26`) and bidirectional domain coverage
+  (`min_coverage = 0.5`) via 16-lane SIMD-accelerated Gotoh
+  Smith-Waterman, weights edges by full-neighbourhood topological
+  overlap times similarity, and partitions the sparse graph with Leiden
+  for bin-level `limma` differential abundance (`limma-voom` on spectral
+  counts; `limma-trend` on linear LFQ intensities). All workflows accept
+  either separate `AAStringSet` + matrix inputs or a single
+  `SummarizedExperiment`.
 
 ## Install
 
@@ -43,31 +46,27 @@ first call,
 provisions an isolated, version-pinned Python (`3.11.9`) environment
 automatically via `basilisk`.
 
-``` r
-
-if (!requireNamespace("BiocManager", quietly = TRUE))
-    install.packages("BiocManager")
-BiocManager::install("Yixuan39/embedome", dependencies = TRUE)
-```
+\
+`if`` ``(``!`[`requireNamespace`](https://rdrr.io/r/base/ns-load.html)`(``"BiocManager"``, quietly ``=`` ``TRUE``)``)`\
+`    `[`install.packages`](https://rdrr.io/r/utils/install.packages.html)`(``"BiocManager"``)`\
+`BiocManager``::`[`install`](https://rdrr.io/pkg/BiocManager/man/install.html)`(``"Yixuan39/embedome"``, dependencies ``=`` ``TRUE``)`
 
 ## Usage
 
-``` r
-
-library(embedome)
-proteins <- embed_proteins("proteins.fasta") # default model: "tmvec2"
-
-# 1. Sample-level distance
-D <- sample_mmd(counts, proteins)
-vegan::adonis2(D ~ group, data = samples)
-plot_pcoa(D, color = samples$group)
-
-# 2. Alignment-verified protein bins & abundance aggregation
-S <- protein_similarity(proteins)
-set.seed(1)
-bins <- bin_proteins(S)
-bin_counts <- bin_glom(counts, bins)
-```
+\
+[`library`](https://rdrr.io/r/base/library.html)`(`[`embedome`](https://yixuan39.github.io/embedome/)`)`\
+`proteins`` ``<-`` `[`embed_proteins`](https://yixuan39.github.io/embedome/reference/embed_proteins.md)`(``"proteins.fasta"``)`` ``# default model: "tmvec2"`\
+\
+`# 1. Sample-level distance`\
+`D`` ``<-`` `[`sample_mmd`](https://yixuan39.github.io/embedome/reference/sample_mmd.md)`(``counts``, ``proteins``)`\
+`vegan``::`[`adonis2`](https://rdrr.io/pkg/vegan/man/adonis.html)`(``D`` ``~`` ``group``, data ``=`` ``samples``)`\
+[`plot_pcoa`](https://yixuan39.github.io/embedome/reference/plot_pcoa.md)`(``D``, color ``=`` ``samples``$``group``)`\
+\
+`# 2. Alignment-verified protein bins & abundance aggregation`\
+`S`` ``<-`` `[`protein_similarity`](https://yixuan39.github.io/embedome/reference/protein_similarity.md)`(``proteins``)`\
+[`set.seed`](https://rdrr.io/r/base/Random.html)`(``1``)`\
+`bins`` ``<-`` `[`bin_proteins`](https://yixuan39.github.io/embedome/reference/bin_proteins.md)`(``S``)`\
+`bin_counts`` ``<-`` `[`bin_glom`](https://yixuan39.github.io/embedome/reference/bin_glom.md)`(``counts``, ``bins``)`
 
 ## License
 

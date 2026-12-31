@@ -21,8 +21,9 @@ plot_tsne(x, perplexity = NULL, color = NULL)
 
 - x:
 
-  Proteins with embeddings, from
-  [`embed_proteins()`](https://yixuan39.github.io/embedome/reference/embed_proteins.md).
+  Proteins with embeddings from
+  [`embed_proteins()`](https://yixuan39.github.io/embedome/reference/embed_proteins.md):
+  either an `AAStringSet` or a `SummarizedExperiment`.
 
 - perplexity:
 

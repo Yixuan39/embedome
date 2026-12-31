@@ -1,4 +1,4 @@
 # License
 
-    YEAR: 2026
-    COPYRIGHT HOLDER: Yixuan Yang
+YEAR: 2026\
+COPYRIGHT HOLDER: Yixuan Yang\

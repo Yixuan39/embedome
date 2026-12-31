@@ -16,22 +16,25 @@ space for two independent tasks:
   embeddings (`alpha = 0.5` square-root weighting by default) and
   compares samples by maximum mean discrepancy (MMD) under a data-driven
   multi-scale Gaussian kernel — using either structure-calibrated
-  **TM-Vec 2 / TM-Vec** (`"tmvec2"` default over Lobster-24M, ~210 MB;
-  `"tmvec"` over ProtT5-XL, ~10.9 GB) or sequence-evolutionary **ESM-2**
-  (`"esm2-8m"`, `"esm2-150m"`, `"esm2-650m"`, a tree-free evolutionary
-  sample distance analogous to Generalized/Weighted UniFrac in
-  metaproteomics).
+  **TM-Vec 2** (`"tmvec2"` default over Lobster-24M, ~210 MB) or
+  sequence-evolutionary **Lobster** (`"lobster-24m"` reusing
+  `"tmvec2"`’s cached backbone with zero extra download, or
+  `"lobster-150m"`, a tree-free evolutionary sample distance analogous
+  to Generalized/Weighted UniFrac in metaproteomics).
 - **Grouping proteins
   ([`protein_similarity()`](https://yixuan39.github.io/embedome/reference/protein_similarity.md),
   [`bin_proteins()`](https://yixuan39.github.io/embedome/reference/bin_proteins.md),
   [`bin_glom()`](https://yixuan39.github.io/embedome/reference/bin_glom.md))**:
-  screens candidate pairs by predicted TM-score (`min_sim = 0.5`) and
-  length compatibility (`min_length_ratio = 0.5`), verifies
-  local-alignment significance and bidirectional coverage
-  (`max_evalue = 0.01`, `min_coverage = 0.25`), weights edges by
-  topological overlap times similarity, and partitions the sparse graph
-  with Leiden for bin-level `limma` differential abundance (`limma-voom`
-  on spectral counts; `limma-trend` on linear LFQ intensities).
+  screens candidate pairs by predicted TM-score (`min_sim = 0.5`),
+  verifies composition-adjusted local-alignment homology
+  (`min_bitscore = 26`) and bidirectional domain coverage
+  (`min_coverage = 0.5`) via 16-lane SIMD-accelerated Gotoh
+  Smith-Waterman, weights edges by full-neighbourhood topological
+  overlap times similarity, and partitions the sparse graph with Leiden
+  for bin-level `limma` differential abundance (`limma-voom` on spectral
+  counts; `limma-trend` on linear LFQ intensities). All workflows accept
+  either separate `AAStringSet` + matrix inputs or a single
+  `SummarizedExperiment`.
 
 ## Install
 
@@ -43,31 +46,27 @@ first call,
 provisions an isolated, version-pinned Python (`3.11.9`) environment
 automatically via `basilisk`.
 
-``` r
-
-if (!requireNamespace("BiocManager", quietly = TRUE))
-    install.packages("BiocManager")
-BiocManager::install("Yixuan39/embedome", dependencies = TRUE)
-```
+\
+`if`` ``(``!`[`requireNamespace`](https://rdrr.io/r/base/ns-load.html)`(``"BiocManager"``, quietly ``=`` ``TRUE``)``)`\
+`    `[`install.packages`](https://rdrr.io/r/utils/install.packages.html)`(``"BiocManager"``)`\
+`BiocManager``::`[`install`](https://rdrr.io/pkg/BiocManager/man/install.html)`(``"Yixuan39/embedome"``, dependencies ``=`` ``TRUE``)`
 
 ## Usage
 
-``` r
-
-library(embedome)
-proteins <- embed_proteins("proteins.fasta") # default model: "tmvec2"
-
-# 1. Sample-level distance
-D <- sample_mmd(counts, proteins)
-vegan::adonis2(D ~ group, data = samples)
-plot_pcoa(D, color = samples$group)
-
-# 2. Alignment-verified protein bins & abundance aggregation
-S <- protein_similarity(proteins)
-set.seed(1)
-bins <- bin_proteins(S)
-bin_counts <- bin_glom(counts, bins)
-```
+\
+[`library`](https://rdrr.io/r/base/library.html)`(`[`embedome`](https://yixuan39.github.io/embedome/)`)`\
+`proteins`` ``<-`` `[`embed_proteins`](https://yixuan39.github.io/embedome/reference/embed_proteins.md)`(``"proteins.fasta"``)`` ``# default model: "tmvec2"`\
+\
+`# 1. Sample-level distance`\
+`D`` ``<-`` `[`sample_mmd`](https://yixuan39.github.io/embedome/reference/sample_mmd.md)`(``counts``, ``proteins``)`\
+`vegan``::`[`adonis2`](https://rdrr.io/pkg/vegan/man/adonis.html)`(``D`` ``~`` ``group``, data ``=`` ``samples``)`\
+[`plot_pcoa`](https://yixuan39.github.io/embedome/reference/plot_pcoa.md)`(``D``, color ``=`` ``samples``$``group``)`\
+\
+`# 2. Alignment-verified protein bins & abundance aggregation`\
+`S`` ``<-`` `[`protein_similarity`](https://yixuan39.github.io/embedome/reference/protein_similarity.md)`(``proteins``)`\
+[`set.seed`](https://rdrr.io/r/base/Random.html)`(``1``)`\
+`bins`` ``<-`` `[`bin_proteins`](https://yixuan39.github.io/embedome/reference/bin_proteins.md)`(``S``)`\
+`bin_counts`` ``<-`` `[`bin_glom`](https://yixuan39.github.io/embedome/reference/bin_glom.md)`(``counts``, ``bins``)`
 
 ## License
 
@@ -81,12 +80,12 @@ upstream model licenses:
 ## Protein embeddings and input
 
 Read amino-acid FASTA catalogs and compute pretrained structural (TM-Vec
-2, TM-Vec) or sequence-evolutionary (ESM-2) protein embeddings.
+2) or sequence-evolutionary (Lobster) protein embeddings.
 
 - [`read_fasta()`](https://yixuan39.github.io/embedome/reference/read_fasta.md)
   : Read and validate protein sequences from a FASTA file
 - [`embed_proteins()`](https://yixuan39.github.io/embedome/reference/embed_proteins.md)
-  : Embed protein sequences with TM-Vec 2, TM-Vec, or ESM-2
+  : Embed protein sequences with TM-Vec 2 or Lobster
 - [`known_models()`](https://yixuan39.github.io/embedome/reference/known_models.md)
   : Registered protein embedding models
 
@@ -107,6 +106,7 @@ for differential testing.
 - [`protein_similarity()`](https://yixuan39.github.io/embedome/reference/protein_similarity.md)
   : Protein similarity graph from embeddings
 - [`bin_proteins()`](https://yixuan39.github.io/embedome/reference/bin_proteins.md)
+  [`print(`*`<embedome_bins>`*`)`](https://yixuan39.github.io/embedome/reference/bin_proteins.md)
   : Cluster proteins into structural bins
 - [`bin_glom()`](https://yixuan39.github.io/embedome/reference/bin_glom.md)
   : Aggregate protein abundances within bins
@@ -138,33 +138,13 @@ embeddings.
 ### Real-data workflow
 
 End-to-end metaproteomic sample-level comparison, catalog QC, protein
-binning, and limma differential abundance on published experimental
-data.
+binning, and limma-voom differential abundance on published longitudinal
+dietary-intervention data (PRIDE PXD041586).
 
 - [Case
   study](https://yixuan39.github.io/embedome/articles/case_study.md):
 
   End-to-end metaproteomic sample-level comparison, catalog quality
-  control, protein binning, and limma-voom differential abundance across
-  mouse dietary-protein interventions.
-
-### Benchmarks
-
-Statistical power, Type-I error calibration, and remote-homology
-clustering benchmarks across NCBI COG 2024, CATH v4.3, and
-UniProtKB/Swiss-Prot EC4.
-
-- [Sample-level distance
-  benchmark](https://yixuan39.github.io/embedome/articles/beta_benchmark.md):
-
-  Statistical power across perturbation shares and Type-I error
-  calibration of sample_mmd() (TM-Vec 2, TM-Vec, and ESM-2) against
-  sequence-cluster and embedome-bin Bray-Curtis across NCBI COG 2024,
-  CATH v4.3, and Swiss-Prot EC4.
-
-- [Clustering
-  benchmark](https://yixuan39.github.io/embedome/articles/clustering.md):
-
-  Leiden protein binning benchmark comparing embedome against MMseqs2
-  30% clusters, E-value graphs, and alignment-free TM-Vec graphs across
-  NCBI COG 2024, CATH v4.3 FunFams, and Swiss-Prot EC4.
+  control, homology-verified protein binning, and limma-voom
+  differential abundance across mouse dietary-protein interventions
+  using a SummarizedExperiment.

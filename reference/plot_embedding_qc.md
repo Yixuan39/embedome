@@ -18,8 +18,8 @@ plot_embedding_qc(x, min_sim = 0.5, group = NULL)
 - x:
 
   Proteins with embeddings from
-  [`embed_proteins()`](https://yixuan39.github.io/embedome/reference/embed_proteins.md),
-  at least 2.
+  [`embed_proteins()`](https://yixuan39.github.io/embedome/reference/embed_proteins.md)
+  (`AAStringSet` or `SummarizedExperiment`), at least 2.
 
 - min_sim:
 

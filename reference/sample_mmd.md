@@ -9,9 +9,8 @@ z_j)\$\$ with kernel over \\M\\ bandwidths \\\sigma_1, \dots,
 \sigma_M\\: \$\$k(z_i, z_j) = \frac{1}{M} \sum\_{m=1}^{M}
 \exp\\\left(-\frac{\lVert z_i - z_j \rVert_2^2}{2\sigma_m^2}\right) =
 \frac{1}{M} \sum\_{m=1}^{M} \exp\\\left(-\frac{1 - \langle z_i, z_j
-\rangle}{\sigma_m^2}\right)\$\$ For TM-Vec and TM-Vec 2 embeddings, the
-cosine similarity \\\langle z_i, z_j \rangle\\ predicts structural
-TM-score.
+\rangle}{\sigma_m^2}\right)\$\$ For TM-Vec 2 embeddings, the cosine
+similarity \\\langle z_i, z_j \rangle\\ predicts structural TM-score.
 
 ## Usage
 
@@ -67,9 +66,9 @@ sample_mmd(
 ## Value
 
 A `dist` object for
-[`vegan::adonis2()`](https://vegandevs.github.io/vegan/reference/adonis.html)
-or a named numeric matrix when `as_table = TRUE`. Both store the
-bandwidth vector as `attr(, "sigma")`.
+[`vegan::adonis2()`](https://rdrr.io/pkg/vegan/man/adonis.html) or a
+named numeric matrix when `as_table = TRUE`. Both store the bandwidth
+vector as `attr(, "sigma")`.
 
 ## Details
 
@@ -98,11 +97,14 @@ depths differ sharply.
 ## Memory
 
 Zero-abundance proteins are removed across all samples in `counts`
-first. Sample-by-kernel products are accumulated in memory-bounded
+first, and sparse `Matrix` inputs remain sparse (`dgCMatrix`) throughout
+weight normalisation and duplicate-embedding collapse without dense
+sample-by-protein coercion. Sample-by-sample Gram inner products \\G =
+\sum_b (P K\_{:, b}) P\_{:, b}^\top\\ are streamed in memory-bounded
 protein blocks (up to 2,048 proteins per block, scaled down
-automatically on large catalogs so each block matrix stays within ~128
-MB) rather than materialising the full protein-by-protein kernel at
-once.
+automatically so neither the kernel block nor the projected sample block
+exceeds ~128 MB), avoiding both full protein-by-protein and full
+sample-by-protein dense intermediate matrices.
 
 ## Bandwidth
 
@@ -114,7 +116,7 @@ catalogs above 4,096 proteins, estimated deterministically over an
 accession-ordered grid of 4,096 proteins). It therefore moves when a new
 sample brings in new proteins; the bandwidth vector used is returned as
 `attr(, "sigma")`, so pass it back to hold the kernel fixed. Supplying a
-single number uses one Gaussian kernel; for TM-Vec embeddings,
+single number uses one Gaussian kernel; for TM-Vec 2 embeddings,
 `sigma = sqrt(1 - t)` puts that kernel's `1/e` point at predicted
 TM-score `t`.
 

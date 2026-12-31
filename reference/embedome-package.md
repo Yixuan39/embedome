@@ -10,8 +10,8 @@ which gives an `AAStringSet` with the embeddings in `mcols()`.
 
 [`protein_similarity()`](https://yixuan39.github.io/embedome/reference/protein_similarity.md)
 builds the protein-by-protein similarity graph from candidate fold
-matches, length compatibility, optional alignment E-value verification
-and topological overlap.
+matches, composition-adjusted alignment verification and topological
+overlap.
 [`bin_proteins()`](https://yixuan39.github.io/embedome/reference/bin_proteins.md)
 groups proteins into structural bins by Leiden clustering of it;
 [`bin_glom()`](https://yixuan39.github.io/embedome/reference/bin_glom.md)

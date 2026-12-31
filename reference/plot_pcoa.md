@@ -4,8 +4,7 @@ Two-dimensional principal coordinates analysis
 ([`stats::cmdscale()`](https://rdrr.io/r/stats/cmdscale.html)) of a
 sample-by-sample distance matrix or `dist` object such as
 [`sample_mmd()`](https://yixuan39.github.io/embedome/reference/sample_mmd.md)
-or
-[`vegan::vegdist()`](https://vegandevs.github.io/vegan/reference/vegdist.html),
+or [`vegan::vegdist()`](https://rdrr.io/pkg/vegan/man/vegdist.html),
 reporting the percentage of positive eigenvalue variance on each axis
 and optionally outlining groups by their convex hulls.
 

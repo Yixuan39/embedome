@@ -1,233 +1,243 @@
-# Build curated/diet_series.rds: every sample of the mouse dietary-protein
-# metaproteome series of Blakeley-Ruiz et al. (2025),
-# ISME J 19(1), wraf048 (doi:10.1093/ismejo/wraf048; PRIDE PXD041586),
-# with protein embeddings computed from the published sequences.
+# Build curated/diet_series.rds: longitudinal mouse dietary-protein
+# metaproteome series of Blakeley-Ruiz et al. (2025), ISME J 19(1), wraf048
+# (doi:10.1093/ismejo/wraf048; PRIDE PXD041586; PMC12066410), packaged as a
+# Bioconductor SummarizedExperiment with 6-decimal TM-Vec 2 embeddings.
 #
 # Run from the root of the gh-pages branch with embedome installed:
 #   Rscript data-raw/diet_series.R
 # The two supplementary tables (CC BY 4.0) are downloaded from Europe PMC into
-# data/wraf048/ (not committed) and checked against their MD5 sums.
+# data/wraf048/ (not committed) and checked against their MD5 checksums.
+
 library(embedome)
+library(Biostrings)
+library(SummarizedExperiment)
+library(S4Vectors)
 
 out <- file.path("curated", "diet_series.rds")
 src <- file.path("data", "wraf048")
-MAX_AA <- 1500L # analysis choice, see the real-data page
+MIN_AA <- 30L
+MAX_AA <- 1500L
 
-# 1. Source tables -------------------------------------------------------------
-# Data Set 1: PSM counts per protein and sample, with sequences.
-# Data Set 6: annotation of microbial proteins (columns 1-19 only; its %NSAF
-# abundances are not used).
 files <- c(
-    table1 = "data_set_1_wraf048.txt", # 028c39efa8ec944484c093bf48c4365b
-    table6 = "data_set_6_wraf048.txt" # e571367e516a1139ae002b883a27e1f0
+    table1 = "data_set_1_wraf048.txt",
+    table6 = "data_set_6_wraf048.txt"
 )
-md5 <- c(table1 = "028c39efa8ec944484c093bf48c4365b",
-    table6 = "e571367e516a1139ae002b883a27e1f0")
+expected_md5 <- c(
+    table1 = "028c39efa8ec944484c093bf48c4365b",
+    table6 = "e571367e516a1139ae002b883a27e1f0"
+)
 dir.create(src, showWarnings = FALSE, recursive = TRUE)
 for (k in names(files)) {
     f <- file.path(src, files[[k]])
     if (!file.exists(f)) {
         curl::curl_download(paste0(
             "https://europepmc.org/api/fulltextRepo?pprId=PMC12066410",
-            "&type=FILE&mimeType=text/plain&fileName=", files[[k]]), f)
+            "&type=FILE&mimeType=text/plain&fileName=", files[[k]]
+        ), f)
     }
-    stopifnot(unname(tools::md5sum(f)) == md5[[k]])
-}
-read_table <- function(f) {
-    utils::read.delim(file.path(src, f), skip = 2, quote = "\"",
-        check.names = FALSE, colClasses = "character", comment.char = "",
-        fileEncoding = "latin1")
+    stopifnot(identical(unname(tools::md5sum(f)), expected_md5[[k]]))
 }
 
-# 2. Counts and sequences (Data Set 1, microbial proteins) ---------------------
-t1 <- read_table(files[["table1"]])
+read_wraf048_table <- function(fname) {
+    utils::read.delim(
+        file.path(src, fname), skip = 2L, quote = "\"",
+        check.names = FALSE, colClasses = "character", comment.char = "",
+        fileEncoding = "latin1"
+    )
+}
+
+# 1. Microbial PSM counts and sequences (Data Set 1) ---------------------------
+t1 <- read_wraf048_table(files[["table1"]])
 names(t1)[1:5] <- c("code", "protein", "aa_length", "prokka", "sequence")
-t1 <- t1[t1$code == "Microbiome", ]
-counts <- vapply(t1[, -(1:5)], function(v) {
-    blank <- !nzchar(trimws(v)) # a blank cell is a protein not seen
+t1 <- t1[t1$code == "Microbiome", , drop = FALSE]
+t1$sequence <- toupper(trimws(t1$sequence))
+
+counts_ps <- vapply(t1[, -(1:5), drop = FALSE], function(v) {
+    blank <- !nzchar(trimws(v))
     n <- suppressWarnings(as.numeric(v))
     stopifnot(!anyNA(n[!blank]), all(n[!blank] >= 0), all(n[!blank] %% 1 == 0))
     n[blank] <- 0
-    n
-}, numeric(nrow(t1)))
-rownames(counts) <- t1$protein
-counts <- t(counts) # samples in rows
+    as.integer(n)
+}, integer(nrow(t1)))
+rownames(counts_ps) <- t1$protein
 
-# 3. Samples ----------------------------------------------------------------------
-# Names are {cage}_{mouse}_{diet}, e.g. C2_1_20YST. Sex is fixed by cage
-# (C1, C3 male; C2, C4 female). Period follows the published feeding order.
-parts <- regmatches(rownames(counts),
-    regexec("^(C[1-4])_([1-3])_([0-9A-Z]+)_?$", rownames(counts)))
-stopifnot(lengths(parts) == 4L)
-samples <- data.frame(
-    sample = rownames(counts),
-    subject = vapply(parts, function(p) paste(p[2], p[3], sep = "_"), ""),
-    cage = vapply(parts, `[`, "", 2),
-    token = vapply(parts, `[`, "", 4)
+# 2. Sample metadata (12 mice across 4 cages, sequential dietary phases) -------
+samp_ids <- colnames(counts_ps)
+parts <- regmatches(
+    samp_ids, regexec("^(C[1-4])_([1-3])_([0-9A-Z]+)_?$", samp_ids)
 )
-feeding_order <- c("T0", "20SOY", "20CAS", "20RIC", "40SOY", "20YST", "40CAS",
-    "20PEA", "20EGG", "CTL") # the 20% chicken-bone week yielded no samples
-stopifnot(samples$token %in% feeding_order)
-# Diet tokens as in the sample names (percentage and protein source), in
-# feeding order.
-samples$diet <- factor(samples$token, feeding_order)
-samples$period <- match(samples$token, feeding_order) - 1L
-psrc <- unname(c(SOY = "Soy", CAS = "Casein", RIC = "Rice",
-    YST = "Yeast", PEA = "Pea", EGG = "Egg")[sub("^[0-9]+", "", samples$token)])
-ctl <- samples$token == "CTL"
-psrc[ctl] <- ifelse(samples$cage[ctl] %in% c("C1", "C2"), "Soy", "Casein")
-samples$protein_source <- factor(psrc)
-samples$dose <- factor(ifelse(samples$token == "T0", NA_character_,
-    ifelse(startsWith(samples$token, "40"), "40", "20")))
-samples$week <- ifelse(samples$token == "T0", 0L, ifelse(ctl, 10L, samples$period))
-samples$sex <- factor(ifelse(samples$cage %in% c("C1", "C3"), "male", "female"))
-samples$subject <- factor(samples$subject)
-samples$token <- NULL
-samples <- samples[order(samples$diet, samples$subject), ]
+stopifnot(all(lengths(parts) == 4L))
+
+feeding_order <- c(
+    "T0", "20SOY", "20CAS", "20RIC", "40SOY",
+    "20YST", "40CAS", "20PEA", "20EGG", "CTL"
+)
+tokens <- vapply(parts, `[`, "", 4L)
+stopifnot(all(tokens %in% feeding_order))
+
+cages <- vapply(parts, `[`, "", 2L)
+subjects <- vapply(parts, function(p) paste(p[2L], p[3L], sep = "_"), "")
+psrc_map <- c(
+    SOY = "Soy", CAS = "Casein", RIC = "Rice",
+    YST = "Yeast", PEA = "Pea", EGG = "Egg"
+)
+psrc <- unname(psrc_map[sub("^[0-9]+", "", tokens)])
+is_ctl <- tokens == "CTL"
+psrc[is_ctl] <- ifelse(cages[is_ctl] %in% c("C1", "C2"), "Soy", "Casein")
+
+period <- match(tokens, feeding_order) - 1L
+week <- ifelse(tokens == "T0", 0L, ifelse(is_ctl, 10L, period))
+dose <- ifelse(
+    tokens == "T0", NA_character_, ifelse(startsWith(tokens, "40"), "40", "20")
+)
+
+samples <- data.frame(
+    sample = samp_ids,
+    mouse_id = subjects,
+    subject = subjects,
+    cage = cages,
+    diet_token = factor(tokens, levels = feeding_order),
+    protein_source = factor(
+        psrc, levels = c("Soy", "Casein", "Rice", "Yeast", "Pea", "Egg")
+    ),
+    diet = psrc,
+    dose = factor(dose, levels = c("20", "40")),
+    period = as.integer(period),
+    week = as.integer(week),
+    sex = factor(ifelse(cages %in% c("C1", "C3"), "male", "female")),
+    stringsAsFactors = FALSE
+)
+ord <- order(samples$diet_token, samples$subject)
+samples <- samples[ord, , drop = FALSE]
 rownames(samples) <- samples$sample
-counts <- counts[samples$sample, ]
+counts_ps <- counts_ps[, samples$sample, drop = FALSE]
 
-# 4. Protein universe -----------------------------------------------------------
-# Every microbial protein with at least one PSM in any sample, up to MAX_AA.
-len <- nchar(t1$sequence)
-seen <- colSums(counts) > 0
-steps <- c(detected = sum(seen), longer_than_max = sum(seen & len > MAX_AA))
-keep <- seen & len <= MAX_AA
-long_share <- sum(counts[, seen & len > MAX_AA]) / sum(counts[, seen])
-counts <- counts[, keep]
-storage.mode(counts) <- "integer"
-t1 <- t1[keep, ]
-steps[["proteins"]] <- ncol(counts)
+in_20yc <- samples$diet_token %in% c("20CAS", "20YST")
+paired_mice <- names(which(table(samples$mouse_id[in_20yc]) == 2L))
+samples$is_paired_20yc <- in_20yc & (samples$mouse_id %in% paired_mice)
 
-# 5. Annotation (Data Set 6) ----------------------------------------------------
-# Join on Protein Identifier, else on the species-code identifier, keeping a
-# match only where the residue counts agree.
-t6 <- read_table(files[["table6"]])[, 1:19]
+# 3. Filter microbial protein universe ([30, 1500] canonical AA, >= 1 PSM) -----
 len <- nchar(t1$sequence)
+seen <- rowSums(counts_ps) > 0L
+valid_aa <- grepl("^[ACDEFGHIKLMNPQRSTVWY]+$", t1$sequence)
+steps <- c(
+    detected = sum(seen),
+    longer_than_max = sum(seen & len > MAX_AA),
+    shorter_than_min = sum(seen & len < MIN_AA),
+    non_canonical_aa = sum(seen & !valid_aa)
+)
+keep <- seen & len >= MIN_AA & len <= MAX_AA & valid_aa
+long_share <- sum(counts_ps[seen & len > MAX_AA, , drop = FALSE]) /
+    sum(counts_ps[seen, , drop = FALSE])
+counts_ps <- counts_ps[keep, , drop = FALSE]
+t1 <- t1[keep, , drop = FALSE]
+len <- nchar(t1$sequence)
+steps[["proteins"]] <- nrow(counts_ps)
+
+# 4. Functional, CAZy, KEGG KO, and GTDB annotations (Data Set 6) --------------
+t6 <- read_wraf048_table(files[["table6"]])[, 1:19, drop = FALSE]
 agrees <- function(r) !is.na(r) & suppressWarnings(as.integer(t6$AA[r])) == len
 r_id <- match(t1$protein, t6[["Protein Identifier"]])
 r_code <- match(t1$protein, t6[["Protein Identifier with Species Code"]])
-row <- ifelse(agrees(r_id), r_id, ifelse(agrees(r_code), r_code, NA))
+row_idx <- ifelse(agrees(r_id), r_id, ifelse(agrees(r_code), r_code, NA_integer_))
+
 field <- function(k) {
-    v <- trimws(t6[[k]][row])
-    v[is.na(v) | !nzchar(v) | v == "Unknown"] <- NA
+    v <- trimws(t6[[k]][row_idx])
+    v[is.na(v) | !nzchar(v) | v == "Unknown" | v == "-"] <- NA_character_
     v
 }
-# The first token of an identifier is its species code: a dRep species group
-# (AB<n>-<n>), BT for B. thetaiotaomicron, or Unbin/amb/lowQ for unbinned,
-# ambiguous and low-quality-bin proteins, which have no species.
-species_code <- sub("_.*", "", t1$protein)
-code_lineage <- tapply(t6[["Taxa Lineage"]],
-    sub("_.*", "", t6[["Protein Identifier with Species Code"]]),
-    function(v) unique(c(stats::na.omit(v), NA))[1])
+
+species_code <- sub("_.*$", "", t1$protein)
+code_lineage <- tapply(
+    t6[["Taxa Lineage"]],
+    sub("_.*$", "", t6[["Protein Identifier with Species Code"]]),
+    function(v) unique(c(stats::na.omit(v), NA_character_))[1L]
+)
 lineage <- unname(code_lineage[species_code])
-lineage[species_code == "BT"] <- paste0("d__Bacteria;p__Bacteroidota;",
-    "c__Bacteroidia;o__Bacteroidales;f__Bacteroidaceae;g__Bacteroides;",
-    "s__Bacteroides thetaiotaomicron")
-# Readable name in the study's own style: the species where GTDB names one,
-# else "<genus> sp. <code>" or "<higher taxon> bacterium <code>".
+lineage[species_code == "BT"] <- paste0(
+    "d__Bacteria;p__Bacteroidota;c__Bacteroidia;o__Bacteroidales;",
+    "f__Bacteroidaceae;g__Bacteroides;s__Bacteroides thetaiotaomicron"
+)
 taxon <- vapply(seq_along(lineage), function(i) {
-    if (is.na(lineage[i])) return(NA_character_)
-    ranks <- sub("^[a-z]__", "", strsplit(lineage[i], ";")[[1]])
+    if (is.na(lineage[i]) || !nzchar(lineage[i])) return(NA_character_)
+    ranks <- sub("^[a-z]__", "", strsplit(lineage[i], ";", fixed = TRUE)[[1L]])
     named <- which(nzchar(ranks))
+    if (!length(named)) return(NA_character_)
     last <- max(named)
-    if (last == 7L) return(ranks[7])
+    if (last == 7L) return(ranks[7L])
     paste(ranks[last], if (last == 6L) "sp." else "bacterium", species_code[i])
-}, character(1))
-cazy <- vapply(strsplit(t6$CAZy[row], ";"), function(v) {
-    v <- unique(v[!is.na(v) & nzchar(v) & v != "-"])
-    if (length(v)) paste(v, collapse = ";") else NA_character_
-}, character(1))
+}, character(1L))
+
+cazy <- vapply(
+    strsplit(ifelse(is.na(row_idx), "", t6$CAZy[row_idx]), ";", fixed = TRUE),
+    function(v) {
+        v <- unique(trimws(v[!is.na(v) & nzchar(trimws(v)) & trimws(v) != "-"]))
+        if (length(v)) paste(v, collapse = ";") else NA_character_
+    },
+    character(1L)
+)
+
 ko_mantis <- field("MantisKO")
-ko_microbeannotator <- field("MicrobeKO")
-annotation <- data.frame(
+ko_microbe <- field("MicrobeKO")
+ko_merged <- ifelse(!is.na(ko_mantis), ko_mantis, ko_microbe)
+
+rd <- S4Vectors::DataFrame(
     protein = t1$protein,
-    length = len,
+    sequence = t1$sequence,
+    length = as.integer(len),
     species_code = species_code,
     taxon = taxon,
     lineage = lineage,
     prokka = t1$prokka,
-    table6_match = ifelse(is.na(row), NA,
-        ifelse(agrees(r_id), "Protein Identifier", "species-code identifier")),
+    table6_match = ifelse(
+        is.na(row_idx), NA_character_,
+        ifelse(agrees(r_id), "Protein Identifier", "species-code identifier")
+    ),
     broad_function = field("Broad Function"),
     detailed_function = field("Detailed Function"),
     consensus_annotation = field("Consensus annotation"),
     ko_mantis = ko_mantis,
-    ko_microbeannotator = ko_microbeannotator,
-    ko = ifelse(is.na(ko_mantis), ko_microbeannotator, ko_mantis),
+    ko_microbeannotator = ko_microbe,
+    ko = ko_merged,
     cazy = cazy,
+    has_gh92 = !is.na(cazy) & grepl("(^|;)GH92(;|$)", cazy),
     row.names = t1$protein
 )
-steps[["with_table6_row"]] <- sum(!is.na(row))
-steps[["with_ko"]] <- sum(!is.na(annotation$ko))
+steps[["with_table6_row"]] <- sum(!is.na(row_idx))
+steps[["with_ko"]] <- sum(!is.na(rd$ko))
 
-# 6. Embed every sequence with the default model (tmvec2) ----------------------
-# In chunks of 500, each in a fresh worker process: on Apple GPUs (MPS) one
-# long run can exhaust device memory and fall back to the CPU for most
-# sequences. Sequences are embedded shortest first so that a batch pads to a
-# similar length; neither the chunks nor the order change an embedding, only
-# the run time.
-embed_chunked <- function(seqs, chunk = 500L) {
-    basilisk::setBasiliskShared(FALSE)
-    basilisk::setBasiliskFork(FALSE)
-    o <- order(nchar(seqs))
-    parts <- lapply(split(o, ceiling(seq_along(o) / chunk)), function(i) {
-        message("embedding ", length(i), " more, up to ", max(nchar(seqs[i])),
-            " residues")
-        S4Vectors::mcols(embed_proteins(seqs[i], model = "tmvec2"))$embedding
-    })
-    x <- Biostrings::AAStringSet(seqs)
-    S4Vectors::mcols(x)$embedding <- do.call(rbind, unname(parts))[names(seqs), ]
-    S4Vectors::metadata(x) <- list(model = "tmvec2", head = "tmvec2")
-    x
-}
-x <- embed_chunked(setNames(t1$sequence, t1$protein))
-stopifnot(identical(names(x), colnames(counts)),
-    identical(rownames(S4Vectors::mcols(x)$embedding), colnames(counts)))
-# Six decimals keep the file small; the cosine error is below 1e-5.
-S4Vectors::mcols(x)$embedding <- round(S4Vectors::mcols(x)$embedding, 6)
-
-kegg_raw <- clusterProfiler::download_KEGG("ko")
-t2g <- kegg_raw$KEGGPATHID2EXTID
-t2n <- kegg_raw$KEGGPATHID2NAME
-keep_pw <- grepl("^ko0[0-3]", t2g[, 1]) & !t2g[, 1] %in% c(
-    "ko01100", "ko01110", "ko01120", "ko01130",
-    "ko01200", "ko01210", "ko01212", "ko01230", "ko01232"
-)
-t2g <- unique(t2g[keep_pw, ])
-colnames(t2g) <- c("pathway", "ko")
-rownames(t2g) <- NULL
-t2n <- unique(t2n[t2n[, 1] %in% t2g$pathway, ])
-colnames(t2n) <- c("pathway", "name")
-rownames(t2n) <- NULL
-
-saveRDS(list(
-    proteins = x,
-    counts = counts,
-    samples = samples,
-    annotation = annotation,
-    kegg = list(term2ko = t2g, term2name = t2n),
-    provenance = list(
-        study = paste("Blakeley-Ruiz JA et al. (2025) Dietary protein source",
-            "alters gut microbiota composition and function. ISME J 19(1):",
-            "wraf048. doi:10.1093/ismejo/wraf048"),
-        source = c(
-            counts = "Supplementary Data Set 1 (Extended Data Table 1)",
-            annotation = "Supplementary Data Set 6 (Extended Data Table 6)"),
-        source_url = "https://europepmc.org/article/MED/40116459",
-        source_md5 = md5,
-        license = "CC BY 4.0",
+se <- SummarizedExperiment::SummarizedExperiment(
+    assays = list(counts = counts_ps),
+    rowData = rd,
+    colData = S4Vectors::DataFrame(samples, row.names = samples$sample),
+    metadata = list(
+        study = paste(
+            "Blakeley-Ruiz JA et al. (2025) Dietary protein source alters gut",
+            "microbiota composition and function. ISME J 19(1): wraf048.",
+            "doi:10.1093/ismejo/wraf048"
+        ),
         pride = "PXD041586",
+        pmcid = "PMC12066410",
+        license = "CC BY 4.0",
+        source_md5 = expected_md5,
         diets = feeding_order,
+        min_aa = MIN_AA,
         max_aa = MAX_AA,
         long_protein_psm_share = long_share,
         steps = steps,
-        ko_rule = "MantisKO, falling back to MicrobeKO (MicrobeAnnotator)",
-        model = c(key = "tmvec2", known_models()[["tmvec2"]]),
-        embedome = as.character(utils::packageVersion("embedome")),
-        built = format(Sys.Date()),
-        session = utils::capture.output(utils::sessionInfo())
+        ko_rule = "MantisKO, falling back to MicrobeKO (MicrobeAnnotator)"
     )
-), out, compress = "xz")
-print(steps)
-print(table(samples$diet))
+)
+
+# 5. Compute default TM-Vec 2 embeddings and round to 6 decimals ---------------
+se <- embed_proteins(se, model = "tmvec2")
+SummarizedExperiment::rowData(se)$embedding <- round(
+    as.matrix(SummarizedExperiment::rowData(se)$embedding), 6L
+)
+md <- S4Vectors::metadata(se)
+md$embedome_version <- as.character(utils::packageVersion("embedome"))
+md$built <- format(Sys.Date())
+S4Vectors::metadata(se) <- md
+
+dir.create(dirname(out), showWarnings = FALSE, recursive = TRUE)
+saveRDS(se, out, compress = "xz")

@@ -3,12 +3,12 @@
 ## Protein embeddings and input
 
 Read amino-acid FASTA catalogs and compute pretrained structural (TM-Vec
-2, TM-Vec) or sequence-evolutionary (ESM-2) protein embeddings.
+2) or sequence-evolutionary (Lobster) protein embeddings.
 
 - [`read_fasta()`](https://yixuan39.github.io/embedome/reference/read_fasta.md)
   : Read and validate protein sequences from a FASTA file
 - [`embed_proteins()`](https://yixuan39.github.io/embedome/reference/embed_proteins.md)
-  : Embed protein sequences with TM-Vec 2, TM-Vec, or ESM-2
+  : Embed protein sequences with TM-Vec 2 or Lobster
 - [`known_models()`](https://yixuan39.github.io/embedome/reference/known_models.md)
   : Registered protein embedding models
 
@@ -29,6 +29,7 @@ for differential testing.
 - [`protein_similarity()`](https://yixuan39.github.io/embedome/reference/protein_similarity.md)
   : Protein similarity graph from embeddings
 - [`bin_proteins()`](https://yixuan39.github.io/embedome/reference/bin_proteins.md)
+  [`print(`*`<embedome_bins>`*`)`](https://yixuan39.github.io/embedome/reference/bin_proteins.md)
   : Cluster proteins into structural bins
 - [`bin_glom()`](https://yixuan39.github.io/embedome/reference/bin_glom.md)
   : Aggregate protein abundances within bins
