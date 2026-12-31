@@ -1,6 +1,6 @@
 Package: embedome
 Title: Embedded Omics: Pairing Protein Representations with Sample Abundances
-Version: 0.99.0
+Version: 0.99.1
 Authors@R: c(
     person("Yixuan", "Yang", email = "yixuanyang309@icloud.com",
         role = c("aut", "cre"),

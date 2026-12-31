@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # Build the complete embedome pkgdown site by staging main's package sources
-# together with the benchmark/case-study articles and curated RDS datasets stored
+# together with the real-data case-study article and curated RDS dataset stored
 # on the gh-pages branch (keeping large curated binaries off main for
 # Bioconductor compliance).
 #
@@ -46,11 +46,9 @@ for (rel in copy_rel) {
     file.copy(file.path(pkg_dir, rel), dst, overwrite = TRUE)
 }
 
-# 2. Obtain articles (case_study, beta_benchmark, clustering), references.bib,
-#    and curated/ from --gh-pages-dir or from the local gh-pages git branch.
-article_files <- c(
-    "case_study.Rmd", "beta_benchmark.Rmd", "clustering.Rmd", "references.bib"
-)
+# 2. Obtain case_study.Rmd, references.bib, and curated/ from --gh-pages-dir or
+#    from the local gh-pages git branch.
+article_files <- c("case_study.Rmd", "references.bib")
 if (is.null(gh_dir)) {
     gh_stage <- file.path(work_root, "gh-pages")
     dir.create(gh_stage, recursive = TRUE)
@@ -87,7 +85,17 @@ if (!suppressWarnings(file.symlink(curated_src, curated_dst))) {
     file.copy(rds_files, curated_dst, overwrite = TRUE)
 }
 
-# 3. Build full pkgdown site into a clean output folder.
+# 3. Build full pkgdown site into a clean output folder (seeding pkgdown/favicon
+#    so pkgdown never depends on external realfavicongenerator.net API calls).
+fav_dir <- file.path(stage_pkg, "pkgdown", "favicon")
+dir.create(fav_dir, recursive = TRUE, showWarnings = FALSE)
+if (file.exists(file.path(gh_src, "favicon.png"))) {
+    file.copy(
+        file.path(gh_src, "favicon.png"),
+        file.path(fav_dir, "favicon.png"),
+        overwrite = TRUE
+    )
+}
 built_dir <- file.path(work_root, "site_out")
 pkgdown::build_site(
     pkg = stage_pkg,

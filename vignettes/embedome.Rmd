@@ -190,6 +190,43 @@ grpe_bin <- hits$feature[hits$content == "GrpE"]
 plot_bin_similarity(bins, grpe_bin, S)
 ```
 
+# `SummarizedExperiment` workflow
+
+Every core function also operates directly on a Bioconductor
+`SummarizedExperiment` (proteins in rows, samples in columns), storing
+amino-acid sequences and embeddings in `rowData()` (`embed_proteins(se)` writes
+`rowData(se)$embedding` in place) and returning a bin-by-sample
+`SummarizedExperiment` from `bin_glom()` with `colData()` and `metadata()`
+preserved:
+
+```{r se-workflow, message = FALSE}
+library(SummarizedExperiment)
+
+rd <- S4Vectors::DataFrame(
+    annotation[names(proteins), ],
+    sequence = as.character(proteins),
+    row.names = names(proteins)
+)
+rd$embedding <- S4Vectors::mcols(proteins)$embedding
+
+se <- SummarizedExperiment(
+    assays = list(lfq = t(lfq[, names(proteins)])),
+    rowData = rd,
+    colData = samples
+)
+
+# On unembedded sequences: se <- embed_proteins(se)
+D_se <- sample_mmd(se, assay.type = "lfq")
+S_se <- protein_similarity(se, progress = FALSE)
+set.seed(1)
+bins_se <- bin_proteins(S_se)
+se_bins <- bin_glom(se, bins_se, assay.type = "lfq")
+se_bins
+head(rowData(se_bins), 4)
+```
+
+`plot_embedding_qc(se)` and `plot_tsne(se)` likewise accept `se` directly.
+
 # Session information
 
 ```{r session}
