@@ -66,9 +66,9 @@ sample_mmd(
 ## Value
 
 A `dist` object for
-[`vegan::adonis2()`](https://rdrr.io/pkg/vegan/man/adonis.html) or a
-named numeric matrix when `as_table = TRUE`. Both store the bandwidth
-vector as `attr(, "sigma")`.
+[`vegan::adonis2()`](https://vegandevs.github.io/vegan/reference/adonis.html)
+or a named numeric matrix when `as_table = TRUE`. Both store the
+bandwidth vector as `attr(, "sigma")`.
 
 ## Details
 

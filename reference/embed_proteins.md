@@ -153,9 +153,18 @@ seqs <- c(
     p2 = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVE"
 )
 x <- embed_proteins(seqs)
-#> Could not get a standalone Python through uv (running command ''/Users/yixuanyang/.local/bin/uv' python list --all-versions --color never --output-format json --python-preference  only-managed' had status 101); falling back to basilisk's pyenv, which needs git.
-#> Error in normalizePath(root, winslash = "/", mustWork = TRUE): path[1]="/Users/yixuanyang/Library/Application Support/r-reticulate": Operation not permitted
+#> Downloading uv...
+#> Done!
+#> Using Python: /home/runner/.cache/R/reticulate/uv/python/cpython-3.11.9-linux-x86_64-gnu/bin/python3.11
+#> Creating virtual environment '/home/runner/.cache/R/basilisk/1.24.0/embedome/0.99.1/embedome-embed' ... 
+#> + /home/runner/.cache/R/reticulate/uv/python/cpython-3.11.9-linux-x86_64-gnu/bin/python3.11 -m venv /home/runner/.cache/R/basilisk/1.24.0/embedome/0.99.1/embedome-embed
+#> Done!
+#> Installing packages: pip, wheel, setuptools
+#> + /home/runner/.cache/R/basilisk/1.24.0/embedome/0.99.1/embedome-embed/bin/python -m pip install --upgrade pip wheel setuptools
+#> Installing packages: 'torch==2.6.0', 'transformers==4.46.3', 'safetensors==0.4.5', 'huggingface_hub==0.26.5', 'numpy==1.26.4'
+#> + /home/runner/.cache/R/basilisk/1.24.0/embedome/0.99.1/embedome-embed/bin/python -m pip install --upgrade --no-user 'torch==2.6.0' 'transformers==4.46.3' 'safetensors==0.4.5' 'huggingface_hub==0.26.5' 'numpy==1.26.4'
+#> Virtual environment '/home/runner/.cache/R/basilisk/1.24.0/embedome/0.99.1/embedome-embed' successfully created.
 dim(S4Vectors::mcols(x)$embedding)
-#> Error in h(simpleError(msg, call)): error in evaluating the argument 'x' in selecting a method for function 'mcols': object 'x' not found
+#> [1]   2 512
 # }
 ```
