@@ -1,13 +1,19 @@
+.need_pkg <- function(pkg, fn = NULL) {
+    if (!requireNamespace(pkg, quietly = TRUE)) {
+        msg <- if (is.null(fn)) {
+            paste0("Package `", pkg, "` is required.")
+        } else {
+            paste0("Package `", pkg, "` is required for ", fn, ".")
+        }
+        stop(msg, call. = FALSE)
+    }
+}
+
 .unpack_se_mmd <- function(counts, x, assay.type = 1L) {
     if (!inherits(counts, "SummarizedExperiment")) {
         return(list(counts = counts, Z = .embeddings(x)))
     }
-    if (!requireNamespace("SummarizedExperiment", quietly = TRUE)) {
-        stop(
-            "Package `SummarizedExperiment` is required to pass a ",
-            "SummarizedExperiment object.", call. = FALSE
-        )
-    }
+    .need_pkg("SummarizedExperiment", "a SummarizedExperiment input")
     mat <- Matrix::t(SummarizedExperiment::assay(counts, i = assay.type))
     Z <- if (is.null(x)) {
         .normalize_embeddings(
@@ -24,24 +30,55 @@
     list(counts = mat, Z = Z)
 }
 
-# Power-weighted compositions `P` over the proteins seen in any sample, and
-# their unit-norm embeddings `Z` in the same order.
-.sample_inputs <- function(counts, x, alpha, assay.type = 1L) {
-    unpacked <- .unpack_se_mmd(counts, x, assay.type = assay.type)
-    counts <- unpacked$counts
-    Z <- unpacked$Z
-    if (!is.numeric(alpha) || length(alpha) != 1L || !is.finite(alpha) ||
-        alpha < 0) {
-        stop(
-            "`alpha` must be a single finite, non-negative number.",
-            call. = FALSE
-        )
+.as_dgc_matrix <- function(m) {
+    if (!inherits(m, "dMatrix")) {
+        stop("`counts` must be numeric.", call. = FALSE)
     }
+    methods::as(
+        methods::as(methods::as(m, "dMatrix"), "generalMatrix"),
+        "CsparseMatrix"
+    )
+}
+
+.power_weights_sparse <- function(counts, alpha) {
+    PT <- Matrix::t(Matrix::drop0(.as_dgc_matrix(counts)))
+    ci <- rep.int(seq_len(ncol(PT)), diff(PT@p))
+    if (alpha == 0) {
+        PT@x <- rep.int(1, length(PT@x))
+    } else {
+        cmax <- vapply(seq_len(ncol(PT)), function(s) {
+            max(PT@x[(PT@p[[s]] + 1L):PT@p[[s + 1L]]])
+        }, numeric(1L))
+        PT@x <- (PT@x / cmax[ci])^alpha
+    }
+    cs <- Matrix::colSums(PT)
+    PT@x <- PT@x / cs[ci]
+    if (any(!is.finite(PT@x))) {
+        stop("Non-finite sample weights encountered in `sample_mmd()`.",
+            call. = FALSE)
+    }
+    Matrix::t(PT)
+}
+
+.power_weights_dense <- function(counts, alpha) {
+    W <- if (alpha == 0) {
+        sign(counts)
+    } else {
+        rmax <- apply(counts, 1L, max)
+        (counts / rmax)^alpha
+    }
+    P <- W / rowSums(W)
+    if (any(!is.finite(P))) {
+        stop("Non-finite sample weights encountered in `sample_mmd()`.",
+            call. = FALSE)
+    }
+    P
+}
+
+.coerce_sample_counts <- function(counts) {
     sparse <- inherits(counts, "sparseMatrix")
     if (sparse) {
-        if (!inherits(counts, "dMatrix")) {
-            stop("`counts` must be numeric.", call. = FALSE)
-        }
+        counts <- .as_dgc_matrix(counts)
         vals <- counts@x
     } else {
         counts <- as.matrix(counts)
@@ -57,6 +94,24 @@
             call. = FALSE
         )
     }
+    list(counts = counts, sparse = sparse)
+}
+
+# Power-weighted compositions `P` (preserving CsparseMatrix sparsity when
+# `counts` is sparse) over the proteins seen in any sample, and their unit-norm
+# embeddings `Z` in the same order.
+.sample_inputs <- function(counts, x, alpha, assay.type = 1L) {
+    unpacked <- .unpack_se_mmd(counts, x, assay.type = assay.type)
+    Z <- unpacked$Z
+    if (!BiocBaseUtils::isScalarNumber(alpha) || alpha < 0) {
+        stop(
+            "`alpha` must be a single finite, non-negative number.",
+            call. = FALSE
+        )
+    }
+    cc <- .coerce_sample_counts(unpacked$counts)
+    counts <- cc$counts
+    sparse <- cc$sparse
     .check_ids(rownames(counts), "Sample")
     .check_ids(colnames(counts), "Protein")
     missing <- setdiff(colnames(counts), rownames(Z))
@@ -67,45 +122,46 @@
             "needs samples in rows and proteins in columns.", call. = FALSE
         )
     }
-    rs <- if (sparse) Matrix::rowSums(counts) else rowSums(counts)
-    if (any(empty <- rs == 0)) {
+    nz <- counts > 0
+    rs_pos <- if (sparse) Matrix::rowSums(nz) else rowSums(nz)
+    if (any(empty <- rs_pos == 0)) {
         stop(
             "Sample(s) with no counts: ",
             paste(rownames(counts)[empty], collapse = ", "), ".", call. = FALSE
         )
     }
-    cs <- if (sparse) Matrix::colSums(counts) else colSums(counts)
-    counts <- counts[, cs > 0, drop = FALSE]
-    if (sparse) counts <- as.matrix(counts)
-    W <- if (alpha == 0) sign(counts) else (counts / rowSums(counts))^alpha
-    list(P = W / rowSums(W), Z = Z[colnames(counts), , drop = FALSE])
-}
-
-# Collapse exact duplicate normalised rows of `Z` after computing `P`, so
-# floating-point cancellation in `1 - dot` cannot give identical embeddings
-# nonzero distances or collapse automatic bandwidth quantiles.
-.dedup_embeddings <- function(P, Z) {
-    dup <- duplicated(Z)
-    if (!any(dup)) return(list(P = P, Z = Z))
-    keep <- !dup
-    Z_u <- Z[keep, , drop = FALSE]
-    g <- integer(nrow(Z))
-    g[keep] <- seq_len(nrow(Z_u))
-    for (idx in which(dup)) {
-        cand <- which(Z_u[, 1L] == Z[idx, 1L])
-        hit <- match(TRUE, vapply(cand, function(u) {
-            identical(Z_u[u, ], Z[idx, ])
-        }, logical(1)))
-        g[idx] <- cand[hit]
+    cs_pos <- if (sparse) Matrix::colSums(nz) else colSums(nz)
+    counts <- counts[, cs_pos > 0, drop = FALSE]
+    P <- if (sparse) {
+        .power_weights_sparse(counts, alpha)
+    } else {
+        .power_weights_dense(counts, alpha)
     }
-    A <- Matrix::sparseMatrix(
-        i = seq_len(nrow(Z)), j = g, x = 1, dims = c(nrow(Z), nrow(Z_u))
-    )
-    list(P = as.matrix(P %*% A), Z = Z_u)
+    list(P = P, Z = Z[colnames(counts), , drop = FALSE])
 }
 
-# Column width for blocked n x block matrix products (~128 MB per double matrix
-# on very large catalogs, capped at 2,048 columns for cache locality).
+# Collapse exact duplicate normalised rows of `Z` after computing `P` using C
+# row-hashing in `vctrs::vec_duplicate_id()`, preserving sparse `P` when sparse.
+.dedup_embeddings <- function(P, Z) {
+    if (!is.null(rownames(Z))) {
+        ord <- order(rownames(Z), method = "radix")
+        Z <- Z[ord, , drop = FALSE]
+        P <- P[, ord, drop = FALSE]
+    }
+    first_id <- vctrs::vec_duplicate_id(unname(Z) + 0)
+    u_idx <- which(first_id == seq_along(first_id))
+    if (length(u_idx) == nrow(Z)) return(list(P = P, Z = Z))
+    g <- match(first_id, u_idx)
+    A <- Matrix::sparseMatrix(
+        i = seq_along(g), j = g, x = 1, dims = c(nrow(Z), length(u_idx))
+    )
+    P_u <- P %*% A
+    if (!inherits(P, "sparseMatrix")) P_u <- as.matrix(P_u)
+    list(P = P_u, Z = Z[u_idx, , drop = FALSE])
+}
+
+# Column width for blocked matrix products (~128 MB per double matrix on very
+# large catalogs, capped at 2,048 columns for cache locality).
 .block_width <- function(n) {
     max(1L, min(2048L, as.integer(floor(2^24 / max(as.numeric(n), 1)))))
 }
@@ -125,8 +181,6 @@
 
 # sample_mmd()'s default multi-scale bandwidths: the 1%, 10% and 50% quantiles
 # of positive pairwise Euclidean distances between unique unit-norm proteins.
-# Sorted by accession first so column order never changes tie-breaking or grid
-# subsampling on large catalogs.
 .default_sigma <- function(Z) {
     r <- nrow(Z)
     if (r < 2L) return(c(1, 1, 1))
@@ -152,16 +206,53 @@
     stats::quantile(d, probs = c(0.01, 0.10, 0.50), names = FALSE)
 }
 
+.stream_mmd_gram <- function(P, Z, inv_s2) {
+    s_n <- nrow(P)
+    r <- ncol(P)
+    G <- matrix(0, s_n, s_n, dimnames = list(rownames(P), rownames(P)))
+    block <- .block_width(max(r, s_n))
+    for (start in seq(1L, r, by = block)) {
+        idx <- start:min(r, start + block - 1L)
+        Z_blk <- Z[idx, , drop = FALSE]
+        d2 <- pmin(tcrossprod(Z, Z_blk) - 1, 0)
+        near <- which(d2 > -1e-10, arr.ind = TRUE)
+        if (nrow(near)) {
+            off <- near[, 1L] != idx[near[, 2L]]
+            if (any(off)) {
+                near <- near[off, , drop = FALSE]
+                d2[near] <- .exact_half_sqdist(
+                    Z, Z_blk, near[, 1L], near[, 2L]
+                )
+            }
+        }
+        if (length(inv_s2) == 1L) {
+            K_blk <- exp(d2 * inv_s2)
+        } else {
+            K_blk <- matrix(0, nrow(d2), ncol(d2))
+            for (s2 in inv_s2) K_blk <- K_blk + exp(d2 * s2)
+            K_blk <- K_blk * (1 / length(inv_s2))
+        }
+        K_blk[cbind(idx, seq_along(idx))] <- 1
+        PK_blk <- as.matrix(P %*% K_blk)
+        G <- G + as.matrix(Matrix::tcrossprod(PK_blk, P[, idx, drop = FALSE]))
+    }
+    0.5 * (G + t(G))
+}
+
 #' MMD distance between samples
 #'
 #' Treats each sample as a weighted distribution over unit-norm protein
 #' embeddings and returns the maximum mean discrepancy (MMD) between those
 #' distributions under a positive-semidefinite multi-scale Gaussian mixture
 #' kernel:
-#' \deqn{\mathrm{MMD}^2(P, Q) = \sum_{i,j} w_i w_j\, k(z_i, z_j) - 2 \sum_{i,j} w_i u_j\, k(z_i, z_j) + \sum_{i,j} u_i u_j\, k(z_i, z_j)}
+#' \deqn{\mathrm{MMD}^2(P, Q) = \sum_{i,j} w_i w_j\, k(z_i, z_j)
+#'   - 2 \sum_{i,j} w_i u_j\, k(z_i, z_j) + \sum_{i,j} u_i u_j\, k(z_i, z_j)}
 #' with kernel over \eqn{M} bandwidths \eqn{\sigma_1, \dots, \sigma_M}:
-#' \deqn{k(z_i, z_j) = \frac{1}{M} \sum_{m=1}^{M} \exp\!\left(-\frac{\lVert z_i - z_j \rVert_2^2}{2\sigma_m^2}\right) = \frac{1}{M} \sum_{m=1}^{M} \exp\!\left(-\frac{1 - \langle z_i, z_j \rangle}{\sigma_m^2}\right)}
-#' For TM-Vec and TM-Vec 2 embeddings, the cosine similarity
+#' \deqn{k(z_i, z_j) = \frac{1}{M} \sum_{m=1}^{M}
+#'   \exp\!\left(-\frac{\lVert z_i - z_j \rVert_2^2}{2\sigma_m^2}\right) =
+#'   \frac{1}{M} \sum_{m=1}^{M}
+#'   \exp\!\left(-\frac{1 - \langle z_i, z_j \rangle}{\sigma_m^2}\right)}
+#' For TM-Vec 2 embeddings, the cosine similarity
 #' \eqn{\langle z_i, z_j \rangle} predicts structural TM-score.
 #'
 #' Proteins with zero abundance in every sample are dropped first. Within each
@@ -185,23 +276,28 @@
 #' include richness as a covariate when sampling depths differ sharply.
 #'
 #' @section Memory:
-#' Zero-abundance proteins are removed across all samples in `counts` first.
-#' Sample-by-kernel products are accumulated in memory-bounded protein blocks
-#' (up to 2,048 proteins per block, scaled down automatically on large catalogs
-#' so each block matrix stays within ~128 MB) rather than materialising the full
-#' protein-by-protein kernel at once.
+#' Zero-abundance proteins are removed across all samples in `counts` first,
+#' and sparse `Matrix` inputs remain sparse (`dgCMatrix`) throughout weight
+#' normalisation and duplicate-embedding collapse without dense
+#' sample-by-protein coercion. Sample-by-sample Gram inner products
+#' \eqn{G = \sum_b (P K_{:, b}) P_{:, b}^\top} are streamed in memory-bounded
+#' protein blocks (up to 2,048 proteins per block, scaled down automatically so
+#' neither the kernel block nor the projected sample block exceeds ~128 MB),
+#' avoiding both full protein-by-protein and full sample-by-protein dense
+#' intermediate matrices.
 #'
 #' @section Bandwidth:
 #' `sigma = NULL` uses an equal-weight mixture of three Gaussian kernels
 #' (\eqn{M = 3}) set at the 1%, 10% and 50% quantiles of the positive pairwise
-#' Euclidean distances \eqn{\lVert z_i - z_j \rVert_2 = \sqrt{2(1 - \langle z_i, z_j \rangle)}}
+#' Euclidean distances
+#' \eqn{\lVert z_i - z_j \rVert_2 = \sqrt{2(1 - \langle z_i, z_j \rangle)}}
 #' between the unique retained proteins (on catalogs above 4,096 proteins,
 #' estimated deterministically over an accession-ordered grid of 4,096
 #' proteins). It therefore moves when a new sample brings in new proteins; the
 #' bandwidth vector used is returned as `attr(, "sigma")`, so pass it back to
 #' hold the kernel fixed. Supplying a single number uses one Gaussian kernel;
-#' for TM-Vec embeddings, `sigma = sqrt(1 - t)` puts that kernel's `1/e` point
-#' at predicted TM-score `t`.
+#' for TM-Vec 2 embeddings, `sigma = sqrt(1 - t)` puts that kernel's `1/e`
+#' point at predicted TM-score `t`.
 #'
 #' @param counts Numeric matrix of counts or relative abundances, a sparse
 #'   `Matrix` (samples in rows, proteins in columns), or a
@@ -240,7 +336,7 @@ sample_mmd <- function(
     counts, x = NULL, alpha = 0.5, sigma = NULL, as_table = FALSE,
     assay.type = 1L
 ) {
-    if (!isTRUE(as_table) && !isFALSE(as_table)) {
+    if (!BiocBaseUtils::isTRUEorFALSE(as_table)) {
         stop("`as_table` must be TRUE or FALSE.", call. = FALSE)
     }
     input <- .sample_inputs(counts, x, alpha, assay.type = assay.type)
@@ -261,36 +357,8 @@ sample_mmd <- function(
         any(sigma <= 0)) {
         stop("`sigma` must contain finite, positive number(s).", call. = FALSE)
     }
-
-    r <- ncol(P)
-    PK <- matrix(0, nrow(P), r)
-    inv_s2 <- 1 / sigma^2
-    block <- .block_width(r)
-    for (start in seq(1L, r, by = block)) {
-        idx <- start:min(r, start + block - 1L)
-        Z_blk <- Z[idx, , drop = FALSE]
-        d2 <- pmin(tcrossprod(Z, Z_blk) - 1, 0)
-        near <- which(d2 > -1e-10, arr.ind = TRUE)
-        if (nrow(near)) {
-            off <- near[, 1L] != idx[near[, 2L]]
-            if (any(off)) {
-                near <- near[off, , drop = FALSE]
-                d2[near] <- .exact_half_sqdist(Z, Z_blk, near[, 1L], near[, 2L])
-            }
-        }
-        if (length(inv_s2) == 1L) {
-            K_blk <- exp(d2 * inv_s2)
-        } else {
-            K_blk <- matrix(0, nrow(d2), ncol(d2))
-            for (s2 in inv_s2) K_blk <- K_blk + exp(d2 * s2)
-            K_blk <- K_blk * (1 / length(inv_s2))
-        }
-        K_blk[cbind(idx, seq_along(idx))] <- 1
-        PK[, idx] <- P %*% K_blk
-    }
-    G <- tcrossprod(PK, P)
+    G <- .stream_mmd_gram(P, Z, 1 / sigma^2)
     g <- diag(G)
-    # Every component kernel is PSD, so a negative squared distance is rounding.
     D <- stats::as.dist(sqrt(pmax(outer(g, g, "+") - 2 * G, 0)))
     if (as_table) D <- as.matrix(D)
     attr(D, "sigma") <- sigma

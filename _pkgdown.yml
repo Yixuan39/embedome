@@ -19,7 +19,7 @@ reference:
   - title: Protein embeddings and input
     desc: >
       Read amino-acid FASTA catalogs and compute pretrained structural
-      (TM-Vec 2, TM-Vec) or sequence-evolutionary (ESM-2) protein embeddings.
+      (TM-Vec 2) or sequence-evolutionary (Lobster) protein embeddings.
     contents:
       - read_fasta
       - embed_proteins
@@ -61,26 +61,15 @@ reference:
 
 articles:
   - title: Real-data workflow
-    navbar: Real-data workflow
+    navbar: Case study
     desc: >
       End-to-end metaproteomic sample-level comparison, catalog QC, protein
-      binning, and limma differential abundance on published experimental data.
+      binning, and limma-voom differential abundance on published longitudinal
+      dietary-intervention data (PRIDE PXD041586).
     contents:
       - case_study
-
-  - title: Benchmarks
-    navbar: Benchmarks
-    desc: >
-      Statistical power, Type-I error calibration, and remote-homology
-      clustering benchmarks across NCBI COG 2024, CATH v4.3, and
-      UniProtKB/Swiss-Prot EC4.
-    contents:
-      - beta_benchmark
-      - clustering
 
 redirects:
   - ["embedome.html", "articles/embedome.html"]
   - ["reference.html", "reference/index.html"]
   - ["case_study.html", "articles/case_study.html"]
-  - ["beta_benchmark.html", "articles/beta_benchmark.html"]
-  - ["clustering.html", "articles/clustering.html"]

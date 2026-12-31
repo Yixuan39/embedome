@@ -20,19 +20,21 @@ structural or sequence representation space for two independent tasks:
   power-weighted distribution over protein embeddings (`alpha = 0.5` square-root
   weighting by default) and compares samples by maximum mean discrepancy (MMD)
   under a data-driven multi-scale Gaussian kernel — using either
-  structure-calibrated **TM-Vec 2 / TM-Vec** (`"tmvec2"` default over
-  Lobster-24M, ~210 MB; `"tmvec"` over ProtT5-XL, ~10.9 GB) or
-  sequence-evolutionary **ESM-2** (`"esm2-8m"`, `"esm2-150m"`, `"esm2-650m"`, a
+  structure-calibrated **TM-Vec 2** (`"tmvec2"` default over
+  Lobster-24M, ~210 MB) or
+  sequence-evolutionary **Lobster** (`"lobster-24m"` reusing `"tmvec2"`'s
+  cached backbone with zero extra download, or `"lobster-150m"`, a
   tree-free evolutionary sample distance analogous to Generalized/Weighted
   UniFrac in metaproteomics).
 - **Grouping proteins (`protein_similarity()`, `bin_proteins()`, `bin_glom()`)**:
-  screens candidate pairs by predicted TM-score (`min_sim = 0.5`) and length
-  compatibility (`min_length_ratio = 0.5`), verifies local-alignment
-  significance and bidirectional coverage (`max_evalue = 0.01`,
-  `min_coverage = 0.25`), weights edges by topological overlap times
-  similarity, and partitions the sparse graph with Leiden for bin-level
-  `limma` differential abundance (`limma-voom` on spectral counts;
-  `limma-trend` on linear LFQ intensities).
+  screens candidate pairs by predicted TM-score (`min_sim = 0.5`), verifies
+  composition-adjusted local-alignment homology (`min_bitscore = 26`) and
+  bidirectional domain coverage (`min_coverage = 0.5`) via 16-lane
+  SIMD-accelerated Gotoh Smith-Waterman, weights edges by full-neighbourhood
+  topological overlap times similarity, and partitions the sparse graph with
+  Leiden for bin-level `limma` differential abundance (`limma-voom` on spectral
+  counts; `limma-trend` on linear LFQ intensities). All workflows accept either
+  separate `AAStringSet` + matrix inputs or a single `SummarizedExperiment`.
 
 ## Install
 

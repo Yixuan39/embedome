@@ -34,12 +34,7 @@ embedome_env <- basilisk::BasiliskEnvironment(
         "transformers==4.46.3",
         "safetensors==0.4.5",
         "huggingface_hub==0.26.5",
-        "numpy==1.26.4",
-        # Rostlab/prot_t5_xl_uniref50 ships a SentencePiece `spiece.model`,
-        # which transformers' T5Tokenizer requires sentencepiece and protobuf
-        # to load cleanly.
-        "sentencepiece==0.2.0",
-        "protobuf==5.29.1"
+        "numpy==1.26.4"
     )
 )
 
@@ -108,6 +103,15 @@ embedome_env <- basilisk::BasiliskEnvironment(
     invisible()
 }
 
+.prune_broken_env <- function(envpath) {
+    lck <- basilisk::lockExternalDir(dirname(envpath))
+    on.exit(basilisk::unlockExternalDir(lck, clear = FALSE), add = TRUE)
+    py <- basilisk::getPythonBinary(envpath)
+    if (!file.exists(py) && dir.exists(envpath)) {
+        unlink(envpath, recursive = TRUE)
+    }
+}
+
 # Resolves the Python executable of the pinned basilisk environment so
 # embedome_embed.py can run as a standalone OS subprocess. Because libR and R's
 # BLAS/OpenMP libraries are never loaded into that Python process, Linux
@@ -128,8 +132,8 @@ embedome_env <- basilisk::BasiliskEnvironment(
     if (nzchar(envpath) && !basilisk::useSystemDir() && !file.exists(py) &&
         dir.exists(envpath)) {
         # Self-heal a cached virtualenv whose base-interpreter symlink broke
-        # (e.g. after a relocated cache or pruned standalone Python directory).
-        unlink(envpath, recursive = TRUE)
+        # under the same parent-directory lock obtainEnvironmentPath() uses.
+        .prune_broken_env(envpath)
         envpath <- basilisk::obtainEnvironmentPath(embedome_env)
         py <- basilisk::getPythonBinary(envpath)
     }

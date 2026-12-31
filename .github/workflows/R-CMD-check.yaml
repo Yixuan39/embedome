@@ -1,15 +1,15 @@
 # R CMD check, BiocCheck (including Bioconductor Devel on R-devel), and
 # end-to-end basilisk embedding checks on Linux, macOS (Apple Silicon), and
-# Windows for every push and pull request to main. A passing push to main (or
-# manual workflow_dispatch) also builds and deploys the full pkgdown site to
-# gh-pages.
+# Windows for every push and pull request to main or dev. A passing push to
+# main (or manual workflow_dispatch on main) also builds and deploys the full
+# pkgdown site to gh-pages.
 name: R-CMD-check
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
@@ -47,7 +47,11 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::rcmdcheck, any::covr, any::xml2, bioc::BiocCheck, local::.
+          # Use patched Bioconductor/BiocParallel (1.48.1+) on Linux R-release
+          # until Bioconductor release backports the Boost 1.93 interprocess fix.
+          extra-packages: >-
+            any::rcmdcheck, any::covr, any::xml2, bioc::BiocCheck, local::.${{
+            matrix.os == 'ubuntu-latest' && matrix.r == 'release' && ', Bioconductor/BiocParallel' || '' }}
           needs: check
 
       - name: BiocCheck (Linux)
@@ -89,7 +93,9 @@ jobs:
             ${{ steps.embedome-dirs.outputs.cache }}
             ${{ steps.embedome-dirs.outputs.reticulate }}
             ${{ steps.embedome-dirs.outputs.uv }}
-          key: embedome-py-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.r }}-${{ hashFiles('R/basilisk.R', 'inst/extdata/models.json') }}
+          key: embedome-py-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.r }}-${{ hashFiles('DESCRIPTION', 'R/basilisk.R', 'inst/extdata/models.json') }}
+          restore-keys: |
+            embedome-py-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.r }}-
 
       - name: End-to-end basilisk and tmvec2 embedding check
         env:
@@ -99,10 +105,10 @@ jobs:
           testthat::test_package("embedome", filter = "embed-model", stop_on_failure = TRUE)
         shell: Rscript {0}
 
-      - name: End-to-end ESM-2 (esm2-8m) embedding check (Linux release)
+      - name: End-to-end Lobster (lobster-24m) embedding check (Linux release)
         if: matrix.os == 'ubuntu-latest' && matrix.r == 'release'
         env:
-          EMBEDOME_CHECK_MODEL: esm2-8m
+          EMBEDOME_CHECK_MODEL: lobster-24m
         run: |
           testthat::test_package("embedome", filter = "embed-model", stop_on_failure = TRUE)
         shell: Rscript {0}
@@ -128,9 +134,11 @@ jobs:
     # Builds the complete pkgdown documentation and benchmark site on gh-pages,
     # combining main's package docs/vignette with the benchmark/case-study
     # articles and pre-embedded curated/*.rds stored on gh-pages (keeping large
-    # binary RDS files off main for Bioconductor compliance).
+    # binary RDS files off main for Bioconductor compliance). Runs ONLY on main.
     needs: R-CMD-check
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     permissions:
       contents: write # pushes a commit to gh-pages
@@ -158,7 +166,7 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           working-directory: main
-          extra-packages: any::pkgdown, any::ragg, any::patchwork, local::.
+          extra-packages: any::pkgdown, any::ragg, any::patchwork, Bioconductor/BiocParallel, local::.
           needs: check
 
       - name: Build pkgdown site into gh-pages checkout

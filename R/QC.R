@@ -4,55 +4,6 @@ utils::globalVariables(c(
     "x", "y", "xend", "yend"
 ))
 
-# Rotate an hclust merge tree so leaf `anchor` sits at position 1 and sibling
-# subtrees with higher mean `score` come first.
-.order_hclust_from <- function(hc, anchor, score) {
-    leaves <- function(node) {
-        if (node < 0L) return(-node)
-        a <- leaves(hc$merge[node, 1L])
-        b <- leaves(hc$merge[node, 2L])
-        if (anchor %in% a) return(c(a, b))
-        if (anchor %in% b) return(c(b, a))
-        if (mean(score[a]) >= mean(score[b])) c(a, b) else c(b, a)
-    }
-    leaves(nrow(hc$merge))
-}
-
-# Orthogonal line segments for an hclust dendrogram over reordered leaves `ord`
-# at x = 1..n above `y_base`.
-.dendrogram_segments <- function(hc, ord, y_base, tree_h) {
-    m <- nrow(hc$merge)
-    h <- cummax(pmax(hc$height, 0))
-    raw_y <- if (max(h) > 0) h / max(h) else rep(0.5, m)
-    yh <- numeric(m)
-    nx <- numeric(m)
-    segs <- vector("list", m)
-    pos_of <- function(idx) {
-        if (idx < 0L) c(match(-idx, ord), 0) else c(nx[idx], yh[idx])
-    }
-    for (k in seq_len(m)) {
-        L <- pos_of(hc$merge[k, 1L])
-        R <- pos_of(hc$merge[k, 2L])
-        yh[k] <- max(raw_y[k], L[2L] + 0.08, R[2L] + 0.08)
-        nx[k] <- 0.5 * (L[1L] + R[1L])
-    }
-    scale_f <- tree_h / max(yh)
-    for (k in seq_len(m)) {
-        L <- pos_of(hc$merge[k, 1L])
-        R <- pos_of(hc$merge[k, 2L])
-        xL <- L[1L]
-        xR <- R[1L]
-        yL <- y_base + L[2L] * scale_f
-        yR <- y_base + R[2L] * scale_f
-        yk <- y_base + yh[k] * scale_f
-        segs[[k]] <- data.frame(
-            x = c(xL, xR, xL), y = c(yL, yR, yk),
-            xend = c(xL, xR, xR), yend = c(yk, yk, yk)
-        )
-    }
-    do.call(rbind, segs)
-}
-
 .resolve_tsne_labels <- function(color, ids) {
     lbl <- as.character(color[ids])
     top <- as.character(utils::head(
@@ -76,6 +27,32 @@ utils::globalVariables(c(
     list(label = fac, ord = order(!is.na(fac), !is_other))
 }
 
+.validate_tsne_inputs <- function(n, perplexity, color) {
+    if (!is.null(color)) {
+        if (is.null(names(color))) {
+            stop("`color` must be named by protein.", call. = FALSE)
+        }
+        if (anyDuplicated(names(color))) {
+            stop("`color` must not have duplicate names.", call. = FALSE)
+        }
+    }
+    if (n < 4L) {
+        stop("t-SNE needs at least 4 proteins.", call. = FALSE)
+    }
+    max_perp <- (n - 1) / 3
+    if (is.null(perplexity)) {
+        return(min(30, floor(max_perp)))
+    }
+    if (!BiocBaseUtils::isScalarNumber(perplexity) ||
+        perplexity <= 0 || perplexity > max_perp) {
+        stop(
+            "`perplexity` must be a single positive number at most ",
+            sprintf("%.2f", max_perp), " for ", n, " proteins.", call. = FALSE
+        )
+    }
+    perplexity
+}
+
 #' Plot protein embeddings with t-SNE
 #'
 #' Two-dimensional t-SNE of the unit-norm protein embeddings, one point per
@@ -87,7 +64,8 @@ utils::globalVariables(c(
 #' t-SNE does not preserve the distances between clusters or their sizes. The
 #' layout is stochastic; call [set.seed()] first to reproduce it.
 #'
-#' @param x Proteins with embeddings, from [embed_proteins()].
+#' @param x Proteins with embeddings from [embed_proteins()]: either an
+#'   `AAStringSet` or a `SummarizedExperiment`.
 #' @param perplexity t-SNE perplexity. Defaults to 30, or the largest value
 #'   t-SNE accepts when there are fewer than 91 proteins.
 #' @param color Optional labels to colour by, such as a functional class: a
@@ -106,30 +84,11 @@ utils::globalVariables(c(
 #' }
 #' @export
 plot_tsne <- function(x, perplexity = NULL, color = NULL) {
-    if (!requireNamespace("ggplot2", quietly = TRUE)) {
-        stop("Package `ggplot2` is required for plot_tsne().", call. = FALSE)
-    }
-    if (!requireNamespace("Rtsne", quietly = TRUE)) {
-        stop("Package `Rtsne` is required for plot_tsne().", call. = FALSE)
-    }
+    .need_pkg("ggplot2", "plot_tsne()")
+    .need_pkg("Rtsne", "plot_tsne()")
     Z <- .embeddings(x)
     n <- nrow(Z)
-    if (!is.null(color) && is.null(names(color))) {
-        stop("`color` must be named by protein.", call. = FALSE)
-    }
-    if (n < 4L) {
-        stop("t-SNE needs at least 4 proteins.", call. = FALSE)
-    }
-    max_perp <- (n - 1) / 3
-    if (is.null(perplexity)) {
-        perplexity <- min(30, floor(max_perp))
-    } else if (!is.numeric(perplexity) || length(perplexity) != 1L ||
-        !is.finite(perplexity) || perplexity <= 0 || perplexity > max_perp) {
-        stop(
-            "`perplexity` must be a single positive number at most ",
-            sprintf("%.2f", max_perp), " for ", n, " proteins.", call. = FALSE
-        )
-    }
+    perplexity <- .validate_tsne_inputs(n, perplexity, color)
     fit <- Rtsne::Rtsne(
         Z, pca = FALSE, check_duplicates = FALSE, perplexity = perplexity
     )
@@ -194,11 +153,12 @@ plot_tsne <- function(x, perplexity = NULL, color = NULL) {
     medoid <- bins$representatives[[bin]]
     M <- as.matrix(S[members, members])
     hc <- stats::hclust(stats::as.dist(pmax(1 - M, 0)), method = "average")
-    ord <- if (length(members) == 2L) {
-        order(members != medoid)
-    } else {
-        .order_hclust_from(hc, match(medoid, members), M[medoid, ])
-    }
+    hc$height <- cummax(pmax(hc$height, seq_along(hc$height) * 1e-6))
+    anchor <- match(medoid, members)
+    wts <- -as.numeric(M[medoid, ])
+    wts[anchor] <- -(length(members) + 2)
+    dd <- stats::reorder(stats::as.dendrogram(hc), wts = wts, agglo.FUN = mean)
+    ord <- stats::order.dendrogram(dd)
     members <- members[ord]
     R <- M[ord, ord]
     R[R == 0] <- NA
@@ -210,7 +170,7 @@ plot_tsne <- function(x, perplexity = NULL, color = NULL) {
         x = as.integer(p_fac), y = as.integer(q_fac),
         similarity = as.numeric(R)
     )
-    list(df = df, members = members, hc = hc, ord = ord)
+    list(df = df, members = members, dd = dd)
 }
 
 .elide_names <- function(v, name_max) {
@@ -222,6 +182,19 @@ plot_tsne <- function(x, perplexity = NULL, color = NULL) {
             substr(v, 1L, left), "\u2026",
             substring(v, nchar(v) - right + 1L)
         )
+    )
+}
+
+.add_bin_dendro <- function(p, dd, n) {
+    th <- max(1.1, 0.18 * n)
+    y_base <- n + 0.58
+    segs <- ggdendro::dendro_data(dd, type = "rectangle")$segments
+    ymax <- max(c(segs$y, segs$yend, 1e-12))
+    segs$y <- y_base + (segs$y / ymax) * th
+    segs$yend <- y_base + (segs$yend / ymax) * th
+    p + ggplot2::geom_segment(
+        data = segs, ggplot2::aes(x = x, y = y, xend = xend, yend = yend),
+        inherit.aes = FALSE, colour = "grey30", linewidth = 0.45
     )
 }
 
@@ -244,23 +217,28 @@ plot_tsne <- function(x, perplexity = NULL, color = NULL) {
 #' @param show_tree Draw the average-linkage dendrogram above the heatmap
 #'   (default `TRUE`).
 #' @return A ggplot object whose `data` holds each pair's `similarity` (`NA`
-#'   where not an edge). Needs the `ggplot2` package.
+#'   where not an edge). Needs the `ggplot2` package (and `ggdendro` when
+#'   `show_tree = TRUE`).
 #' @examples
 #' data(simulate_cog, package = "embedome")
 #' S <- protein_similarity(simulate_cog$proteins)
-#' if (requireNamespace("ggplot2", quietly = TRUE)) {
+#' if (requireNamespace("ggplot2", quietly = TRUE) &&
+#'     requireNamespace("ggdendro", quietly = TRUE)) {
 #'     plot_bin_similarity(bin_proteins(S), "bin1", S)
 #' }
 #' @export
 plot_bin_similarity <- function(
     bins, bin, S, label_max = 20L, name_max = 25L, show_tree = TRUE
 ) {
-    if (!requireNamespace("ggplot2", quietly = TRUE)) {
-        stop("Package `ggplot2` is required.", call. = FALSE)
-    }
+    .need_pkg("ggplot2", "plot_bin_similarity()")
     .check_whole_number(label_max, "label_max", min = 0L)
     .check_whole_number(name_max, "name_max", min = 3L)
-    stopifnot(isTRUE(show_tree) || isFALSE(show_tree))
+    if (!BiocBaseUtils::isTRUEorFALSE(show_tree)) {
+        stop("`show_tree` must be TRUE or FALSE.", call. = FALSE)
+    }
+    if (show_tree) {
+        .need_pkg("ggdendro", "plot_bin_similarity(show_tree = TRUE)")
+    }
     prep <- .prepare_bin_plot(bins, bin, S)
     df <- prep$df
     n <- length(prep$members)
@@ -278,12 +256,7 @@ plot_bin_similarity <- function(
         ) + ggplot2::scale_color_manual(values = cols)
     }
     if (show_tree) {
-        th <- max(1.1, 0.18 * n)
-        segs <- .dendrogram_segments(prep$hc, prep$ord, n + 0.58, th)
-        p <- p + ggplot2::geom_segment(
-            data = segs, ggplot2::aes(x = x, y = y, xend = xend, yend = yend),
-            inherit.aes = FALSE, colour = "grey30", linewidth = 0.45
-        )
+        p <- .add_bin_dendro(p, prep$dd, n)
     }
     ylabs <- .elide_names(rev(prep$members), name_max)
     p <- p +
@@ -385,10 +358,10 @@ plot_bin_similarity <- function(
 #' }
 #' @export
 plot_pcoa <- function(D, color = NULL, shape = NULL, hull = TRUE) {
-    if (!requireNamespace("ggplot2", quietly = TRUE)) {
-        stop("Package `ggplot2` is required for plot_pcoa().", call. = FALSE)
+    .need_pkg("ggplot2", "plot_pcoa()")
+    if (!BiocBaseUtils::isTRUEorFALSE(hull)) {
+        stop("`hull` must be TRUE or FALSE.", call. = FALSE)
     }
-    stopifnot(isTRUE(hull) || isFALSE(hull))
     res <- .compute_pcoa_df(D)
     df <- res$df
     col_v <- .align_aes_vec(color, res$ids, "color", "sample")
@@ -428,6 +401,25 @@ plot_pcoa <- function(D, color = NULL, shape = NULL, hull = TRUE) {
         ggplot2::theme_minimal()
 }
 
+.catalog_lengths <- function(x, n) {
+    if (inherits(x, "AAStringSet")) {
+        return(as.integer(Biostrings::width(x)))
+    }
+    if (inherits(x, "SummarizedExperiment")) {
+        md <- S4Vectors::metadata(x)
+        col <- if (is.list(md$embedome) && !is.null(md$embedome$seq_col)) {
+            md$embedome$seq_col
+        } else {
+            "sequence"
+        }
+        raw <- SummarizedExperiment::rowData(x)[[col]]
+        if (!is.null(raw)) {
+            return(as.integer(nchar(sub("\\*$", "", as.character(raw)))))
+        }
+    }
+    rep(NA_integer_, n)
+}
+
 #' Inspect nearest-neighbour similarities across a protein catalog
 #'
 #' Computes each protein's highest cosine similarity to another protein in `x`
@@ -436,7 +428,8 @@ plot_pcoa <- function(D, color = NULL, shape = NULL, hull = TRUE) {
 #' `min_sim` have no same-fold candidate in the catalog and remain singletons in
 #' [bin_proteins()].
 #'
-#' @param x Proteins with embeddings from [embed_proteins()], at least 2.
+#' @param x Proteins with embeddings from [embed_proteins()] (`AAStringSet` or
+#'   `SummarizedExperiment`), at least 2.
 #' @param min_sim Reference similarity line (default `0.5`, the conventional
 #'   TM-score fold boundary used by [protein_similarity()]).
 #' @param group Optional discrete label per protein (named by protein, or in
@@ -453,21 +446,17 @@ plot_pcoa <- function(D, color = NULL, shape = NULL, hull = TRUE) {
 #' }
 #' @export
 plot_embedding_qc <- function(x, min_sim = 0.5, group = NULL) {
-    if (!requireNamespace("ggplot2", quietly = TRUE)) {
-        stop(
-            "Package `ggplot2` is required for plot_embedding_qc().",
-            call. = FALSE
-        )
-    }
-    if (!is.numeric(min_sim) || length(min_sim) != 1L || !is.finite(min_sim) ||
+    .need_pkg("ggplot2", "plot_embedding_qc()")
+    if (!BiocBaseUtils::isScalarNumber(min_sim) ||
         min_sim < -1 || min_sim > 1) {
         stop("`min_sim` must be a single number in [-1, 1].", call. = FALSE)
     }
     Z <- .embeddings(x)
-    if (identical(S4Vectors::metadata(x)$head, "esm2")) {
+    meta <- .embed_metadata(x)
+    if (!is.null(meta$head) && !identical(meta$head, "tmvec2")) {
         warning(
-            "`x` holds uncalibrated ESM-2 embeddings (`model = \"",
-            S4Vectors::metadata(x)$model, "\"`), where `min_sim = 0.5` does ",
+            "`x` holds uncalibrated sequence language model embeddings ",
+            "(`model = \"", meta$model, "\"`), where `min_sim = 0.5` does ",
             "not mark a structural fold boundary.", call. = FALSE
         )
     }
@@ -484,7 +473,7 @@ plot_embedding_qc <- function(x, min_sim = 0.5, group = NULL) {
         nn[idx] <- apply(S_blk, 1L, max)
     }
     df <- data.frame(
-        protein = rownames(Z), length = as.integer(Biostrings::width(x)),
+        protein = rownames(Z), length = .catalog_lengths(x, n),
         nn_sim = pmin(pmax(nn, -1), 1), row.names = NULL
     )
     grp <- .align_aes_vec(group, rownames(Z), "group", "protein")

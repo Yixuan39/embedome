@@ -14,7 +14,15 @@ Rplots.pdf
 *_files/
 *.Rcheck/
 *.tar.gz
+src/*.o
+src/*.so
+src/*.dll
+src/symbols.rds
 inst/doc/
 *.Rproj
 embedome.BiocCheck/
 docs/
+manuscript_plan.md
+TODO.md
+codex_review.md
+.licenses/

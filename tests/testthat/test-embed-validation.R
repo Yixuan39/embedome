@@ -37,17 +37,19 @@ test_that("gaps, internal stops and stray symbols are rejected", {
     expect_error(embed_proteins(c(p1 = "ACJDE")), "model-incompatible")
 })
 
-test_that("registered TM-Vec and ESM-2 models have expected metadata", {
+test_that("registered TM-Vec 2 and Lobster models have expected metadata", {
     models <- known_models()
     expect_identical(
         names(models),
-        c("tmvec2", "tmvec", "esm2-8m", "esm2-150m", "esm2-650m")
+        c("tmvec2", "lobster-24m", "lobster-150m")
     )
     expect_equal(models$tmvec2$training_max_length, 512)
-    expect_equal(models$tmvec$training_max_length, 1000)
-    expect_equal(models[["esm2-8m"]]$training_max_length, 1022)
-    expect_equal(models[["esm2-150m"]]$training_max_length, 1022)
-    expect_equal(models[["esm2-650m"]]$training_max_length, 1022)
+    expect_equal(models[["lobster-24m"]]$training_max_length, 512)
+    expect_equal(models[["lobster-150m"]]$training_max_length, 512)
+    expect_identical(
+        models$tmvec2$backbone_revision,
+        models[["lobster-24m"]]$backbone_revision
+    )
     expect_true(all(nzchar(vapply(models, function(m) m$license, character(1)))))
     expect_true(all(vapply(
         models, function(m) is.null(m$context_max_length),
@@ -71,8 +73,12 @@ test_that("batch_size is validated before model loading", {
 test_that("an unregistered model is rejected before Python starts", {
     seqs <- c(p1 = "ACDE")
     expect_error(
-        embed_proteins(seqs, model = "esm3"),
+        embed_proteins(seqs, model = "esm2-8m"),
         "Unknown model"
     )
-    expect_error(embed_proteins(seqs, model = "tmvec-300"), "tmvec2, tmvec")
+    expect_error(
+        embed_proteins(seqs, model = "tmvec"),
+        "Unknown model"
+    )
+    expect_error(embed_proteins(seqs, model = "tmvec-300"), "tmvec2, lobster-24m")
 })

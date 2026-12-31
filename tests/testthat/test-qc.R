@@ -3,6 +3,7 @@ Z <- unit(matrix(rnorm(90), 30, 3, dimnames = list(paste0("p", 1:30), NULL)))
 
 test_that("plot_bin_similarity shows one bin's pairwise similarities", {
     skip_if_not_installed("ggplot2")
+    skip_if_not_installed("ggdendro")
     W <- unit(rbind(
         p1 = c(1, 0), p2 = c(0.99, 0.14), p3 = c(0.97, 0.24), p4 = c(0, 1)
     ))
@@ -47,6 +48,7 @@ test_that("plot_bin_similarity shows one bin's pairwise similarities", {
 
 test_that("a bin can hold pairs that are not edges and keeps subclusters contiguous", {
     skip_if_not_installed("ggplot2")
+    skip_if_not_installed("ggdendro")
     # a chain: neighbours clear the floor, the two ends do not
     ang <- c(0, 0.5, 1, 1.5)
     W <- cbind(cos(ang), sin(ang))
@@ -65,8 +67,8 @@ test_that("a bin can hold pairs that are not edges and keeps subclusters contigu
     # no value is printed on a grey cell
     expect_equal(nrow(p$layers[[2]]$data), 10L)
     # the ungated matrix is not the graph that was clustered
-    S_all <- protein_similarity(as_proteins(W), min_sim = 0, k_snn = NULL,
-        max_evalue = Inf)
+    S_all <- protein_similarity(as_proteins(W), min_sim = 0,
+        min_bitscore = -Inf)
     expect_error(plot_bin_similarity(b, "bin1", S_all),
         "6 edges but `bins` was built from 3")
     # the right edges under reordered names are not the graph either
@@ -115,6 +117,10 @@ test_that("plot_tsne colours the 12 most frequent labels", {
     p <- plot_tsne(as_proteins(Z), color = labels[1:6])
     expect_identical(levels(p$data$label), c("A", "B", "C"))
     expect_error(plot_tsne(as_proteins(Z), color = unname(labels)), "named")
+    expect_error(
+        plot_tsne(as_proteins(Z), color = c(p1 = "A", p1 = "B")),
+        "duplicate names"
+    )
 })
 
 test_that("plot_tsne keeps a user label named 'other' distinct from overflow", {
@@ -210,8 +216,8 @@ test_that("plot_embedding_qc computes exact nearest-neighbour similarities", {
     expect_error(
         plot_embedding_qc(x, group = c(p1 = "a", p1 = "b")), "duplicate names"
     )
-    S4Vectors::metadata(x) <- list(model = "esm2-8m", head = "esm2")
-    expect_warning(plot_embedding_qc(x), "esm2-8m")
+    S4Vectors::metadata(x) <- list(model = "lobster-24m", head = "lobster")
+    expect_warning(plot_embedding_qc(x), "lobster-24m")
 })
 
 test_that("plot helpers fail cleanly when Suggests packages are absent", {
@@ -233,6 +239,17 @@ test_that("plot helpers fail cleanly when Suggests packages are absent", {
         .package = "base"
     )
     expect_error(plot_tsne(as_proteins(Z)), "Rtsne")
+
+    testthat::local_mocked_bindings(
+        requireNamespace = function(pkg, ...) pkg != "ggdendro",
+        .package = "base"
+    )
+    expect_error(plot_bin_similarity(b, "bin1", G), "ggdendro")
+    if (base::requireNamespace("ggplot2", quietly = TRUE)) {
+        expect_s3_class(
+            plot_bin_similarity(b, "bin1", G, show_tree = FALSE), "ggplot"
+        )
+    }
 })
 
 test_that("QC plots cover small-N, overflow-label, 1D-PCoA, and shape-only cases", {

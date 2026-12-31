@@ -2,28 +2,31 @@
 % Please edit documentation in R/embedding.R
 \name{embed_proteins}
 \alias{embed_proteins}
-\title{Embed protein sequences with TM-Vec 2, TM-Vec, or ESM-2}
+\title{Embed protein sequences with TM-Vec 2 or Lobster}
 \usage{
 embed_proteins(
     seqs,
     model = "tmvec2",
     device = c("auto", "mps", "cuda", "cpu"),
     batch_size = 16L,
-    progress = interactive()
+    progress = interactive(),
+    seq_col = "sequence"
 )
 }
 \arguments{
 \item{seqs}{Named character vector or \code{AAStringSet} of amino-acid
-sequences, \strong{or} a path to a FASTA file (see \code{\link[=read_fasta]{read_fasta()}}). Names
-must be unique, non-missing and non-empty. A terminal stop \code{*} is
-removed; gaps, whitespace, internal stops, non-standard letters like
-\code{J}, empty sequences, and missing values are rejected.}
+sequences, a path to a FASTA file (see \code{\link[=read_fasta]{read_fasta()}}), \strong{or} a
+\code{SummarizedExperiment} (proteins in rows, samples in columns) carrying
+amino-acid sequences in \code{rowData(seqs)[[seq_col]]}. Names (or
+\code{rownames(seqs)}) must be unique, non-missing and non-empty. A terminal
+stop \code{*} is removed; gaps, whitespace, internal stops, non-standard
+letters like \code{J}, empty sequences, and missing values are rejected.}
 
 \item{model}{A key from \code{\link[=known_models]{known_models()}}: structure-calibrated \code{"tmvec2"}
-(default, Lobster-24M + TM-Vec 2, ~210 MB) or \code{"tmvec"} (ProtT5-XL +
-TM-Vec, ~10.9 GB) for both \code{\link[=sample_mmd]{sample_mmd()}} and \code{\link[=protein_similarity]{protein_similarity()}}; or
-an ESM-2 sequence language model (\code{"esm2-8m"}, \code{"esm2-150m"},
-\code{"esm2-650m"}) for sequence-level sample distances in \code{\link[=sample_mmd]{sample_mmd()}}.}
+(default, Lobster-24M + TM-Vec 2, ~210 MB) for both \code{\link[=sample_mmd]{sample_mmd()}} and
+\code{\link[=protein_similarity]{protein_similarity()}}; or a Lobster sequence language model
+(\code{"lobster-24m"}, \code{"lobster-150m"}) for sequence-level sample distances in
+\code{\link[=sample_mmd]{sample_mmd()}}.}
 
 \item{device}{\code{"auto"} picks CUDA, then MPS, then CPU. An explicit
 \code{"mps"}, \code{"cuda"} or \code{"cpu"} errors if unavailable rather than falling
@@ -37,23 +40,28 @@ peak memory when sharing a device with other processes.}
 
 \item{progress}{Show a progress bar (default: in interactive sessions
 only).}
+
+\item{seq_col}{Column name in \code{rowData(seqs)} holding amino-acid sequences
+when \code{seqs} is a \code{SummarizedExperiment} (default \code{"sequence"}). Ignored
+for \code{AAStringSet}, character vector, and FASTA inputs.}
 }
 \value{
-An \code{AAStringSet} of the sequences, named by accession, with one
-unit-norm embedding row per protein in the matrix \code{mcols(x)$embedding} and
-model provenance recorded in \code{metadata(x)}. Existing \code{mcols()} columns on
-an \code{AAStringSet} input are preserved. To use embeddings from another
-model, build the same object: \code{x <- Biostrings::AAStringSet(seqs)} then
-\code{S4Vectors::mcols(x)$embedding <- Z} (if \code{Z} has rownames, they are
-validated and aligned against \code{names(x)}).
+For sequence or FASTA inputs, an \code{AAStringSet} named by accession,
+with one unit-norm embedding row per protein in \code{mcols(x)$embedding} and
+model provenance in \code{metadata(x)} (preserving existing \code{mcols()}). For a
+\code{SummarizedExperiment} input, the updated \code{SummarizedExperiment} with
+unit-norm embeddings stored in \code{rowData(seqs)$embedding} and provenance
+stored in \code{metadata(seqs)$embedome}, ready for direct use in
+\code{\link[=sample_mmd]{sample_mmd()}}, \code{\link[=protein_similarity]{protein_similarity()}}, \code{\link[=plot_embedding_qc]{plot_embedding_qc()}},
+\code{\link[=plot_tsne]{plot_tsne()}}, and \code{\link[=bin_glom]{bin_glom()}}.
 }
 \description{
 Computes protein representations in a version-pinned Python environment,
-supporting structure-calibrated TM-Vec 2 / TM-Vec embeddings (\code{"tmvec2"}
-default and high-capacity \code{"tmvec"}, whose row cosine similarity predicts
-structural TM-score) and mean-pooled ESM-2 sequence language model
-embeddings (\code{"esm2-8m"}, \code{"esm2-150m"}, \code{"esm2-650m"}, capturing
-sequence-level evolutionary similarity for \code{\link[=sample_mmd]{sample_mmd()}}).
+supporting structure-calibrated TM-Vec 2 embeddings (\code{"tmvec2"} default,
+whose row cosine similarity predicts symmetric structural TM-score) and
+mean-pooled Lobster sequence language model embeddings (\code{"lobster-24m"},
+\code{"lobster-150m"}, capturing sequence-level evolutionary similarity for
+\code{\link[=sample_mmd]{sample_mmd()}}, with \code{"lobster-24m"} sharing \code{"tmvec2"}'s cached backbone).
 }
 \details{
 Python, conda and git do not need to be installed. On the first call a
@@ -63,27 +71,32 @@ environment on Linux, Apple Silicon macOS, or Windows (note: PyTorch >= 2.6
 does not ship Intel macOS wheels, and default PyPI Windows torch wheels are
 CPU-only): up to a few GB, an internet connection, and several minutes,
 once. Later calls reuse it, offline. The Python backend runs in an isolated
-subprocess so all model and accelerator memory is released
+subprocess via \code{processx} so all model and accelerator memory is released
 when \code{embed_proteins()} returns. Model weights are cached under
 \code{tools::R_user_dir("embedome", "cache")} by default (respecting
-\code{HF_HUB_CACHE}, \code{HUGGINGFACE_HUB_CACHE}, or \code{HF_HOME} when set).
-HuggingFace weights and tokenizers are pinned to commit revisions, and
-Figshare weights are checked against a SHA-256 digest. Floating-point
-differences can still occur across devices and numerical libraries.
+\code{HF_HUB_CACHE}, \code{HUGGINGFACE_HUB_CACHE}, or \code{HF_HOME} when set), with
+HuggingFace weights and tokenizers pinned to immutable commit revisions.
+Floating-point differences can still occur across devices and numerical
+libraries.
 
 Every sequence is embedded whole and returned in input order: nothing is
 truncated, subset, or silently dropped, and no length limit is imposed
-(all registered architectures use rotary or relative positional encodings
-that run on full-length multi-domain proteins; note that structural heads
-were trained on crops up to \code{training_max_length}). Sequences are sorted by
-length internally before batching to reduce padding and peak memory, then
-restored to input order. A sequence too large for device memory even in a
-batch of its own is embedded on the CPU with a warning; only running out of
-CPU memory is an error. Batches are capped at \code{batch_size} sequences (and an
+(all registered architectures use rotary positional encodings that run on
+full-length multi-domain proteins; note that structural heads were trained
+on crops up to \code{training_max_length}). Sequences are sorted by length
+internally before batching to reduce padding and peak memory, then restored
+to input order. A sequence too large for device memory even in a batch of
+its own is embedded on the CPU with a warning; only running out of CPU
+memory is an error. Batches are capped at \code{batch_size} sequences (and an
 internal padded-token limit); a batch that still exceeds device memory is
 split and retried automatically.
 }
 \examples{
+# Inspect a precomputed embed_proteins() object bundled with the package:
+data(simulate_cog, package = "embedome")
+head(names(simulate_cog$proteins))
+dim(S4Vectors::mcols(simulate_cog$proteins)$embedding)
+
 \donttest{
 # Not run by R CMD check: the first call installs the Python environment
 # and downloads the Lobster-24M backbone and TM-Vec 2 head weights.
@@ -104,7 +117,6 @@ Hamamsy et al. (2024). Protein remote homology detection and structural
 alignment using deep learning. Nature Biotechnology.
 \doi{10.1038/s41587-023-01917-2}.
 
-Lin et al. (2023). Evolutionary-scale prediction of atomic-level protein
-structure with a language model. Science 379, 1123-1130.
-\doi{10.1126/science.ade2574}.
+Frey NC et al. (2024). Cramming Protein Language Model Training in 24 GPU
+Hours. bioRxiv. \doi{10.1101/2024.05.14.594108}.
 }

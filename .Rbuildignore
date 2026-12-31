@@ -14,3 +14,7 @@
 ^pkgdown$
 ^docs$
 ^tools$
+^manuscript_plan\.md$
+^TODO\.md$
+^codex_review\.md$
+^\.licenses$

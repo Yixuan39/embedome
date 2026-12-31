@@ -7,45 +7,36 @@
 protein_similarity(
   x,
   min_sim = 0.5,
-  min_length_ratio = 0.5,
-  max_evalue = 0.01,
-  min_coverage = 0.25,
-  k_snn = Inf,
+  min_bitscore = 26,
+  min_coverage = 0.5,
   BPPARAM = BiocParallel::SerialParam(),
   progress = interactive()
 )
 }
 \arguments{
-\item{x}{Proteins with embeddings from \code{\link[=embed_proteins]{embed_proteins()}}.}
+\item{x}{Proteins with embeddings from \code{\link[=embed_proteins]{embed_proteins()}}: either an
+\code{AAStringSet} (\code{mcols(x)$embedding}) or a \code{SummarizedExperiment}
+(\code{rowData(x)$embedding} plus amino-acid sequences in \code{rowData(x)}).}
 
 \item{min_sim}{Minimum cosine similarity in \verb{[0, 1]} for a candidate edge
 (default \code{0.5}, TM-score's same-fold threshold).}
 
-\item{min_length_ratio}{Minimum shorter-to-longer sequence length ratio in
-\verb{[0, 1]} for a candidate edge (default \code{0.5}).}
+\item{min_bitscore}{Minimum composition-adjusted local alignment score on the
+BLOSUM62 11/1 bit scale (default \code{26}); values \verb{<= 0} (such as \code{0} or
+\code{-Inf}) skip sequence alignment and build an alignment-free graph.}
 
-\item{max_evalue}{Largest alignment E-value kept (default \code{0.01}); \code{Inf}
-skips sequence alignment and builds an alignment-free graph.}
+\item{min_coverage}{Minimum bidirectional alignment-span coverage
+\code{min(span_i / len_i, span_j / len_j)} in \verb{[0, 1]} (default \code{0.5}; \code{0}
+disables coverage filtering). When \code{min_bitscore <= 0}, enforces
+\code{min(len_i, len_j) / max(len_i, len_j) >= min_coverage}.}
 
-\item{min_coverage}{Minimum bidirectional local-alignment coverage
-\code{min(span_i / len_i, span_j / len_j)} in \verb{[0, 1]} for a verified edge
-(default \code{0.25}; \code{0} disables coverage filtering). Ignored when
-\code{max_evalue = Inf}.}
+\item{BPPARAM}{A \code{BiocParallelParam} instance controlling C++ alignment
+worker threads via \code{BiocParallel::bpnworkers(BPPARAM)} (default
+\code{BiocParallel::SerialParam()}). Pass e.g. \code{BiocParallel::MulticoreParam(4)}
+or \code{BiocParallel::SnowParam(4)} for multi-threaded shared-memory alignment.}
 
-\item{k_snn}{Neighbourhood cap for topological-overlap weighting: \code{Inf}
-(default) uses all surviving edges of each protein, a positive integer
-(e.g. \code{20L}) restricts to top \code{k_snn} cosine neighbours, and \code{NULL} keeps
-unmodulated cosine weights.}
-
-\item{BPPARAM}{A \code{BiocParallelParam} instance for parallelising sequence
-alignments (default \code{BiocParallel::SerialParam()}). For multi-core runs,
-pass \code{BiocParallel::MulticoreParam(4)} on macOS/Linux or
-\code{BiocParallel::SnowParam(4)} on Windows.}
-
-\item{progress}{Show a progress bar over the alignments (default: in
-interactive sessions only, so knitr output stays clean). Overrides
-\code{BPPARAM}'s progressbar setting when supplied or when using the default
-\code{BPPARAM}.}
+\item{progress}{Show progress messages over alignment batches (default: in
+interactive sessions only, so knitr output stays clean).}
 }
 \value{
 Sparse symmetric numeric matrix (\code{dsCMatrix}) of similarities in
@@ -53,64 +44,65 @@ Sparse symmetric numeric matrix (\code{dsCMatrix}) of similarities in
 }
 \description{
 Builds the sparse symmetric similarity graph that \code{\link[=bin_proteins]{bin_proteins()}} clusters,
-combining representation-space fold screening, sequence length compatibility,
-optional local-alignment E-value and coverage verification, and topological
-overlap weighting.
+governed by three orthogonal biological gates — structural fold similarity
+(\code{min_sim}), composition-adjusted local-alignment homology (\code{min_bitscore}),
+and bidirectional domain coverage (\code{min_coverage}) — followed by
+full-neighbourhood topological overlap weighting.
 }
 \details{
-Candidate protein pairs must have positive embedding cosine similarity (for
-TM-Vec embeddings, the predicted TM-score) of at least \code{min_sim} (default
-\code{0.5}, the conventional same-fold boundary) and a shorter-to-longer sequence
-length ratio of at least \code{min_length_ratio} (default \code{0.5}). On typical
-metaproteomes \code{min_sim = 0.5} eliminates ~95\% of all pairs in a fast blocked
-matrix product before any sequence alignment runs.
+Sequences shorter than \code{30} residues are always retained as isolated
+singletons (diagonal \code{1}), even when sequence alignment or similarity gates
+are disabled: TM-Vec 2 structural fold calibration is trained on structural
+domains of at least \code{30} residues, so shorter peptides lack calibrated
+fold-similarity predictions. Among proteins of length \verb{>= 30}, candidate
+pairs must have positive embedding cosine similarity (for TM-Vec 2
+embeddings, the predicted TM-score) of at least \code{min_sim} (default \code{0.5}, the
+conventional same-fold boundary) and pass an exact, lossless affine-gap
+length feasibility bound derived from \verb{(min_bitscore, min_coverage)}.
 
-When \code{max_evalue} is finite (default \code{0.01}), surviving candidate pairs are
-aligned locally (BLOSUM62, gap opening 11, extension 1, via
-\code{\link[pwalign:pairwiseAlignment]{pwalign::pairwiseAlignment()}}) and dropped unless the alignment E-value is
-at most \code{max_evalue} and the bidirectional sequence coverage (the smaller of
-the two aligned residue spans divided by their full protein lengths) is at
-least \code{min_coverage} (default \code{0.25}). The E-value uses BLAST's search space
-for the shorter protein searched against all of \code{x}, from the
-Karlin-Altschul statistics of BLOSUM62 with these gaps (lambda 0.267, K
-0.041) without length correction, composition-based statistics, or
-low-complexity masking. Because the search space scales with total catalog
-residues, the gate provides catalog-level false-positive control (edges
-become slightly stricter on larger catalogs). Requiring \code{min_coverage = 0.25}
-prevents short promiscuous modules (such as cell-wall anchoring or repeat
-domains shared between otherwise unrelated multi-domain proteins) from
-bridging distinct protein families, while accommodating local alignment
-end-clipping in remote homologs. Set \code{max_evalue = Inf} (for example with
-\code{min_sim = 0.65} and \code{k_snn = 20L}) for an alignment-free structural graph.
+When \code{min_bitscore > 0} (default \code{26}), candidate pairs are aligned locally
+in streaming batches by 16-lane SIMD-accelerated Gotoh Smith-Waterman
+(BLOSUM62, gap opening \code{11}, extension \code{1}) with symmetric Hauser-inspired
+41-residue sliding-window local amino-acid compositional bias correction
+against Robinson-Robinson background frequencies, suppressing spurious
+coiled-coil, transmembrane, and low-complexity bridges without hard sequence
+masking. Adjusted alignment scores are mapped onto the conventional BLOSUM62
+11/1 bit scale (\code{(0.267 * score - log(0.041)) / log(2)}), providing a
+catalog-size-invariant homology score gate rather than a formal
+Karlin-Altschul E-value or graph-wide FDR guarantee. Pairs must reach
+\code{min_bitscore} and bidirectional alignment-span coverage
+\code{min(span_i / len_i, span_j / len_j) >= min_coverage} (default \code{0.5}). Set
+\code{min_bitscore <= 0} (e.g. \code{-Inf}) to skip sequence alignment and build an
+alignment-free structural graph (where \code{min_coverage > 0} bounds the
+shorter-to-longer sequence length ratio \code{len_short / len_long >= min_coverage}).
 
-Passing edges are weighted by topological overlap times embedding cosine
-similarity \eqn{s_{ij} = \langle z_i, z_j \rangle}:
-\deqn{W_{ij} = \mathrm{TOM}(i, j)\, s_{ij}, \qquad \mathrm{TOM}(i, j) = \frac{|N(i) \cap N(j)|}{\min(|N(i)|, |N(j)|)}}
-where \eqn{N(i)} is the verified graph neighbourhood of protein \eqn{i}
-(with \eqn{i \in N(i)}). By default (\code{k_snn = Inf}), \eqn{N(i)} spans all
-surviving edges of protein \eqn{i}, so large families retain full
-intra-family connectivity under \code{\link[=bin_proteins]{bin_proteins()}}'s Constant Potts Model
-(CPM) while sparse bridges between paralogous subfamilies are down-weighted.
-Finite \code{k_snn} (e.g. \code{20L}) restricts \eqn{N(i)} and surviving edges to each
-protein's top \code{k_snn} verified cosine neighbours (aligning candidates
-progressively in decreasing cosine order); note that capping node degrees
-splits families larger than \code{~k_snn / resolution} under CPM, so keep
-\code{k_snn = Inf} on large catalogs with conserved families. \code{k_snn = NULL}
-keeps unmodulated cosine weights \eqn{s_{ij}}.
+Surviving edges are weighted by Szymkiewicz-Simpson topological overlap times
+cosine similarity over each protein's full verified neighbourhood
+\eqn{N(i)} (self included):
+\deqn{W_{ij} = \mathrm{TOM}(i, j)\, s_{ij}, \qquad
+  \mathrm{TOM}(i, j) = \frac{|N(i) \cap N(j)|}{\min(|N(i)|, |N(j)|)}}
+so large conserved families remain intact under \code{\link[=bin_proteins]{bin_proteins()}}'s Constant
+Potts Model (CPM) while sparse bridges between paralogous subfamilies are
+down-weighted.
 }
 \examples{
 x <- Biostrings::AAStringSet(c(
-    p1 = "MKTAYIAKQRQISFVKSHFSRQ", p2 = "MKTAYIAKQRQISFVKSHFSRA",
+    p1 = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+    p2 = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVE",
     p3 = "MKVLAA"
 ))
 S4Vectors::mcols(x)$embedding <- rbind(c(1, 0), c(0.9, 0.1), c(0, 1))
-protein_similarity(x, max_evalue = Inf)
+protein_similarity(x, min_bitscore = -Inf)
 protein_similarity(x)
 }
 \references{
-Karlin S, Altschul SF (1990). Methods for assessing the
-statistical significance of molecular sequence features by using general
-scoring schemes. PNAS 87, 2264-2268. \doi{10.1073/pnas.87.6.2264}.
+Hauser M, Steinegger M, Soding J (2016). MMseqs software suite
+for fast and deep clustering and searching of large protein sequence sets.
+Bioinformatics 32(9), 1323-1330. \doi{10.1093/bioinformatics/btw006}.
+
+Karlin S, Altschul SF (1990). Methods for assessing the statistical
+significance of molecular sequence features by using general scoring
+schemes. PNAS 87, 2264-2268. \doi{10.1073/pnas.87.6.2264}.
 
 Ravasz E, Somera AL, Mongru DA, Oltvai ZN, Barabasi AL (2002).
 Hierarchical organization of modularity in metabolic networks. Science

@@ -7,7 +7,8 @@
 plot_tsne(x, perplexity = NULL, color = NULL)
 }
 \arguments{
-\item{x}{Proteins with embeddings, from \code{\link[=embed_proteins]{embed_proteins()}}.}
+\item{x}{Proteins with embeddings from \code{\link[=embed_proteins]{embed_proteins()}}: either an
+\code{AAStringSet} or a \code{SummarizedExperiment}.}
 
 \item{perplexity}{t-SNE perplexity. Defaults to 30, or the largest value
 t-SNE accepts when there are fewer than 91 proteins.}

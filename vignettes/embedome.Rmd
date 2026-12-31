@@ -47,11 +47,13 @@ if (!requireNamespace("BiocManager", quietly = TRUE)) {
 BiocManager::install("embedome", dependencies = TRUE)
 ```
 
-On real data, validate and embed a FASTA catalog with `embed_proteins()` (default
+On real data, validate and embed a FASTA catalog (or a `SummarizedExperiment`
+carrying sequences in `rowData()`) with `embed_proteins()` (default
 structure-calibrated `"tmvec2"` model, ~210 MB; see `?known_models` and
-`?read_fasta`). Here we load the precomputed embeddings and linear LFQ matrix
-from `simulate_cog` (`sample_mmd()` and `bin_glom()` also accept a
-`SummarizedExperiment`):
+`?read_fasta`). Every core function — `embed_proteins()`, `sample_mmd()`,
+`protein_similarity()`, `bin_glom()`, `plot_embedding_qc()`, and `plot_tsne()` —
+accepts a `SummarizedExperiment` directly alongside standalone matrices and
+`AAStringSet` catalogs:
 
 ```{r inputs, message = FALSE}
 library(embedome)
@@ -106,19 +108,20 @@ plot_pcoa(D[["Bray-Curtis (protein)"]], color = samples$group) +
 # Protein bins
 
 To identify which protein families drive the sample-level difference,
-`protein_similarity()` screens candidate pairs for shared fold (`min_sim = 0.5`)
-and compatible length (`min_length_ratio = 0.5`), verifies local alignment
-significance and bidirectional sequence coverage (`max_evalue = 0.01`,
-`min_coverage = 0.25`; parallelisable via `BPPARAM`), and weights surviving
-edges by topological overlap times similarity. `bin_proteins()` partitions the
-sparse graph with Leiden (`resolution = 0.05`; set a seed for exact
-reproducibility):
+`protein_similarity()` applies three orthogonal biological gates — shared
+structural fold (`min_sim = 0.5`), composition-adjusted local-alignment
+homology (`min_bitscore = 26` via SIMD Gotoh Smith-Waterman with Hauser local
+bias correction; parallelisable via `BPPARAM`), and bidirectional domain
+coverage (`min_coverage = 0.5`) — and weights surviving edges by
+full-neighbourhood topological overlap times similarity. `bin_proteins()`
+partitions the sparse graph with Leiden (`resolution = 0.05`; set a seed for
+exact reproducibility):
 
 ```{r bins, message = FALSE}
 S <- protein_similarity(proteins, progress = FALSE)
 set.seed(1)
 bins <- bin_proteins(S)
-bins$graph
+bins
 table(size = lengths(bins$clusters))
 ```
 
@@ -186,6 +189,43 @@ outliers or merged sub-clades are easy to spot):
 grpe_bin <- hits$feature[hits$content == "GrpE"]
 plot_bin_similarity(bins, grpe_bin, S)
 ```
+
+# `SummarizedExperiment` workflow
+
+Every core function also operates directly on a Bioconductor
+`SummarizedExperiment` (proteins in rows, samples in columns), storing
+amino-acid sequences and embeddings in `rowData()` (`embed_proteins(se)` writes
+`rowData(se)$embedding` in place) and returning a bin-by-sample
+`SummarizedExperiment` from `bin_glom()` with `colData()` and `metadata()`
+preserved:
+
+```{r se-workflow, message = FALSE}
+library(SummarizedExperiment)
+
+rd <- S4Vectors::DataFrame(
+    annotation[names(proteins), ],
+    sequence = as.character(proteins),
+    row.names = names(proteins)
+)
+rd$embedding <- S4Vectors::mcols(proteins)$embedding
+
+se <- SummarizedExperiment(
+    assays = list(lfq = t(lfq[, names(proteins)])),
+    rowData = rd,
+    colData = samples
+)
+
+# On unembedded sequences: se <- embed_proteins(se)
+D_se <- sample_mmd(se, assay.type = "lfq")
+S_se <- protein_similarity(se, progress = FALSE)
+set.seed(1)
+bins_se <- bin_proteins(S_se)
+se_bins <- bin_glom(se, bins_se, assay.type = "lfq")
+se_bins
+head(rowData(se_bins), 4)
+```
+
+`plot_embedding_qc(se)` and `plot_tsne(se)` likewise accept `se` directly.
 
 # Session information
 
