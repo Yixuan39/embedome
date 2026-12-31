@@ -1,24 +1,26 @@
-# embedome 0.99.0
+# embedome 0.99.1
 
-* Pretrained protein representations and abundance integration:
-  structure-calibrated TM-Vec 2 (`"tmvec2"` default over Lobster-24M) and
-  Lobster (`"lobster-24m"`, `"lobster-150m"`) sequence language model embeddings
-  via an isolated `basilisk` + `processx` Python environment
-  (`embed_proteins()`, `known_models()`, `read_fasta()`).
-* Sample-level distance: power-weighted maximum mean discrepancy (MMD) under a
-  multi-scale Gaussian kernel (`sample_mmd()`), streaming sparse `dgCMatrix`
-  compositions and `vctrs` duplicate-embedding collapse in bounded memory.
-* Homology-verified structural binning: 16-lane SIMD-accelerated C++17 Gotoh
+* Model registry streamlined around structure-calibrated TM-Vec 2 (`"tmvec2"`
+  default, ~210 MB) and Lobster (`"lobster-24m"`, `"lobster-150m"`) sequence
+  language models with pinned HuggingFace revisions in `embed_proteins()` and
+  `known_models()`, removing legacy `tmvec` and `BiocFileCache` dependencies.
+* First-principles three-gate `protein_similarity(min_sim = 0.5,
+  min_bitscore = 26, min_coverage = 0.5)` backed by 16-lane SIMD C++17 Gotoh
   Smith-Waterman alignment with symmetric Hauser 41-residue sliding-window
-  compositional bias correction and three orthogonal gates (`min_sim = 0.5`,
-  `min_bitscore = 26`, `min_coverage = 0.5`) weighted by full-neighbourhood
-  topological overlap (`protein_similarity()`), Leiden CPM clustering with
-  compact `embedome_bins` S3 console printing (`bin_proteins()`), and linear or
-  sparse abundance aggregation (`bin_glom()`).
+  compositional bias correction and `BiocParallel` multi-threading.
+* Memory-bounded sparse `dgCMatrix` streaming and `vctrs` duplicate-embedding
+  collapse in `sample_mmd()`, plus `NA`-preserving sparse/dense aggregation in
+  `bin_glom()`.
 * End-to-end `SummarizedExperiment` support across `embed_proteins()`,
   `sample_mmd()`, `protein_similarity()`, `bin_glom()`, `plot_embedding_qc()`,
-  and `plot_tsne()`, plus average-linkage dendrogram bin heatmaps
-  (`plot_bin_similarity()`) and sample PCoA (`plot_pcoa()`).
-* Vignette `vignette("embedome")` on `data(simulate_cog)` (20 simulated samples
-  over 120 NCBI COG 2024 proteins across 20 distinct `<30%`-identity sequence
-  clusters, paired with `inst/extdata/simulate_cog.fasta`).
+  and `plot_tsne()`, documented in `vignette("embedome")` and the updated
+  real-data `pkgdown` case study (PRIDE `PXD041586`).
+
+# embedome 0.99.0
+
+* Initial Bioconductor submission: pairing pretrained protein representations
+  with sample abundances for sample-level maximum mean discrepancy
+  (`sample_mmd()`), homology-verified Leiden structural binning
+  (`protein_similarity()`, `bin_proteins()`, `bin_glom()`), and catalog/sample
+  visualisation (`plot_embedding_qc()`, `plot_tsne()`,
+  `plot_bin_similarity()`, `plot_pcoa()`).
