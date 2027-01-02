@@ -157,23 +157,25 @@ table(size = lengths(bins$clusters))
 In label-free intensity (LFQ / DIA) experiments,
 [`bin_glom()`](https://yixuan39.github.io/embedome/reference/bin_glom.md)
 sums linear intensities within each bin first (never sum `log2` values).
-After normalising sample totals, undetected zeros (`0`) are set to `NA`
-— avoiding artificial `+1` bimodal gaps — and
+Filtering to bins detected in at least 3 samples per group directly on
+positive entries keeps large sparse catalogues compact before
+normalising full sample totals and setting undetected zeros (`0`) to
+`NA` — avoiding artificial `+1` bimodal gaps — after which
 [`limma::lmFit()`](https://rdrr.io/pkg/limma/man/lmFit.html) +
-`limma::eBayes(..., trend = TRUE)` test `log2` intensities across bins
-detected in at least 3 samples per group (for discrete spectral counts,
-use [`limma::voom()`](https://rdrr.io/pkg/limma/man/voom.html) on
+`limma::eBayes(..., trend = TRUE)` test `log2` intensities (for discrete
+spectral counts, use
+[`limma::voom()`](https://rdrr.io/pkg/limma/man/voom.html) on
 `bin_glom(counts, bins)` instead):
 
 ``` r
 
 run_lfq_limma <- function(m) {
-    rel <- m / rowSums(m, na.rm = TRUE)
-    rel[rel == 0] <- NA_real_
     grp <- factor(samples$group, c("B", "A"))
-    keep <- colSums(!is.na(rel[grp == "A", , drop = FALSE])) >= 3L &
-        colSums(!is.na(rel[grp == "B", , drop = FALSE])) >= 3L
-    y <- log2(t(rel[, keep, drop = FALSE]))
+    keep <- Matrix::colSums(m[grp == "A", , drop = FALSE] > 0, na.rm = TRUE) >= 3L &
+        Matrix::colSums(m[grp == "B", , drop = FALSE] > 0, na.rm = TRUE) >= 3L
+    rel <- as.matrix(m[, keep, drop = FALSE]) / Matrix::rowSums(m, na.rm = TRUE)
+    rel[rel == 0] <- NA_real_
+    y <- log2(t(rel))
     des <- model.matrix(~ grp)
     tt <- topTable(
         eBayes(lmFit(y, des), trend = TRUE),
